@@ -51,6 +51,6 @@ export function ProjectPage() {
       <Preparing project={project} trouble={error !== null} onChanged={reload} onGoOn={() => setGoOn(id)} />
     )
   }
-  if (!project.image) return <WithoutPhoto project={project} />
-  return <Editor key={`${project.id} ${project.image.page}`} project={project} image={project.image} />
+  if (!project.image && project.images.length === 0) return <WithoutPhoto project={project} />
+  return <Editor key={`${project.id} ${project.image?.page}`} project={project} />
 }

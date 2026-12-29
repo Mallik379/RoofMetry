@@ -321,6 +321,23 @@
 - An address project needs the worker: `uv run python -m app.worker` in `roofmetry_API`.
 - Done when: tests cover the normal way, a rough match, a place without photos and a source that is down; leaving and coming back shows the right state; the Google Maps link has latitude first - yes. 95 unit and 29 browser tests pass; one of them (the first of the run) only when repeated, because the computer was very busy.
 
+### UI-11: Choosing the photo
+- Address projects start with the step "Photo" instead of "Scale". All photos of a roof share one grid, so the view and the drawing stay in place when another is shown.
+- Clicking a photo only looks at it. "Use this photo" changes it, and asks first when decisions about edges would be cleared. An automatic drawing that nobody touched is made again for the new photo by the server.
+- If no photo is good enough, the reasons are listed for each, a person may still choose one, and the upload is offered. The other steps stay closed until a photo is chosen.
+- "Check the scale with a length you know" opens the step of UI-4. The scale itself still comes from the map.
+- Small addition to the API, with a test: `width_px` and `height_px` for each entry of `images`.
+- API tests must run one at a time: each run first removes the test databases of other runs.
+- Done when: a test looks at a second photo, goes back, then uses it, and every corner is at the same position - yes. 98 unit and 32 browser tests passed. The API tests for API-2 and API-9 to API-14 pass; one worker test ran out of its 60 seconds while the computer was busy and passed when repeated alone.
+
+### UI-12: Checking the automatic drawing
+- The Draw step opens with the automatic drawing, the area under "First estimate, not checked yet" and the button "The borders are right". Confirm stays closed until that is pressed; Results shows the same label.
+- "Move the roof" (drag, arrow keys, Shift for 10 pixels) and "Split a section" (two places on its border) also work for uploads. Moving the roof clears decisions about edges, because they were made at the old place.
+- "Go back to the automatic drawing" asks first. It cannot be undone; confirmed versions stay.
+- The Pitch step shows "From roof heights, 2024" or "Entered by you". Date warnings are in plain words; when photo and heights are from the same year, it says which one is later.
+- Done when: a test starts from an address, sees the first estimate, moves one corner, says the borders are right, decides the unclear edges and confirms; the corner is exactly where it was put - yes. 103 unit and 36 browser tests pass. In the last full run 35 of the 36 passed; the other one still expected the old heading of the Draw step, and passed after that was corrected.
+- Not tried: real addresses with real photos and heights. All tests use saved, made-up answers.
+
 ### DB-8: Branding, reports, side photos and checked values
 - Migration `0008`: company colour, contact line and logo; `projects.customer_name`; tables `reports`, `side_photos`, `checked_values`. From here on a migration holds exactly the SQL of the plan.
 - `save_side_photo` in `app/side_photos.py` replaces the photo of a side and returns the key of the old file, so it can be deleted.

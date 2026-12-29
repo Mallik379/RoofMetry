@@ -1926,3 +1926,78 @@ kbd {
     display: none;
   }
 }
+
+/* --- choosing the photo --- */
+
+.photos {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.photos .choice {
+  align-items: flex-start;
+  padding: 12px;
+}
+
+.photos .choice:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.photos img {
+  flex: none;
+  width: 124px;
+  height: 100px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.photos .badge {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+
+.badge.yellow {
+  background: var(--yellow);
+}
+
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.editor-bar nav button:disabled {
+  opacity: 0.45;
+}
+
+/* --- checking the automatic drawing --- */
+
+.estimate {
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  background: var(--yellow);
+}
+
+.estimate .big-area {
+  font-size: 42px;
+}
+
+.roof-grip polygon {
+  fill: rgb(255 225 0 / 30%);
+  stroke: transparent;
+  stroke-width: 24;
+}
+
+.roof-grip:focus-visible polygon {
+  stroke: rgb(20 99 216 / 45%);
+}
+
+.button.plain[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}

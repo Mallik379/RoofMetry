@@ -22,7 +22,14 @@ const STEP_OF: Record<string, StepId> = {
   no_low_edge: 'pitch',
   planes_disagree: 'pitch',
   unclear_edge: 'check',
+  draft_unchecked: 'draw',
+  building_not_aligned: 'draw',
+  photo_newer_than_heights: 'pitch',
+  heights_newer_than_photo: 'pitch',
 }
+
+/** The photo and the roof heights are from different times. */
+export const DATE_ISSUES = ['photo_newer_than_heights', 'heights_newer_than_photo']
 
 /** The step where the item can be settled. */
 export const stepOf = (issue: Issue): StepId | null => STEP_OF[issue.code] ?? null
@@ -34,6 +41,16 @@ export function textOf(issue: Issue, outline: Outline, result: Result | null): s
   if (issue.code === 'unclear_edge') {
     const name = edge ? nameOfEdge(outline, edge, found?.type ?? null) : 'An edge'
     return `${name}: ${found?.unclear ? WHY[found.unclear] : 'It needs a decision.'}`
+  }
+  const [first, second] = issue.message.match(/\d{4}/g) ?? []
+  if (DATE_ISSUES.includes(issue.code) && first && second) {
+    const photoFirst = issue.code === 'photo_newer_than_heights'
+    const [photo, heights] = photoFirst ? [first, second] : [second, first]
+    if (photo === heights) {
+      const [later, earlier] = photoFirst ? ['photo is', 'roof heights'] : ['roof heights are', 'photo']
+      return `The ${later} from later in ${photo} than the ${earlier}. Check that the roof was not changed in between.`
+    }
+    return `The roof heights are from ${heights} and the photo is from ${photo}. Check that the roof was not changed in between.`
   }
   return issue.message
     .replace(/the edge \S+\|[^\s.]+/, 'one edge')

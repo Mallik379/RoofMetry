@@ -28,6 +28,8 @@ const PATHS = {
   section: (
     <path d="M7 8 9 17m2-11 6 2m1 2-1 7M10 19l6-1M7 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm11 1a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm-9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm8-1a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" />
   ),
+  move: <path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" />,
+  split: <path d="M4 5h16v14H4zM9 19l6-14" />,
   roof: <path d="m3 18 9-13 9 13" />,
   plus: <path d="M12 5v14M5 12h14" />,
 } satisfies Record<string, ReactNode>

@@ -4,17 +4,21 @@ import { Icon } from '../components/Icon.tsx'
 import type { ClickMods } from '../viewer/ImageViewer.tsx'
 import type { Point } from '../viewer/view.ts'
 import { useEditor, useKeys, useTool } from './context.ts'
+import { BackToDraft, BordersAreRight, DRAWING_WARNINGS, FirstEstimate, SourceWarnings } from './FirstEstimate.tsx'
 import { Handle, Label, Line } from './marks.tsx'
 import { SNAP_PX, useCornerDrag } from './useCornerDrag.ts'
 import {
   addSection, deleteCorner, deleteSection, distance, edgesOf, findSnap, sectionAt,
   splitSide, straighten, type NewCorner, type Snap,
 } from './outline.ts'
-import { PlainEdges, SectionLetter, SectionShape } from './RoofLines.tsx'
+import { RoofGrip } from './RoofGrip.tsx'
+import { PlainEdges, SectionLetter, SectionShape, TypedEdges } from './RoofLines.tsx'
+import { splitSection } from './whole.ts'
 
 /** With Shift the angle matters more, so only a corner right there is joined. */
 const SNAP_SHIFT_PX = 3
 
+type ToolName = 'select' | 'draw' | 'move' | 'split'
 type Selected = { kind: 'corner' | 'section'; id: string } | null
 type Hover = { at: Point; snap: Snap | null; closes: boolean }
 
@@ -25,11 +29,16 @@ const KEYS = [
   ['Alt', 'Turn off joining'],
   ['Esc', 'Cancel'],
 ]
+const MOVE_KEYS = [['Arrows', 'Move the roof by 1 pixel, with Shift by 10'], ['Esc', 'Stop moving']]
+const SPLIT_KEYS = [['Enter', 'Set an end of the line at the cross'], ['Esc', 'Cancel']]
 const EDIT_KEYS = [
   ['Arrows', 'Move the chosen corner by 1 pixel, with Shift by 10'],
   ['Delete', 'Remove the chosen corner or section'],
   ['Double-click', 'Add a corner on a side'],
 ]
+
+const HELP = { draw: KEYS, select: EDIT_KEYS, move: MOVE_KEYS, split: SPLIT_KEYS }
+const TITLES = { draw: 'While drawing', select: 'While correcting', move: 'While moving', split: 'While splitting' }
 
 function hintOf({ snap, closes }: { snap: Snap | null; closes?: boolean }): string | null {
   if (closes) return 'Closes the section'
@@ -40,7 +49,11 @@ function hintOf({ snap, closes }: { snap: Snap | null; closes?: boolean }): stri
 export function DrawStep() {
   const { project, store, state, viewer, layer, tools, setMagnify, goTo } = useEditor()
   const { outline, result } = state
-  const [drawing, setDrawing] = useState(outline.sections.length === 0)
+  const [tool, setTool] = useState<ToolName>(outline.sections.length === 0 ? 'draw' : 'select')
+  const drawing = tool === 'draw'
+  const splitting = tool === 'split'
+  const [splitFrom, setSplitFrom] = useState<Snap | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
   const [drawn, setDrawn] = useState<NewCorner[]>([])
   const [hover, setHover] = useState<Hover | null>(null)
   const [selected, setSelected] = useState<Selected>(null)
@@ -88,10 +101,31 @@ export function DrawStep() {
     setHover(null)
   }
 
-  function choose(tool: 'select' | 'draw') {
+  function choose(next: ToolName) {
     stopDrawing()
     setSelected(null)
-    setDrawing(tool === 'draw')
+    setSplitFrom(null)
+    setProblem(null)
+    setTool(next)
+  }
+
+  /** The place on a border that a click would take as an end of the dividing line. */
+  const aimSplit = (raw: Point): Hover | null => {
+    const snap = findSnap(outline, inside(raw), SNAP_PX / scale)
+    return snap && { at: snap.at, snap, closes: false }
+  }
+
+  function placeSplit(p: Point) {
+    const end = aimSplit(p)?.snap
+    if (!end) return setProblem('Click a place on the border of a section.')
+    setProblem(null)
+    if (!splitFrom) return setSplitFrom(end)
+    const split = splitSection(outline, splitFrom, end)
+    setSplitFrom(null)
+    if (!split.ok) return setProblem(split.message)
+    store.change(() => split.outline)
+    choose('select')
+    setSaid(`The section is split. The new part is section ${split.label}.`)
   }
 
   function remove(what: Selected) {
@@ -101,10 +135,13 @@ export function DrawStep() {
   }
 
   useTool({
-    cursor: drawing ? 'crosshair' : 'default',
-    crosshair: drawing,
-    onHover: (p, mods) => setHover(p && drawing ? aim(p, mods) : null),
+    cursor: drawing || splitting ? 'crosshair' : 'default',
+    crosshair: drawing || splitting,
+    onHover: (p, mods) =>
+      setHover(p && (drawing ? aim(p, mods) : splitting ? aimSplit(p) : null)),
     onClick: (p, mods) => {
+      if (splitting) return placeSplit(p)
+      if (tool === 'move') return
       if (!drawing) {
         const section = sectionAt(outline, p)
         return setSelected(section && { kind: 'section', id: section.id })
@@ -116,7 +153,7 @@ export function DrawStep() {
       place(target)
     },
     onDoubleClick: (p) => {
-      if (drawing) return
+      if (tool !== 'select') return
       const snap = findSnap(outline, p, SNAP_PX / scale)
       if (snap?.kind !== 'edge') return
       const split = splitSide(outline, snap.at)
@@ -132,7 +169,8 @@ export function DrawStep() {
     else if (event.key === 'Enter' && drawn.length > 0) close()
     else if (event.key === 'Escape') {
       if (drawn.length > 0) stopDrawing()
-      else if (drawing) choose('select')
+      else if (splitFrom) setSplitFrom(null)
+      else if (tool !== 'select') choose('select')
       else if (selected) setSelected(null)
       else return
     } else if ((event.key === 'Delete' || event.key === 'Backspace') && selected) remove(selected)
@@ -141,7 +179,7 @@ export function DrawStep() {
   })
 
   // The magnifier follows what is being placed or dragged.
-  const magnified = corners.at ?? (drawing ? hover?.at : null) ?? null
+  const magnified = corners.at ?? (drawing || splitting ? hover?.at : null) ?? null
   useEffect(() => setMagnify(magnified), [magnified, setMagnify])
   useEffect(() => () => setMagnify(null), [setMagnify])
 
@@ -149,7 +187,8 @@ export function DrawStep() {
     selected?.kind === kind && selected.id === id
   const last = drawn.at(-1)
   const target = moving?.snap ? { at: moving.snap.at, snap: moving.snap } : hover
-  const hint = target && hintOf(target)
+  const hint = target && (splitting ? (splitFrom ? 'The line ends here' : 'The line starts here') : hintOf(target))
+  const unchecked = outline.draft === 'unchecked'
   const label = outline.sections.length === 0 ? 'A' : null
 
   return (
@@ -157,7 +196,7 @@ export function DrawStep() {
       {tools &&
         createPortal(
           <div className="floating toolbar" role="group" aria-label="Tools">
-            <button type="button" aria-label="Select and correct" title="Select and correct" aria-pressed={!drawing} onClick={() => choose('select')}>
+            <button type="button" aria-label="Select and correct" title="Select and correct" aria-pressed={tool === 'select'} onClick={() => choose('select')}>
               <Icon name="select" />
             </button>
             <button type="button" aria-label="Draw a section" title="Draw a section" aria-pressed={drawing} onClick={() => choose('draw')}>
@@ -172,10 +211,14 @@ export function DrawStep() {
             {outline.sections.map((s) => (
               <SectionShape key={s.id} viewer={viewer} outline={outline} section={s} selected={chosen('section', s.id)} />
             ))}
-            <PlainEdges
-              viewer={viewer} outline={outline} edges={edges} result={result}
-              units={project.display_units} labels
-            />
+            {outline.draft ? (
+              <TypedEdges viewer={viewer} outline={outline} edges={edges} result={result} units={project.display_units} />
+            ) : (
+              <PlainEdges
+                viewer={viewer} outline={outline} edges={edges} result={result}
+                units={project.display_units} labels
+              />
+            )}
             {outline.sections.map((s) => (
               <SectionLetter key={s.id} viewer={viewer} outline={outline} section={s} />
             ))}
@@ -184,13 +227,16 @@ export function DrawStep() {
                 key={id}
                 {...corners.handle(id)}
                 selected={chosen('corner', id)}
-                passive={drawn.length > 0}
+                passive={drawn.length > 0 || splitting || tool === 'move'}
                 onSelect={() => !drawing && setSelected({ kind: 'corner', id })}
                 onPress={() => {
                   if (drawing) place({ at: outline.corners[id]!, snap: { kind: 'corner', id, at: outline.corners[id]! }, closes: false })
                 }}
               />
             ))}
+            {tool === 'move' && <RoofGrip />}
+            {splitFrom && hover && <Line viewer={viewer} a={splitFrom.at} b={hover.at} className="new" />}
+            {splitFrom && <Dot at={viewer.toScreen(splitFrom.at)} />}
             {drawn.slice(1).map((c, i) => (
               <Line key={i} viewer={viewer} a={drawn[i]!.at} b={c.at} className="drawn" />
             ))}
@@ -205,11 +251,31 @@ export function DrawStep() {
           </>,
           layer,
         )}
-      <h2>Draw each roof section</h2>
-      <p className="soft">
-        Click the corners in order. Sections that touch share their corners. Drag any corner later to
-        correct it.
-      </p>
+      {unchecked ? (
+        <>
+          <h2>Drawn by the app</h2>
+          <p className="soft">
+            Check every border against the photo. Drag a corner to correct it. The app never moves it
+            back.
+          </p>
+          <FirstEstimate />
+        </>
+      ) : (
+        <>
+          <h2>Draw each roof section</h2>
+          <p className="soft">
+            Click the corners in order. Sections that touch share their corners. Drag any corner later
+            to correct it.
+          </p>
+        </>
+      )}
+      <SourceWarnings codes={DRAWING_WARNINGS} />
+      {unchecked && !project.location?.heights && (
+        <p className="advice">
+          The roof heights are not known here, so the app drew only the outline of the building. Split
+          it along its ridges, hips and valleys.
+        </p>
+      )}
       <p className="hidden" role="status">
         {said}
       </p>
@@ -245,10 +311,29 @@ export function DrawStep() {
           {label && drawn.length === 0 && <li className="soft">Nothing is drawn yet.</li>}
         </ul>
       </div>
+      {outline.sections.length > 0 && (
+        <div className="buttons">
+          <button type="button" className="button plain" aria-pressed={tool === 'move'} onClick={() => choose(tool === 'move' ? 'select' : 'move')}>
+            <Icon name="move" />
+            Move the roof
+          </button>
+          <button type="button" className="button plain" aria-pressed={splitting} onClick={() => choose(splitting ? 'select' : 'split')}>
+            <Icon name="split" />
+            Split a section
+          </button>
+        </div>
+      )}
+      {tool === 'move' && <p role="status">Drag the roof, or use the arrow keys.</p>}
+      {splitting && (
+        <p role="status">
+          {splitFrom ? 'Now click the other end of the line.' : 'Click two places on the border of a section. The line between them divides it.'}
+        </p>
+      )}
+      {problem && <p className="advice warning" role="alert">{problem}</p>}
       <section>
-        <h3>{drawing ? 'While drawing' : 'While correcting'}</h3>
+        <h3>{TITLES[tool]}</h3>
         <dl className="keys">
-          {(drawing ? KEYS : EDIT_KEYS).map(([key, what]) => (
+          {HELP[tool].map(([key, what]) => (
             <div key={key}>
               <dt>
                 <kbd>{key}</kbd>
@@ -258,15 +343,22 @@ export function DrawStep() {
           ))}
         </dl>
       </section>
-      <p className="soft">Lengths are flat until you set the pitch.</p>
-      <button
-        type="button"
-        className="button dark wide"
-        disabled={outline.sections.length === 0}
-        onClick={() => goTo('pitch')}
-      >
-        Next, set the pitch
-      </button>
+      {outline.sections.some((s) => s.pitch12 === null) && (
+        <p className="soft">Lengths are flat until you set the pitch.</p>
+      )}
+      {unchecked ? (
+        <BordersAreRight />
+      ) : (
+        <button
+          type="button"
+          className="button dark wide"
+          disabled={outline.sections.length === 0}
+          onClick={() => goTo('pitch')}
+        >
+          Next, set the pitch
+        </button>
+      )}
+      {outline.draft && <BackToDraft />}
     </>
   )
 }

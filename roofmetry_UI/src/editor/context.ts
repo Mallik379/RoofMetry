@@ -6,6 +6,7 @@ import type { Point } from '../viewer/view.ts'
 import type { EditorStore, StoreState } from './store.ts'
 
 export const STEP_NAMES: Record<StepId, string> = {
+  photo: 'Photo',
   scale: 'Scale',
   draw: 'Draw',
   pitch: 'Pitch',
@@ -13,7 +14,7 @@ export const STEP_NAMES: Record<StepId, string> = {
   results: 'Results',
 }
 
-export type StepId = 'scale' | 'draw' | 'pitch' | 'check' | 'results'
+export type StepId = 'photo' | 'scale' | 'draw' | 'pitch' | 'check' | 'results'
 
 export interface Tool extends ToolEvents {
   cursor?: string
@@ -24,6 +25,11 @@ export interface Tool extends ToolEvents {
 export interface EditorParts {
   project: ProjectDetail
   image: ProjectImage
+  /** The server changed something about the project other than the drawing. */
+  onProject: (project: ProjectDetail) => void
+  /** The photo that is only looked at; null shows the one in use. */
+  look: string | null
+  setLook: (image: string | null) => void
   store: EditorStore
   state: StoreState
   viewer: Viewer

@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import { formatArea, formatLength } from '../units.ts'
 import { toImage } from '../viewer/view.ts'
 import { useEditor, useKeys, useTool } from './context.ts'
+import { SourceWarnings } from './FirstEstimate.tsx'
+import { DATE_ISSUES } from './issues.ts'
 import { Handle } from './marks.tsx'
 import { edgeKey, edgesOf, middleOf, pointsOf, sectionAt } from './outline.ts'
 import { Arrow, arrowOf, resultOf, SectionLetter, SectionShape, TypedEdges } from './RoofLines.tsx'
@@ -15,8 +17,9 @@ import { EDGE_TYPES, type EdgeType, type Section } from './types.ts'
 const REACH_PX = 10
 const QUICK = Array.from({ length: 13 }, (_, i) => i)
 
-function PitchInput({ section, onPitch }: {
+function PitchInput({ section, source, onPitch }: {
   section: Section
+  source: string | null
   onPitch: (pitch12: number | null) => void
 }) {
   const id = useId()
@@ -53,6 +56,7 @@ function PitchInput({ section, onPitch }: {
         </span>
       </div>
       {error && <p className="field-error" role="alert">{error}</p>}
+      {source && <p className="hint">{source}</p>}
       <div className="quick" role="group" aria-label="Common pitches">
         {QUICK.map((n) => (
           <button key={n} type="button" aria-pressed={pitch12 === n} aria-label={`Pitch ${n}`} onClick={() => onPitch(n)}>
@@ -125,6 +129,13 @@ export function PitchStep() {
     )
   }
 
+  const heightsYear = (project.location?.heights?.captured_to ?? '').slice(0, 4)
+  const source =
+    section.pitch12 === null || !section.pitch_source
+      ? null
+      : section.pitch_source === 'person'
+        ? 'Entered by you'
+        : `From roof heights${heightsYear && `, ${heightsYear}`}`
   const areaOf = (id: string) => result?.sections.find((s) => s.id === id)?.area_m2 ?? null
   const without = outline.sections.filter((s) => s.pitch12 === null)
   const found = edge && resultOf(edge, result)
@@ -168,6 +179,7 @@ export function PitchStep() {
         )}
       <h2>Set pitch and direction</h2>
       <p className="soft">Click a section on the image to change it.</p>
+      <SourceWarnings codes={DATE_ISSUES} />
       {without.length > 0 && (
         <p className="advice">Lengths of sections without a pitch are flat lengths.</p>
       )}
@@ -187,7 +199,7 @@ export function PitchStep() {
       </ul>
       <section>
         <h3>Section {section.label}</h3>
-        <PitchInput section={section} onPitch={(p) => store.change((o) => setPitch(o, section.id, p), `pitch ${section.id}`)} />
+        <PitchInput section={section} source={source} onPitch={(p) => store.change((o) => setPitch(o, section.id, p), `pitch ${section.id}`)} />
         {section.pitch12 !== null && without.length > 0 && (
           <button type="button" className="button plain" onClick={() => store.change((o) => fillPitch(o, section.pitch12!))}>
             Use this pitch for all sections without one
