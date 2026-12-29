@@ -18,15 +18,20 @@ DATABASE_DOWN_MESSAGE = "The database cannot be reached right now. Try again in 
 class ApiError(Exception):
     """Raise this anywhere in a request to answer with the shared error shape."""
 
-    def __init__(self, status: int, code: str, message: str) -> None:
+    def __init__(self, status: int, code: str, message: str, details: dict | None = None) -> None:
         super().__init__(message)
         self.status = status
         self.code = code
         self.message = message
+        # Extra facts next to code and message, such as the blockers of not_ready.
+        self.details = details or {}
 
 
-def error_response(status: int, code: str, message: str) -> JSONResponse:
-    return JSONResponse(status_code=status, content={"code": code, "message": message})
+def error_response(
+    status: int, code: str, message: str, details: dict | None = None
+) -> JSONResponse:
+    content = {"code": code, "message": message} | (details or {})
+    return JSONResponse(status_code=status, content=content)
 
 
 _HTTP_CODES = {
@@ -62,7 +67,7 @@ def _validation_message(error: RequestValidationError) -> str:
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError) -> JSONResponse:
-        return error_response(exc.status, exc.code, exc.message)
+        return error_response(exc.status, exc.code, exc.message, exc.details)
 
     @app.exception_handler(RequestValidationError)
     async def _invalid(_: Request, exc: RequestValidationError) -> JSONResponse:

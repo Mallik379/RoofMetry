@@ -134,9 +134,21 @@
 - Tried by hand with the real server and the script; the test project was deleted again.
 - 357 tests pass in all.
 
+### API-8: Confirming
+- `POST /api/projects/{id}/confirm` with `{"revision"}` measures the saved outline again on the server (with the photo check) and stores a `measurements` row with the next version: full outline, result, areas, estimated share. The project becomes `confirmed`. Answers `201` for a new row.
+- `409 not_ready` when any blocker is left: the message names them, and a `blockers` list (the issues) sits next to `code` and `message`. `409 revision_conflict` for an old or unknown revision. Nothing is stored in either case.
+- Confirming the same revision twice answers `200` with the first row.
+- New migration `0007`: `measurements.outline_revision` with a unique rule per project, so the database itself refuses a second row for one revision. Older rows keep it empty. Applied to the real database.
+- Two confirms at the same moment: the project row is locked, the second waits and gets the first row. Should the database rule ever refuse a row, the request answers with the first row instead of failing.
+- `GET /api/projects/{id}/measurements`: history newest first (version, revision, areas, estimated share, engine version, time).
+- Done when: confirming with a blocker - yes (nothing stored, project stays draft); two confirms at the same moment - yes (the test holds the lock until both requests wait, then lets go; exactly one row; it fails when the lock is removed); editing afterwards leaves the first version unchanged - yes (every column compared before and after; version 2 is added).
+- Tried by hand with the real server; the test project was deleted again.
+- 375 tests pass in all.
+
 ## Open
 
-- Next module: API-8 (confirming).
+- Next module: API-9 (accounts).
+- `measurements.source` stays `{}` until the address modules fill it (API-12).
 - The API-7 limits have only been tried on made-up pictures. Run `scripts/edge_check.py` on real photos and tune them.
 - On GitHub both `main` and `develop` exist. Make `main` the default branch there, then delete `develop`.
 - The plan file `docs/prompts/01-database.md` was changed (not committed) to describe separate projects `roofmetry-backend` and `roofmetry-frontend`, `docs/BUILD-ORDER.md` and `old-code`. None of these exist yet; the code is still in `roofmetry_API/`. Decide whether to move it.

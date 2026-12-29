@@ -178,7 +178,13 @@ class Measurement(Base):
     __tablename__ = "measurements"
     __table_args__ = (
         UniqueConstraint("project_id", "version", name="measurements_project_id_version_key"),
+        UniqueConstraint(
+            "project_id",
+            "outline_revision",
+            name="measurements_project_id_outline_revision_key",
+        ),
         CheckConstraint("version >= 1", name="measurements_version_check"),
+        CheckConstraint("outline_revision >= 0", name="measurements_outline_revision_check"),
         CheckConstraint("plan_area_m2 > 0", name="measurements_plan_area_m2_check"),
         CheckConstraint(
             "estimated_share BETWEEN 0 AND 1", name="measurements_estimated_share_check"
@@ -195,6 +201,8 @@ class Measurement(Base):
         nullable=False,
     )
     version: Mapped[int] = mapped_column(Integer, nullable=False)
+    # The outline revision that was confirmed (API-8). Empty for rows from before.
+    outline_revision: Mapped[int | None] = mapped_column(Integer)
     engine_version: Mapped[str] = mapped_column(Text, nullable=False)
     outline: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     result: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)

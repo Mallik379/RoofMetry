@@ -12,6 +12,7 @@ import numpy as np
 from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.deps import current_company_id, get_db, get_storage
@@ -21,7 +22,7 @@ from app.engine.edges import edge_keys
 from app.engine.validate import outline_problems
 from app.errors import ApiError
 from app.imaging import BRIGHTEN_VERSION, brighten, rate_quality
-from app.models import Image, Outline, Project
+from app.models import Image, Measurement, Outline, Project
 from app.projects import create_project, get_project, save_outline
 from app.storage import LocalStorage
 from app.uploads import MAX_BYTES, UploadRefused, detect_kind, make_working_image, sha256
@@ -81,6 +82,26 @@ class PageChange(BaseModel):
 class OutlineSave(BaseModel):
     revision: int = Field(ge=0)
     outline: OutlineShape
+
+
+class ConfirmRequest(BaseModel):
+    revision: int = Field(ge=0)
+
+
+class MeasurementSummary(BaseModel):
+    id: uuid.UUID
+    version: int
+    outline_revision: int | None
+    engine_version: str
+    plan_area_m2: float
+    area_m2: float
+    estimated_share: float
+    created_at: datetime
+
+
+class MeasurementOut(MeasurementSummary):
+    outline: dict[str, Any]
+    result: dict[str, Any]
 
 
 class OutlineSaved(BaseModel):
@@ -356,6 +377,13 @@ def _gray(storage: LocalStorage, key: str) -> np.ndarray:
     return gray
 
 
+def _edge_image(db: Session, storage: LocalStorage, project: Project) -> EdgeImage | None:
+    image = _selected_image(db, project.id)
+    if image is None:
+        return None
+    return EdgeImage(_gray(storage, working_key(image)), image.source_kind)
+
+
 @router.put("/{project_id}/outline", summary="Save the drawing and get the new result")
 def save(
     project_id: uuid.UUID, body: OutlineSave, db: Db, storage: Storage, company_id: CompanyId
@@ -372,13 +400,9 @@ def save(
     )
 
     project = get_project(db, company_id, project_id, for_update=True)
-    image = _selected_image(db, project.id)
-    edge_image = None
-    if image is not None:
-        edge_image = EdgeImage(_gray(storage, working_key(image)), image.source_kind)
 
     # The server measures; the UI never calculates final numbers itself.
-    result = measure(outline, image=edge_image).model_dump(mode="json")
+    result = measure(outline, image=_edge_image(db, storage, project)).model_dump(mode="json")
     data = outline.model_dump(mode="json")  # corners exactly as sent
 
     new_revision = save_outline(db, project.id, body.revision, data, result)
@@ -395,3 +419,109 @@ def save(
     project.updated_at = func.now()
     db.commit()
     return OutlineSaved(revision=new_revision, result=result, status="draft")
+
+
+def _measurement_out(row: Measurement) -> MeasurementOut:
+    return MeasurementOut.model_validate(row, from_attributes=True)
+
+
+@router.post(
+    "/{project_id}/confirm",
+    status_code=201,
+    summary="Store a final measurement",
+    responses={200: {"description": "This revision was confirmed already: the first row"}},
+)
+def confirm(
+    project_id: uuid.UUID,
+    body: ConfirmRequest,
+    response: Response,
+    db: Db,
+    storage: Storage,
+    company_id: CompanyId,
+) -> MeasurementOut:
+    # The project row is locked until the end: two confirms at the same moment take
+    # turns, and the second one finds the row the first one stored.
+    project = get_project(db, company_id, project_id, for_update=True)
+    already = db.execute(
+        select(Measurement).where(
+            Measurement.project_id == project.id, Measurement.outline_revision == body.revision
+        )
+    ).scalar_one_or_none()
+    if already is not None:
+        db.rollback()
+        response.status_code = 200
+        return _measurement_out(already)
+
+    saved = db.execute(
+        select(Outline).where(Outline.project_id == project.id).with_for_update()
+    ).scalar_one()
+    if saved.revision != body.revision:
+        db.rollback()
+        raise ApiError(
+            409,
+            "revision_conflict",
+            "The drawing was changed after this version, maybe in another tab. Reload it, "
+            "check the numbers, then confirm again.",
+        )
+
+    # Measure again on the server: a stored result is never trusted for a final number.
+    outline = OutlineShape.model_validate(saved.data or {})
+    result = measure(outline, image=_edge_image(db, storage, project))
+    blockers = [i for i in result.issues if i.level == "blocker"]
+    if blockers:
+        db.rollback()
+        raise ApiError(
+            409,
+            "not_ready",
+            "This roof cannot be confirmed yet: " + " ".join(i.message for i in blockers),
+            {"blockers": [i.model_dump(mode="json") for i in blockers]},
+        )
+
+    totals = result.totals
+    last = db.execute(
+        select(func.max(Measurement.version)).where(Measurement.project_id == project.id)
+    ).scalar_one()
+    row = Measurement(
+        project_id=project.id,
+        version=(last or 0) + 1,
+        outline_revision=saved.revision,
+        engine_version=result.engine_version,
+        outline=outline.model_dump(mode="json"),
+        result=result.model_dump(mode="json"),
+        plan_area_m2=totals.plan_area_m2,
+        area_m2=totals.area_m2,
+        estimated_share=totals.estimated_share or 0.0,
+    )
+    db.add(row)
+    saved.result = row.result  # the stored result is the confirmed one
+    project.status = "confirmed"
+    project.updated_at = func.now()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Another confirm of this revision got there first (the lock makes this rare);
+        # the unique rule refused a second row. Answer with the first one.
+        db.rollback()
+        first = db.execute(
+            select(Measurement).where(
+                Measurement.project_id == project_id,
+                Measurement.outline_revision == body.revision,
+            )
+        ).scalar_one_or_none()
+        if first is None:
+            raise
+        response.status_code = 200
+        return _measurement_out(first)
+    db.refresh(row)
+    return _measurement_out(row)
+
+
+@router.get("/{project_id}/measurements", summary="Confirmed versions, newest first")
+def measurements(project_id: uuid.UUID, db: Db, company_id: CompanyId) -> list[MeasurementSummary]:
+    project = get_project(db, company_id, project_id)
+    rows = db.execute(
+        select(Measurement)
+        .where(Measurement.project_id == project.id)
+        .order_by(Measurement.version.desc())
+    ).scalars()
+    return [MeasurementSummary.model_validate(r, from_attributes=True) for r in rows]
