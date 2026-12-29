@@ -2,9 +2,20 @@
 
 import uuid
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import CheckConstraint, MetaData, Text, text
-from sqlalchemy.dialects.postgresql import TIMESTAMP, UUID
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Integer,
+    MetaData,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 DEFAULT_COMPANY_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
@@ -24,6 +35,80 @@ class Company(Base):
         UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")
+    )
+
+
+class Project(Base):
+    """One project is one roof."""
+
+    __tablename__ = "projects"
+    __table_args__ = (
+        CheckConstraint("length(name) BETWEEN 1 AND 200", name="projects_name_check"),
+        CheckConstraint("display_units IN ('ft', 'm')", name="projects_display_units_check"),
+        CheckConstraint("status IN ('draft', 'confirmed')", name="projects_status_check"),
+        Index("projects_company", "company_id", text("updated_at DESC")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    company_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("companies.id", ondelete="CASCADE", name="projects_company_id_fkey"),
+        nullable=False,
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    address: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
+    display_units: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'ft'"))
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'draft'"))
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+        onupdate=func.now(),
+    )
+
+
+class Image(Base):
+    """The one image of a project that is measured (the working image)."""
+
+    __tablename__ = "images"
+    __table_args__ = (
+        UniqueConstraint("project_id", name="images_project_id_key"),
+        UniqueConstraint("storage_key", name="images_storage_key_key"),
+        CheckConstraint("source_kind IN ('drawing', 'photo')", name="images_source_kind_check"),
+        CheckConstraint("page >= 1", name="images_page_check"),
+        CheckConstraint("page_count >= page", name="images_page_count_check"),
+        CheckConstraint("width_px > 0", name="images_width_px_check"),
+        CheckConstraint("height_px > 0", name="images_height_px_check"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="CASCADE", name="images_project_id_fkey"),
+        nullable=False,
+    )
+    source_kind: Mapped[str] = mapped_column(Text, nullable=False)
+    file_name: Mapped[str] = mapped_column(Text, nullable=False)
+    # The folder for this image's files, such as "<project_id>/<image_id>".
+    storage_key: Mapped[str] = mapped_column(Text, nullable=False)
+    sha256: Mapped[str] = mapped_column(Text, nullable=False)
+    page: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
+    page_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
+    # Size of the working image the person draws on, not of the original upload.
+    width_px: Mapped[int] = mapped_column(Integer, nullable=False)
+    height_px: Mapped[int] = mapped_column(Integer, nullable=False)
+    quality: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'")
+    )
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")
     )

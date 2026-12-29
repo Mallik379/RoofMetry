@@ -43,7 +43,7 @@ def test_downgrade_base_then_upgrade_head(migrated_url):
     eng = make_engine(migrated_url)
     try:
         command.downgrade(cfg, "base")
-        assert "companies" not in inspect(eng).get_table_names()
+        assert inspect(eng).get_table_names() == ["alembic_version"]
         command.upgrade(cfg, "head")
         with eng.connect() as conn:
             names = conn.execute(select(Company.name)).scalars().all()

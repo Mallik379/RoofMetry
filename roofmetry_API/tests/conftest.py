@@ -4,6 +4,7 @@ Every test run creates its own database `<main name>_test_<random>` and removes 
 afterwards. Tests never connect to the main database from DATABASE_URL.
 """
 
+import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -13,12 +14,40 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.db import make_engine
 from app.settings import get_settings
 
 API_DIR = Path(__file__).resolve().parent.parent
+
+
+def drop_database(conn, name: str, attempts: int = 20) -> None:
+    """Drop a test database.
+
+    Right after the tests, a PostgreSQL background process (such as autovacuum) may
+    still be connected. The user `roof` may not stop it, so wait and try again.
+    """
+    for attempt in range(attempts):
+        try:
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+            return
+        except DBAPIError:
+            if attempt == attempts - 1:
+                others = (
+                    conn.execute(
+                        text("SELECT backend_type FROM pg_stat_activity WHERE datname = :n"),
+                        {"n": name},
+                    )
+                    .scalars()
+                    .all()
+                )
+                raise RuntimeError(
+                    f"Could not remove the test database {name}. Still connected: {others}. "
+                    "It is removed at the next test run."
+                ) from None
+            time.sleep(0.5)
 
 
 @pytest.fixture(scope="session")
@@ -40,13 +69,13 @@ def test_db_url(main_url: str) -> Iterator[str]:
             {"pattern": f"^{main.database}_test_[0-9a-f]{{8}}$"},
         ).scalars()
         for old in list(stale):
-            conn.execute(text(f'DROP DATABASE IF EXISTS "{old}" WITH (FORCE)'))
+            drop_database(conn, old)
         conn.execute(text(f'CREATE DATABASE "{name}"'))
     try:
         yield main.set(database=name).render_as_string(hide_password=False)
     finally:
         with admin.connect() as conn:
-            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+            drop_database(conn, name)
         admin.dispose()
 
 
