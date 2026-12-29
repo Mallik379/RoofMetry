@@ -1,0 +1,280 @@
+"""Projects: create with an upload, list, open, delete, choose another PDF page."""
+
+import logging
+import uuid
+from datetime import datetime
+from pathlib import PureWindowsPath
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, File, Form, UploadFile
+from pydantic import BaseModel, Field
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from app.deps import current_company_id, get_db, get_storage
+from app.errors import ApiError
+from app.models import Image, Outline, Project
+from app.projects import create_project, get_project
+from app.storage import LocalStorage
+from app.uploads import MAX_BYTES, UploadRefused, detect_kind, make_working_image, sha256
+
+log = logging.getLogger(__name__)
+router = APIRouter(prefix="/api/projects", tags=["projects"])
+
+Db = Annotated[Session, Depends(get_db)]
+Storage = Annotated[LocalStorage, Depends(get_storage)]
+CompanyId = Annotated[uuid.UUID, Depends(current_company_id)]
+
+
+# --- answer shapes (shared contract) -------------------------------------------------
+
+
+class ImageOut(BaseModel):
+    source_kind: str
+    file_name: str
+    page: int
+    page_count: int
+    width_px: int
+    height_px: int
+    quality: dict[str, Any]
+
+
+class ProjectSummary(BaseModel):
+    id: uuid.UUID
+    name: str
+    address: str
+    display_units: str
+    status: str
+    created_at: datetime
+    updated_at: datetime
+    image: ImageOut | None
+    revision: int
+    area_m2: float | None
+
+
+class ProjectDetail(BaseModel):
+    id: uuid.UUID
+    name: str
+    address: str
+    display_units: str
+    status: str
+    created_at: datetime
+    updated_at: datetime
+    image: ImageOut | None
+    revision: int
+    outline: dict[str, Any]
+    result: dict[str, Any]
+
+
+class PageChange(BaseModel):
+    page: int = Field(ge=1)
+
+
+# --- storage keys -------------------------------------------------------------------
+
+
+def original_key(image: Image) -> str:
+    return f"{image.storage_key}/original"
+
+
+def working_key(image: Image, page: int | None = None) -> str:
+    return f"{image.storage_key}/working-{page or image.page}.png"
+
+
+# --- helpers ------------------------------------------------------------------------
+
+
+def _image_out(image: Image | None) -> ImageOut | None:
+    if image is None:
+        return None
+    return ImageOut(
+        source_kind=image.source_kind,
+        file_name=image.file_name,
+        page=image.page,
+        page_count=image.page_count,
+        width_px=image.width_px,
+        height_px=image.height_px,
+        quality=image.quality,
+    )
+
+
+def _selected_image(db: Session, project_id: uuid.UUID) -> Image | None:
+    return db.execute(
+        select(Image).where(Image.project_id == project_id, Image.selected)
+    ).scalar_one_or_none()
+
+
+def _detail(db: Session, project: Project) -> ProjectDetail:
+    outline = db.get(Outline, project.id)
+    return ProjectDetail(
+        id=project.id,
+        name=project.name,
+        address=project.address,
+        display_units=project.display_units,
+        status=project.status,
+        created_at=project.created_at,
+        updated_at=project.updated_at,
+        image=_image_out(_selected_image(db, project.id)),
+        revision=outline.revision if outline else 0,
+        outline=outline.data if outline else {},
+        result=outline.result if outline else {},
+    )
+
+
+def _area(result: dict[str, Any] | None) -> float | None:
+    totals = (result or {}).get("totals") or {}
+    value = totals.get("area_m2")
+    return float(value) if isinstance(value, int | float) else None
+
+
+def _clean_file_name(name: str | None) -> str:
+    # Keep only the last part, whether the browser sent / or \\ separators.
+    base = PureWindowsPath(name or "").name.strip()
+    return (base or "upload")[:255]
+
+
+def _refused(error: UploadRefused) -> ApiError:
+    return ApiError(error.status, error.code, error.message)
+
+
+# --- endpoints ----------------------------------------------------------------------
+
+
+@router.post("", status_code=201, summary="Create a project from an uploaded drawing or photo")
+def create(
+    db: Db,
+    storage: Storage,
+    company_id: CompanyId,
+    name: Annotated[str, Form(min_length=1, max_length=200)],
+    source_kind: Annotated[Literal["drawing", "photo"], Form()],
+    file: Annotated[UploadFile, File()],
+    address: Annotated[str, Form(max_length=500)] = "",
+    display_units: Annotated[Literal["ft", "m"], Form()] = "ft",
+    page: Annotated[int, Form(ge=1)] = 1,
+) -> ProjectDetail:
+    # Read at most one byte past the limit, so a huge upload is never held in memory.
+    data = file.file.read(MAX_BYTES + 1)
+    try:
+        _, working = make_working_image(data, page)  # every check, before anything is stored
+    except UploadRefused as error:
+        raise _refused(error) from None
+
+    project = create_project(
+        db, company_id, name.strip() or name, address=address, display_units=display_units
+    )
+    image_id = uuid.uuid4()
+    image = Image(
+        id=image_id,
+        project_id=project.id,
+        source_kind=source_kind,
+        file_name=_clean_file_name(file.filename),
+        storage_key=f"{project.id}/{image_id}",
+        sha256=sha256(data),
+        page=working.page,
+        page_count=working.page_count,
+        width_px=working.width_px,
+        height_px=working.height_px,
+    )
+    db.add(image)
+    try:
+        db.flush()
+        storage.put(original_key(image), data)  # the original, unchanged
+        storage.put(working_key(image), working.png)
+        db.commit()
+    except BaseException:
+        db.rollback()
+        storage.delete(str(project.id))  # a failed upload leaves no files
+        raise
+    db.refresh(project)
+    return _detail(db, project)
+
+
+@router.get("", summary="All projects of the company, last changed first")
+def list_projects(db: Db, company_id: CompanyId) -> list[ProjectSummary]:
+    rows = db.execute(
+        select(Project, Outline.revision, Outline.result, Image)
+        .outerjoin(Outline, Outline.project_id == Project.id)
+        .outerjoin(Image, (Image.project_id == Project.id) & Image.selected)
+        .where(Project.company_id == company_id)
+        .order_by(Project.updated_at.desc(), Project.created_at.desc())
+    ).all()
+    return [
+        ProjectSummary(
+            id=p.id,
+            name=p.name,
+            address=p.address,
+            display_units=p.display_units,
+            status=p.status,
+            created_at=p.created_at,
+            updated_at=p.updated_at,
+            image=_image_out(image),
+            revision=revision or 0,
+            area_m2=_area(result),
+        )
+        for p, revision, result, image in rows
+    ]
+
+
+@router.get("/{project_id}", summary="One project with its image, outline and result")
+def read(project_id: uuid.UUID, db: Db, company_id: CompanyId) -> ProjectDetail:
+    return _detail(db, get_project(db, company_id, project_id))
+
+
+@router.delete("/{project_id}", status_code=204, summary="Delete a project and its files")
+def remove(project_id: uuid.UUID, db: Db, storage: Storage, company_id: CompanyId) -> None:
+    project = get_project(db, company_id, project_id, for_update=True)
+    db.execute(delete(Project).where(Project.id == project.id))
+    db.commit()
+    # Files go after the rows are gone: a failure here leaves unused files, never a
+    # project whose files are missing.
+    try:
+        storage.delete(str(project_id))
+    except OSError:
+        log.exception("could not delete the files of project %s", project_id)
+
+
+@router.put("/{project_id}/page", summary="Use another page of the uploaded PDF")
+def change_page(
+    project_id: uuid.UUID, body: PageChange, db: Db, storage: Storage, company_id: CompanyId
+) -> ProjectDetail:
+    project = get_project(db, company_id, project_id, for_update=True)
+    outline = db.execute(
+        select(Outline).where(Outline.project_id == project.id).with_for_update()
+    ).scalar_one_or_none()
+    if outline is not None and (outline.revision > 0 or outline.data):
+        raise ApiError(
+            409,
+            "already_drawn",
+            "Something is already drawn on this page. Another page would not match it. "
+            "Start a new project for the other page.",
+        )
+    image = _selected_image(db, project.id)
+    if image is None:
+        raise ApiError(409, "no_image", "This project has no uploaded file.")
+    original = storage.get(original_key(image))
+    if detect_kind(original) != "pdf":
+        raise ApiError(409, "not_a_pdf", "Only a PDF has pages. This file is an image.")
+    if body.page == image.page:
+        return _detail(db, project)
+    try:
+        _, working = make_working_image(original, body.page)
+    except UploadRefused as error:
+        raise _refused(error) from None
+
+    old_key = working_key(image)
+    new_key = working_key(image, body.page)
+    storage.put(new_key, working.png)
+    try:
+        image.page = working.page
+        image.page_count = working.page_count
+        image.width_px = working.width_px
+        image.height_px = working.height_px
+        project.updated_at = func.now()
+        db.commit()
+    except BaseException:
+        db.rollback()
+        storage.delete(new_key)
+        raise
+    storage.delete(old_key)
+    db.refresh(project)
+    return _detail(db, project)

@@ -68,9 +68,20 @@
 - Also tested: 404, 405, crash without details, docs title from the setting, one closed session per request. Tried by hand against `roofmetry` with the real server.
 - 145 tests pass in all.
 
+### API-2: Projects and upload
+- `POST /api/projects` (multipart: `name`, `address`, `display_units`, `source_kind`, `page`, `file`), `GET /api/projects`, `GET /api/projects/{id}`, `DELETE /api/projects/{id}`, `PUT /api/projects/{id}/page`. Answers follow the shared contract.
+- `app/uploads.py`: type from the file's first bytes (PDF, PNG, JPEG, WebP, TIFF); limits 40 MB, 100 megapixels, at least 400 px on the shorter side; working image is an RGB PNG, upright from EXIF, at most 6,000 px on the longer side; PDF pages at 200 dpi (pypdfium2, used by one thread at a time). Errors: `unsupported_file` (415), `file_too_large`/`too_many_pixels` (413), `damaged_file`, `locked_pdf`, `page_not_found`, `image_too_small`, `empty_file` (422).
+- `app/storage.py`: `LocalStorage` with `put`, `get`, `delete` under `STORAGE_DIR` (default `data/` at the top of the repository, ignored by git). Per image: `<project_id>/<image_id>/original` (unchanged) and `working-<page>.png`.
+- `get_project` in `app/projects.py` is the one lookup; it checks the company, and another company's project answers `404 project_not_found`. Until API-9 the company is always the default company.
+- Page change refuses with `409 already_drawn` once the outline has a revision or any content, and with `409 not_a_pdf` for images.
+- Done when: each file type, a sideways phone photo, a locked PDF, a damaged file, a renamed text file and a page that does not exist - all tested; a failed upload leaves no rows and no files - tested for refused files, a disk failure halfway and a database failure; deleting a project deletes its files - tested.
+- Tried by hand with the real server: uploads, page change, refusal, list, delete. The test projects were deleted again.
+- 193 tests pass in all.
+- A multi-page TIFF is read as its first page only (the plan names pages only for PDFs).
+
 ## Open
 
-- Next module: API-2 (projects and upload).
+- Next module: API-3 (showing and brightening the image).
 - On GitHub both `main` and `develop` exist. Make `main` the default branch there, then delete `develop`.
 - The plan file `docs/prompts/01-database.md` was changed (not committed) to describe separate projects `roofmetry-backend` and `roofmetry-frontend`, `docs/BUILD-ORDER.md` and `old-code`. None of these exist yet; the code is still in `roofmetry_API/`. Decide whether to move it.
 - `save_outline` does not touch `projects.updated_at`; decide in API-6 whether saving should move a project to the top of the list.

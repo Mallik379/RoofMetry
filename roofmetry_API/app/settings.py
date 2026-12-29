@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     DATABASE_URL: str
     # All tables live in this schema, not in `public`.
     DB_SCHEMA: str = "roof"
+    # Uploaded files and working images. The folder `data/` is ignored by git.
+    STORAGE_DIR: Path = API_DIR.parent / "data"
 
     @field_validator("DATABASE_URL")
     @classmethod

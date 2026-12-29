@@ -3,10 +3,11 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import func
 
+from app.errors import ApiError
 from app.models import Outline, Project
 
 # An outline nobody has drawn yet: empty objects, as in the shared contract.
@@ -53,3 +54,17 @@ def save_outline(
     if new_revision is not None:
         session.expire_all()  # loaded Outline objects must not show old values
     return new_revision
+
+
+def get_project(
+    session: Session, company_id: uuid.UUID, project_id: uuid.UUID, *, for_update: bool = False
+) -> Project:
+    """The one way to look up a project. A project of another company answers 404,
+    exactly like one that does not exist, so ids of other companies reveal nothing."""
+    statement = select(Project).where(Project.id == project_id, Project.company_id == company_id)
+    if for_update:
+        statement = statement.with_for_update()
+    project = session.execute(statement).scalar_one_or_none()
+    if project is None:
+        raise ApiError(404, "project_not_found", "This project does not exist.")
+    return project
