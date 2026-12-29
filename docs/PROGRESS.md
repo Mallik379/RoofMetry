@@ -46,8 +46,16 @@
 - The DB-2 test "one image per project" now checks the DB-6 rule "one selected image per project".
 - 98 tests pass in all.
 
+### DB-5: Accounts
+- Migration `0006`: tables `users` (unique `lower(email)`, role `owner`/`staff`) and `login_sessions` (only the token hash), and `measurements.confirmed_by` (`ON DELETE SET NULL`). The trigger `measurements_are_final()` now allows exactly one change: `confirmed_by` becoming null while every other column stays the same (whole rows are compared, so later columns are covered too). Going down brings back the strict trigger.
+- `app/tokens.py`: `new_login_token()` gives the token for the browser and the hash to store.
+- Done when: two users cannot share an email that differs only in capital letters - yes (tested, also across companies); deleting a user keeps their confirmed measurements - yes (tested: only `confirmed_by` becomes null, every other column unchanged).
+- Also tested: the trigger still refuses every other change (null plus another column, another user, adding a user later), wrong role, login sessions end with their user, only the hash is stored, deleting a company, going down.
+- Everything still belongs to the default company until API-9 uses these tables.
+- 122 tests pass in all. Phase 1 (database) is complete.
+
 ## Open
 
-- Next module: DB-5 (accounts).
+- Next module: API-1 (the backend starts and answers), in `02-backend-api.md`.
 - The plan file `docs/prompts/01-database.md` was changed (not committed) to describe separate projects `roofmetry-backend` and `roofmetry-frontend`, `docs/BUILD-ORDER.md` and `old-code`. None of these exist yet; the code is still in `roofmetry_API/`. Decide whether to move it.
 - `save_outline` does not touch `projects.updated_at`; decide in API-6 whether saving should move a project to the top of the list.
