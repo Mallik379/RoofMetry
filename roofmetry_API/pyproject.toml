@@ -8,6 +8,7 @@ dependencies = [
     "opencv-python-headless>=5.1.0.95",
     "pillow>=13.0.0",
     "psycopg[binary]>=3",
+    "pyarrow>=27.0.0",
     "pydantic-settings>=2.16.4",
     "pypdfium2>=5.16.1",
     "pyproj>=3.6",

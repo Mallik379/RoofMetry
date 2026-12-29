@@ -59,6 +59,7 @@ def make_engine(url: str | None = None, schema: str | None = None) -> Engine:
     return create_engine(
         url or settings.DATABASE_URL,
         pool_pre_ping=True,
+        hide_parameters=True,  # errors are logged, and values may hold an address
         connect_args={
             "connect_timeout": 5,
             "options": f"-c search_path={schema or settings.DB_SCHEMA}",

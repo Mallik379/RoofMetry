@@ -2,7 +2,7 @@
 
 import logging
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from functools import lru_cache
 from pathlib import PureWindowsPath
 from typing import Annotated, Any, Literal
@@ -22,7 +22,7 @@ from app.engine.edges import edge_keys
 from app.engine.validate import outline_problems
 from app.errors import ApiError
 from app.imaging import BRIGHTEN_VERSION, brighten, rate_quality
-from app.models import Image, Measurement, Outline, Project
+from app.models import Image, Location, Measurement, Outline, Project
 from app.projects import create_project, get_project, save_outline
 from app.storage import LocalStorage
 from app.uploads import MAX_BYTES, UploadRefused, detect_kind, make_working_image, sha256
@@ -61,6 +61,33 @@ class ProjectSummary(BaseModel):
     area_m2: float | None
 
 
+class PrepOut(BaseModel):
+    status: str
+    step: str
+    error: str | None
+
+
+class LocationOut(BaseModel):
+    label: str
+    match: str
+    prep: PrepOut
+    heights: dict[str, Any] | None
+
+
+class ImageChoice(BaseModel):
+    """One photo to choose from. An upload project has just its own image."""
+
+    id: uuid.UUID
+    selected: bool
+    provider: str | None
+    captured_from: date | None
+    captured_to: date | None
+    m_per_px: float | None
+    source_m_per_px: float | None
+    attribution: str | None
+    rating: dict[str, Any]
+
+
 class ProjectDetail(BaseModel):
     id: uuid.UUID
     name: str
@@ -73,6 +100,8 @@ class ProjectDetail(BaseModel):
     revision: int
     outline: dict[str, Any]
     result: dict[str, Any]
+    location: LocationOut | None
+    images: list[ImageChoice]
 
 
 class PageChange(BaseModel):
@@ -149,7 +178,30 @@ def _selected_image(db: Session, project_id: uuid.UUID) -> Image | None:
     ).scalar_one_or_none()
 
 
-def _detail(db: Session, project: Project) -> ProjectDetail:
+def _location_out(location: Location | None) -> LocationOut | None:
+    if location is None:
+        return None
+    return LocationOut(
+        label=location.label,
+        match=location.match,
+        prep=PrepOut(
+            status=location.prep_status, step=location.prep_step, error=location.prep_error
+        ),
+        heights=location.heights or None,
+    )
+
+
+def _images(db: Session, project_id: uuid.UUID) -> list[ImageChoice]:
+    """The selected photo first, then the newest."""
+    rows = db.execute(
+        select(Image)
+        .where(Image.project_id == project_id)
+        .order_by(Image.selected.desc(), Image.captured_to.desc().nulls_last(), Image.id)
+    ).scalars()
+    return [ImageChoice.model_validate(row, from_attributes=True) for row in rows]
+
+
+def project_detail(db: Session, project: Project) -> ProjectDetail:
     outline = db.get(Outline, project.id)
     return ProjectDetail(
         id=project.id,
@@ -163,6 +215,8 @@ def _detail(db: Session, project: Project) -> ProjectDetail:
         revision=outline.revision if outline else 0,
         outline=outline.data if outline else {},
         result=outline.result if outline else {},
+        location=_location_out(db.get(Location, project.id)),
+        images=_images(db, project.id),
     )
 
 
@@ -232,7 +286,7 @@ def create(
         storage.delete(str(project.id))  # a failed upload leaves no files
         raise
     db.refresh(project)
-    return _detail(db, project)
+    return project_detail(db, project)
 
 
 @router.get("", summary="All projects of the company, last changed first")
@@ -263,7 +317,7 @@ def list_projects(db: Db, company_id: CompanyId) -> list[ProjectSummary]:
 
 @router.get("/{project_id}", summary="One project with its image, outline and result")
 def read(project_id: uuid.UUID, db: Db, company_id: CompanyId) -> ProjectDetail:
-    return _detail(db, get_project(db, company_id, project_id))
+    return project_detail(db, get_project(db, company_id, project_id))
 
 
 @router.delete("/{project_id}", status_code=204, summary="Delete a project and its files")
@@ -301,7 +355,7 @@ def change_page(
     if detect_kind(original) != "pdf":
         raise ApiError(409, "not_a_pdf", "Only a PDF has pages. This file is an image.")
     if body.page == image.page:
-        return _detail(db, project)
+        return project_detail(db, project)
     try:
         _, working = make_working_image(original, body.page)
     except UploadRefused as error:
@@ -326,7 +380,7 @@ def change_page(
     storage.delete(old_key)
     storage.delete(old_brightened)
     db.refresh(project)
-    return _detail(db, project)
+    return project_detail(db, project)
 
 
 @router.get(

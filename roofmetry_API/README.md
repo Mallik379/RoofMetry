@@ -30,3 +30,14 @@ The limits are in `app/engine/edge_check.py`. They are starting values that nobo
 tested on real photos. To see both measures for every edge of a project:
 
     uv run python scripts/edge_check.py <project id>
+
+## Address search (API-10)
+
+Address search and building outlines need an index of the newest Overture Maps release.
+Build it once, then **every month**, because Overture removes old releases:
+
+    uv run python -m app.overture_index
+
+To see whether the live map services answer (the automated tests never use the internet):
+
+    uv run python scripts/check_sources.py "200 E Main St, Lexington, KY"

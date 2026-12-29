@@ -145,6 +145,21 @@
 - Tried by hand with the real server; the test project was deleted again.
 - 375 tests pass in all.
 
+### API-10: Address search and buildings
+- Written fresh from the public documentation of the services; the old code is not used.
+- `GET /api/address/search?q=`: the US Census service reads the typed text and gives a position along the street; Overture is then searched within 500 m for the same number and street. Found there: `exact`. Otherwise the Census position, `approximate`. Answer: `{"matches": [{label, match, lon, lat, attribution}], "note"}`. All matches are returned; with more than 5 none is looked up in Overture and `note` asks for the city or ZIP. **Different from the plan:** Census is asked first, because Overture's Kentucky addresses often have no ZIP or city. So only US addresses can be searched, and nothing can while Census is down.
+- `GET /api/address/buildings`: Overture outlines within 60 m, nearest first, in pixels of a 1200 x 1200 photo of 160 x 160 m. `GET /api/address/photo` gives that photo. **Quick photo: Kentucky only** (KyFromAbove Phase 3); everywhere else `photo` is `null`. Add other states to `QUICK_PHOTO_SOURCES` in `app/sources/quick.py`.
+- `POST /api/projects/from-address` looks the building up again and stores project, empty outline and `locations` row; answers `202`. Without an outline, the clicked `x`, `y` becomes the place.
+- Project answers now have `location` and `images` (shared contract).
+- Errors: `no_house_number` (422), `address_not_found`, `no_photo_here`, `building_not_found` (404), `source_down` (503). When only Overture is down, a search still answers with approximate positions and says so in `note`.
+- `python -m app.overture_index` builds the index of the newest Overture release (about 2 minutes) into `data/overture/index.npz`. **Run it monthly**; it is not scheduled. Without it, or when the release is removed, the answer is `source_down` and the log names the command.
+- No address in the log: the web server's own request line is cut after `?` for `/api/address/`, database errors hide their values, and web errors drop the request.
+- The antivirus on this computer (AVG) sets `SSLKEYLOGFILE`, which crashed Python ("no OPENSSL_Applink") on web requests. `app/sources/http.py` uses its own connection settings: certificates are checked, keys are not written.
+- New library: `pyarrow` (Apache 2.0).
+- Done when: saved answers cover exact, several, none, source down and no photo - yes; no automated test calls the internet (API-10 tests also block it) - yes; `scripts/check_sources.py` checks the live sources - yes; the address appears in no log line - yes (tested, and seen in the real server's log).
+- Tried with the real server and one Lexington address: search, buildings, photo, create, delete. A search took 4 to 5 s, buildings and photo 3 to 11 s. The Trenton, New Jersey address was found, with its building and no photo.
+- 450 tests pass in all. The API-7 speed test failed once while other tests ran at the same time (419 ms); alone it takes about 150 ms.
+
 ### API-11: Collecting the photos (partly: everything except the real photo sources)
 - `python -m app.worker` (`--once` for one project) claims one waiting `locations` row at a time and goes through `photos`, `heights`, `drawing` (the last two do nothing until API-13 and API-14). A row left `running` for 10 minutes is claimed again.
 - Stopping it at any moment is safe: a step's rows are stored in one transaction with the move to the next step; a cut-off step is done again and its half-written files are removed first. A worker whose project was taken over (it was too slow) stores nothing.
@@ -160,9 +175,10 @@
 
 ## Open
 
-- **API-11 is not complete:** the real photo sources (KyFromAbove, New Jersey, Missouri, Vermont, Palm Beach, Florida) must be ported from the old `stateimagery.py`, `floridaimagery.py` and `kyfromabove.py`, which are not on this computer (`../roof-platform` and `old-code` do not exist). Until then the worker finds no photos.
-- API-10 (address search) waits for the same old code, or a decision to write the readers fresh. Until it exists, nothing creates `locations` rows.
-- Next modules: API-9 (accounts), API-10, API-12 (picking the best photo).
+- **API-11 is not complete:** the real photo sources (KyFromAbove, New Jersey, Missouri, Vermont, Palm Beach, Florida) are still to be written fresh from public documentation. Until then the worker finds no photos, so an address project ends `ready` without an image.
+- The credit line and terms of KyFromAbove come from the plan; its own website showed no terms when checked. Overture's US addresses carry source-by-source terms (National Address Database). Check both before selling reports.
+- Overture's index has to be built every month (see API-10).
+- Next modules: the photo sources of API-11, API-9 (accounts), API-12 (picking the best photo).
 - `measurements.source` stays `{}` until the address modules fill it (API-12).
 - The API-7 limits have only been tried on made-up pictures. Run `scripts/edge_check.py` on real photos and tune them.
 - On GitHub both `main` and `develop` exist. Make `main` the default branch there, then delete `develop`.
