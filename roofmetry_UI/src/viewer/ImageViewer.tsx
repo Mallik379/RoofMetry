@@ -3,15 +3,21 @@ import {
 } from 'react'
 import { Icon } from '../components/Icon.tsx'
 import type { Viewer } from './useViewer.ts'
-import { toImage, type Point } from './view.ts'
+import { toImage, toScreen, type Point } from './view.ts'
 
 /** What a tool gets told. Positions are image pixels. */
 export interface ToolEvents {
-  /** A click on the image that was not a drag. */
-  onClick?: (p: Point, event: PointerEvent) => void
+  /** A click on the image that was not a drag, or Enter at the cross. */
+  onClick?: (p: Point, mods: ClickMods) => void
   onDoubleClick?: (p: Point) => void
-  /** The pointer moves over the image (not while panning); null when it leaves. */
-  onHover?: (p: Point | null, event: PointerEvent) => void
+  /** The pointer or the cross moves over the image; null when it leaves. */
+  onHover?: (p: Point | null, mods: ClickMods) => void
+}
+
+export interface ClickMods {
+  shift: boolean
+  alt: boolean
+  keys: boolean
 }
 
 interface Props extends ToolEvents {
@@ -23,8 +29,18 @@ interface Props extends ToolEvents {
   /** Buttons that float over the image. */
   tools?: ReactNode
   cursor?: string
+  /** Arrow keys move a cross on the image instead of the image itself. */
+  crosshair?: boolean
 }
 
+const modsOf = (event: { shiftKey: boolean; altKey: boolean }, keys = false): ClickMods => ({
+  shift: event.shiftKey,
+  alt: event.altKey,
+  keys,
+})
+
+const CROSS_STEP_PX = 2
+const CROSS_ROOM_PX = 60
 const DRAG_AFTER_PX = 4
 const PAN_KEY_PX = 60
 
@@ -32,14 +48,25 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   target.closest('input, select, textarea, button, a, [role=switch], dialog') !== null
 
+function Cross({ at }: { at: Point }) {
+  const lines = `M${at.x - 18} ${at.y}h36M${at.x} ${at.y - 18}v36`
+  return (
+    <g className="cross">
+      <path d={lines} />
+      <path d={lines} />
+    </g>
+  )
+}
+
 export function ImageViewer(props: Props) {
-  const { viewer, url, brightUrl, children, tools, cursor, onClick, onDoubleClick, onHover } = props
+  const { viewer, url, brightUrl, children, tools, cursor, crosshair, onClick, onDoubleClick, onHover } = props
   const { view, box, at, zoomBy, moveBy, step, fit } = viewer
   const [bright, setBright] = useState(false)
   const [brightState, setBrightState] = useState<'none' | 'loading' | 'ready' | 'failed'>('none')
   const [space, setSpace] = useState(false)
   const [panning, setPanning] = useState(false)
   const [lastClick, setLastClick] = useState('')
+  const [cross, setCross] = useState<Point | null>(null)
   const pointers = useRef(new Map<number, Point>())
   const press = useRef<{ start: Point; dragged: boolean; panOnly: boolean } | null>(null)
 
@@ -74,8 +101,11 @@ export function ImageViewer(props: Props) {
     }
   }, [])
 
+  useEffect(() => setCross(null), [crosshair])
+
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
     if (event.button > 1) return
+    setCross(null)
     const p = at(event)
     event.currentTarget.setPointerCapture(event.pointerId)
     pointers.current.set(event.pointerId, p)
@@ -88,7 +118,7 @@ export function ImageViewer(props: Props) {
     const p = at(event)
     const before = pointers.current.get(event.pointerId)
     if (!before || !press.current) {
-      onHover?.(toImage(view, p), event)
+      onHover?.(toImage(view, p), modsOf(event))
       return
     }
     const other = [...pointers.current].find(([id]) => id !== event.pointerId)?.[1]
@@ -103,7 +133,7 @@ export function ImageViewer(props: Props) {
       if (!dragged) {
         press.current.dragged = true
         setPanning(true)
-        onHover?.(null, event)
+        onHover?.(null, modsOf(event))
         moveBy(p.x - start.x, p.y - start.y)
       } else moveBy(p.x - before.x, p.y - before.y)
     }
@@ -118,7 +148,7 @@ export function ImageViewer(props: Props) {
     if (event.type !== 'pointerup' || !pressed || pressed.dragged || pressed.panOnly) return
     const p = toImage(view, pressed.start)
     setLastClick(`${Math.floor(p.x)},${Math.floor(p.y)}`)
-    onClick?.(p, event)
+    onClick?.(p, modsOf(event))
   }
 
   function keyDown(event: KeyboardEvent) {
@@ -127,7 +157,21 @@ export function ImageViewer(props: Props) {
     const move = {
       ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1],
     }[event.key]
-    if (move) moveBy(move[0]! * PAN_KEY_PX, move[1]! * PAN_KEY_PX)
+    if (move && crosshair && viewer.screen) {
+      const { width, height } = viewer.screen
+      const far = Math.max(1, CROSS_STEP_PX / view.scale) * (event.shiftKey ? 10 : 1)
+      const from = cross ?? toImage(view, { x: width / 2, y: height / 2 })
+      // The first key press shows the cross, the next ones move it.
+      const to = cross ? { x: from.x - move[0]! * far, y: from.y - move[1]! * far } : from
+      setCross(to)
+      const seen = toScreen(view, to)
+      const push = (at: number, room: number) =>
+        Math.max(CROSS_ROOM_PX - at, 0) + Math.min(room - CROSS_ROOM_PX - at, 0)
+      if (push(seen.x, width) || push(seen.y, height)) moveBy(push(seen.x, width), push(seen.y, height))
+      onHover?.(to, { shift: false, alt: event.altKey, keys: true })
+    } else if (event.key === 'Enter' && crosshair && cross) {
+      onClick?.(cross, { shift: false, alt: false, keys: true })
+    } else if (move) moveBy(move[0]! * PAN_KEY_PX, move[1]! * PAN_KEY_PX)
     else if (event.key === '+' || event.key === '=') step(1)
     else if (event.key === '-') step(-1)
     else if (event.key === '0') fit()
@@ -158,7 +202,7 @@ export function ImageViewer(props: Props) {
         onPointerMove={pointerMove}
         onPointerUp={pointerEnd}
         onPointerCancel={pointerEnd}
-        onPointerLeave={(event) => onHover?.(null, event)}
+        onPointerLeave={(event) => onHover?.(null, modsOf(event))}
         onDoubleClick={(event) => !space && onDoubleClick?.(toImage(view, at(event)))}
         onKeyDown={keyDown}
       >
@@ -180,6 +224,7 @@ export function ImageViewer(props: Props) {
         {viewer.screen && (
           <svg className="viewer-lines" width={viewer.screen.width} height={viewer.screen.height}>
             {children}
+            {cross && <Cross at={toScreen(view, cross)} />}
           </svg>
         )}
       </div>

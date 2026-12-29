@@ -1,3 +1,4 @@
+import type { Outline, Result } from '../editor/types.ts'
 import type { Units } from '../units.ts'
 import { errorFrom, request, unreachable, withSession } from './client.ts'
 
@@ -24,7 +25,10 @@ export interface ProjectSummary {
   area_m2: number | null
 }
 
-export type ProjectDetail = Omit<ProjectSummary, 'area_m2'>
+export interface ProjectDetail extends Omit<ProjectSummary, 'area_m2'> {
+  outline: Partial<Outline>
+  result: Partial<Result>
+}
 
 export const listProjects = (signal?: AbortSignal) =>
   request<ProjectSummary[]>('/api/projects', { signal })

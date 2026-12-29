@@ -21,6 +21,9 @@ const PATHS = {
   sun: (
     <path d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM12 3v2m0 14v2M3 12h2m14 0h2M5.600 5.600 7 7m10 10 1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400" />
   ),
+  check: <path d="m5 12.500 4.500 4.500L19 7.500" />,
+  undo: <path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3" />,
+  redo: <path d="m15 5 5 5-5 5m5-5H10a5 5 0 0 0 0 10h3" />,
   plus: <path d="M12 5v14M5 12h14" />,
 } satisfies Record<string, ReactNode>
 

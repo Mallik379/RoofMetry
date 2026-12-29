@@ -2,11 +2,26 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet, useMatch } from 'react-router'
 import { asApiError } from '../api/useLoad.ts'
 import { useAuth } from '../auth/AuthProvider.tsx'
+import { saveAll } from '../editor/openStores.ts'
 import { Icon, RoofSign } from '../components/Icon.tsx'
 
 export function AppShell() {
   const { state, signOut } = useAuth()
   const [problem, setProblem] = useState<string | null>(null)
+  const [unsaved, setUnsaved] = useState(false)
+
+  async function leave() {
+    setProblem(null)
+    // The second click gives up what could not be saved.
+    if (!unsaved && !(await saveAll())) {
+      setUnsaved(true)
+      setProblem('Some changes are not saved yet. Sign out again to give them up.')
+      return
+    }
+    setUnsaved(false)
+    await signOut().catch((error: unknown) => setProblem(asApiError(error).message))
+  }
+
   const project = useMatch('/projects/:id')
   // In the editor the menu is a narrow bar with icons, so the photo keeps its room.
   const narrow = project !== null && project.params.id !== 'new'
@@ -37,10 +52,7 @@ export function AppShell() {
             type="button"
             className="menu-item"
             title="Sign out"
-            onClick={() => {
-              setProblem(null)
-              signOut().catch((error: unknown) => setProblem(asApiError(error).message))
-            }}
+            onClick={() => void leave()}
           >
             <Icon name="signOut" />
             <span className="name">Sign out</span>

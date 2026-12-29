@@ -1,38 +1,106 @@
-import { Link } from 'react-router'
+import { useCallback, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { imageUrl, type ProjectDetail, type ProjectImage } from '../api/projects.ts'
 import { Icon } from '../components/Icon.tsx'
 import { ImageViewer } from '../viewer/ImageViewer.tsx'
 import { useViewer } from '../viewer/useViewer.ts'
-import { AboutImage } from './AboutImage.tsx'
+import { EditorContext, useKeys, type EditorParts, type StepId, type Tool } from './context.ts'
+import { SaveLine } from './SaveLine.tsx'
+import { ScaleStep } from './ScaleStep.tsx'
+import type { StoreState } from './store.ts'
+import { useStore } from './useStore.ts'
+
+/** UI-5 puts the drawing tools here. */
+function DrawStep() {
+  return <h2>Draw each roof section</h2>
+}
+
+const STEPS: { id: StepId; name: string; Panel: () => React.ReactNode }[] = [
+  { id: 'scale', name: 'Scale', Panel: ScaleStep },
+  { id: 'draw', name: 'Draw', Panel: DrawStep },
+]
+
+function isDone(step: StepId, { outline }: StoreState): boolean {
+  if (step === 'scale') return outline.references.length >= 2
+  return outline.sections.length > 0
+}
 
 export function Editor({ project, image }: { project: ProjectDetail; image: ProjectImage }) {
   const viewer = useViewer(image.width_px, image.height_px)
+  const { store, state } = useStore(project)
+  const [layer, setLayer] = useState<SVGGElement | null>(null)
+  const [tool, setTool] = useState<Tool | null>(null)
+  const [query, setQuery] = useSearchParams()
+  const [first] = useState<StepId>(isDone('scale', state) ? 'draw' : 'scale')
+  const wanted = query.get('step')
+  const step = STEPS.find((s) => s.id === wanted) ?? STEPS.find((s) => s.id === first)!
+
+  const goTo = useCallback(
+    (id: StepId) => void setQuery({ step: id }, { replace: true }),
+    [setQuery],
+  )
+  useKeys((event) => {
+    if (!(event.ctrlKey || event.metaKey)) return
+    const key = event.key.toLowerCase()
+    if (key === 'z') (event.shiftKey ? store.redo : store.undo)()
+    else if (key === 'y') store.redo()
+    else return
+    return true
+  })
+
+  const parts = useMemo<EditorParts>(
+    () => ({ project, image, store, state, viewer, goTo, layer, setTool }),
+    [project, image, store, state, viewer, goTo, layer],
+  )
   return (
-    <div className="editor">
-      <header className="editor-bar">
-        <Link to="/projects" aria-label="Back to the projects" title="Back to the projects">
-          <Icon name="back" />
-        </Link>
-        <h1>{project.name}</h1>
-      </header>
-      <ImageViewer
-        viewer={viewer}
-        url={imageUrl(project)}
-        brightUrl={imageUrl(project, 'brightened')}
-      />
-      <aside className="panel" aria-label="Details">
-        <h2>Look at the roof</h2>
-        <p className="soft">
-          Zoom with the mouse wheel or by pinching. Drag to move the image, or hold Space and drag.
-        </p>
-        {image.page_count > 1 && project.revision === 0 && (
-          <p>
-            Page {image.page} of {image.page_count}.{' '}
-            <Link to={`/projects/${project.id}/page`}>Choose another page</Link>
-          </p>
-        )}
-        <AboutImage image={image} />
-      </aside>
-    </div>
+    <EditorContext value={parts}>
+      <div className="editor">
+        <header className="editor-bar">
+          <Link to="/projects" aria-label="Back to the projects" title="Back to the projects">
+            <Icon name="back" />
+          </Link>
+          <h1>{project.name}</h1>
+          <SaveLine store={store} save={state.save} message={state.message} />
+          <nav aria-label="Steps">
+            {STEPS.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                aria-current={s === step ? 'step' : undefined}
+                onClick={() => goTo(s.id)}
+              >
+                {isDone(s.id, state) && s !== step && <Icon name="check" size={16} />}
+                {s.name}
+              </button>
+            ))}
+          </nav>
+          <div className="history">
+            <button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!state.canUndo} onClick={store.undo}>
+              <Icon name="undo" />
+            </button>
+            <button type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!state.canRedo} onClick={store.redo}>
+              <Icon name="redo" />
+            </button>
+          </div>
+        </header>
+        <ImageViewer
+          viewer={viewer}
+          url={imageUrl(project)}
+          brightUrl={imageUrl(project, 'brightened')}
+          {...tool}
+        >
+          <g ref={setLayer} />
+        </ImageViewer>
+        <aside className="panel" aria-label={step.name} key={step.id}>
+          {image.page_count > 1 && state.revision === 0 && state.save === 'saved' && (
+            <p className="soft">
+              Page {image.page} of {image.page_count}.{' '}
+              <Link to={`/projects/${project.id}/page`}>Choose another page</Link>
+            </p>
+          )}
+          <step.Panel />
+        </aside>
+      </div>
+    </EditorContext>
   )
 }

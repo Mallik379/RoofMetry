@@ -10,5 +10,5 @@ export default defineConfig({
   forbidOnly: true,
   timeout: 45_000,
   reporter: 'list',
-  use: { channel: 'chrome', viewport: { width: 1440, height: 900 }, screenshot: 'only-on-failure' },
+  use: { actionTimeout: 10_000, channel: 'chrome', viewport: { width: 1440, height: 900 }, screenshot: 'only-on-failure' },
 })

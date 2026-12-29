@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { ApiError, onSessionEnded } from '../api/client.ts'
 import { asApiError } from '../api/useLoad.ts'
+import { forgetAll } from '../editor/openStores.ts'
 import { getMe, signOut as sendSignOut, type Me } from './api.ts'
 import { SignInAgainDialog } from './SignInAgainDialog.tsx'
 
@@ -83,6 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const leave = useCallback(() => {
+    forgetAll()
     setState({ kind: 'out' })
     setEnded(false)
     for (const one of waiting.current) {

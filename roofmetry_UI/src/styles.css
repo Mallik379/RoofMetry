@@ -958,3 +958,166 @@ progress {
     border-left: 0;
   }
 }
+
+/* --- editor: bar, lines and cards --- */
+
+.save-line {
+  color: #b9bbb5;
+  font-size: 15px;
+}
+
+.save-line.busy {
+  color: var(--yellow);
+}
+
+.editor-bar nav {
+  display: flex;
+  gap: 4px;
+  margin: 0 auto;
+}
+
+.editor-bar nav button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--paper);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.editor-bar nav button[aria-current] {
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.history {
+  display: flex;
+}
+
+.history button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.history button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.card > .icon-button {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+}
+
+.with-button {
+  display: flex;
+  gap: 8px;
+}
+
+.advice.warning,
+.advice.blocker {
+  border-left: 5px solid var(--yellow);
+}
+
+.advice.blocker {
+  border-color: var(--red);
+}
+
+.advice.good {
+  background: #dceee1;
+}
+
+.line-base {
+  stroke: #fff;
+  stroke-width: 7;
+}
+
+.line-top {
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+
+.line.new .line-top {
+  stroke-dasharray: 8 6;
+}
+
+.handle {
+  cursor: move;
+  outline: none;
+}
+
+.handle:focus-visible {
+  box-shadow: none;
+}
+
+.handle-room {
+  fill: transparent;
+}
+
+.handle-dot {
+  fill: #fff;
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+
+.handle.selected .handle-dot,
+.handle:hover .handle-dot {
+  fill: var(--yellow);
+}
+
+.handle:focus-visible .handle-room {
+  stroke: var(--focus);
+  stroke-width: 3;
+}
+
+.label {
+  pointer-events: none;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.label rect {
+  fill: #fff;
+}
+
+.label.dark rect {
+  fill: var(--ink);
+}
+
+.label.dark text {
+  fill: #fff;
+}
+
+.cross path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 5;
+}
+
+.cross path + path {
+  stroke: var(--ink);
+  stroke-width: 2;
+}

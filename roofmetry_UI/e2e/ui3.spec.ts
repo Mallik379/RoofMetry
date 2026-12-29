@@ -9,6 +9,14 @@ const photo = png(1600, 1200, (x, y) =>
 
 /** Finds the red pixel in a picture of the screen, without asking the app where it is. */
 async function findRed(page: Page) {
+  const image = page.getByRole('application').locator('img').first()
+  await expect.poll(() => image.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(1600)
+  let found = { x: NaN, y: NaN, n: 0 }
+  await expect.poll(async () => (found = await lookForRed(page)).n).toBeGreaterThan(0)
+  return found
+}
+
+async function lookForRed(page: Page) {
   const shot = (await page.screenshot()).toString('base64')
   return page.evaluate(async (b64) => {
     const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob())
@@ -30,7 +38,7 @@ async function findRed(page: Page) {
 test('a click on a known image pixel gives that pixel at 1×, 4× and 16×', async ({
   page, account: _,
 }) => {
-  await page.goto(`/projects/${await makeProject(page.request, photo)}`)
+  await page.goto(`/projects/${await makeProject(page.request, photo)}?step=draw`)
   const viewer = page.getByRole('application')
   const zoomIn = page.getByRole('button', { name: 'Zoom in' })
   const level = page.getByLabel('Zoom level')
@@ -56,7 +64,7 @@ test('a click on a known image pixel gives that pixel at 1×, 4× and 16×', asy
 test('the wheel zooms around the pointer, Space pans, and brightening keeps the view', async ({
   page, account: _,
 }) => {
-  await page.goto(`/projects/${await makeProject(page.request, photo)}`)
+  await page.goto(`/projects/${await makeProject(page.request, photo)}?step=draw`)
   const viewer = page.getByRole('application')
   await page.getByRole('button', { name: 'Zoom in' }).click()
   const before = await findRed(page)
@@ -89,6 +97,7 @@ test('the wheel zooms around the pointer, Space pans, and brightening keeps the 
 
   await page.getByRole('button', { name: 'Fit to screen' }).click()
   await expect(page.getByLabel('Zoom level')).not.toHaveText('100%')
+  await page.goto(page.url().replace('draw', 'scale'))
   // Half of this photo is nearly black: the server says so.
   await expect(page.getByRole('heading', { name: 'About this photo' })).toBeVisible()
   await page.screenshot({ path: 'test-results/ui3-fit.png' })

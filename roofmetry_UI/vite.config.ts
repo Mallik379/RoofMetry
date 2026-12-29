@@ -15,5 +15,5 @@ export default defineConfig({
   ],
   server: { port: 5173, proxy },
   preview: { port: 4173, proxy },
-  test: { include: ['src/**/*.test.{ts,tsx}'] },
+  test: { isolate: false, include: ['src/**/*.test.{ts,tsx}'] },
 })

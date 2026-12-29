@@ -272,6 +272,13 @@
 - In a project the menu folds to a narrow bar, as in the pictures. UI-13 adds folding by hand.
 - Done when: converting there and back gives the same point at any zoom and pan - yes; a click on a known pixel gives that pixel at 1×, 4× and 16× - yes, the test finds the pixel in a real screenshot. 15 unit and 10 browser tests pass in all.
 
+### UI-4: Known lengths
+- Click both ends of a line and type its length: `40`, `40.5`, `40' 6"`, `40'6`, fractions of an inch, or metres. Ends can be dragged or moved with the arrow keys. Each length says what the drawing measures for it.
+- With the keyboard: while a tool places points, the arrow keys move a cross over the image and Enter clicks there.
+- `src/editor/store.ts` holds the drawing without React: undo and redo, and saving by itself 500 ms after the last change, one request at a time. A lost answer is not mistaken for a change in another tab. Changes that are not saved yet go on saving after the page is left (`openStores.ts`), closing the browser tab warns, and signing out saves first.
+- The steps Scale and Draw stand on top; Undo, Redo and "Saved" too.
+- Done when: the feet-and-inches reader has tests, including wrong input - yes (19 right, 18 wrong). 62 unit and 12 browser tests pass in all.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.
