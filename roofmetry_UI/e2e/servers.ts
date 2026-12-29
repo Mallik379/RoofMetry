@@ -68,3 +68,14 @@ export async function startUi(apiPort: number): Promise<Running> {
   })
   return { url: `http://127.0.0.1:${port}`, stop: () => server.close() }
 }
+
+/** The test backend on a second port, so that a test can stop it without disturbing others. */
+export async function startSecondBackend(port: number): Promise<Running> {
+  const control = `${process.env.API_URL}/test/servers/${port}`
+  const call = async (method: string) => {
+    const answer = await fetch(control, { method })
+    if (!answer.ok) throw new Error(`${method} ${control}: ${answer.status}`)
+  }
+  await call('POST')
+  return { url: `http://127.0.0.1:${port}`, stop: () => call('DELETE') }
+}

@@ -5,10 +5,10 @@ export default defineConfig({
   outputDir: 'test-results',
   globalSetup: './e2e/global-setup.ts',
   fullyParallel: true,
-  workers: 4,
+  workers: 3,
   retries: 0,
   forbidOnly: true,
   timeout: 45_000,
   reporter: 'list',
-  use: { channel: 'chrome', viewport: { width: 1440, height: 900 }, trace: 'retain-on-failure' },
+  use: { channel: 'chrome', viewport: { width: 1440, height: 900 }, screenshot: 'only-on-failure' },
 })

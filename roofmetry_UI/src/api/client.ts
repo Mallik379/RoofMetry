@@ -46,13 +46,41 @@ export function errorFrom(status: number, body: string): ApiError {
   return new ApiError(status, 'unexpected_answer', 'Something went wrong. Please try again.')
 }
 
+type SignInAgain = (signal?: AbortSignal) => Promise<void>
+let signInAgain: SignInAgain | null = null
+
+/** While somebody is signed in, this is asked when the server says the session has ended.
+ * It resolves once the person has signed in again; the refused request is then sent anew.
+ * That is safe: a request answered with "not_signed_in" has changed nothing. */
+export function onSessionEnded(handler: SignInAgain | null): void {
+  signInAgain = handler
+}
+
+/** Runs one request, and once more after signing in again if the session had ended. */
+export async function withSession<T>(send: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  for (;;) {
+    try {
+      return await send()
+    } catch (error) {
+      const ended = error instanceof ApiError && error.code === 'not_signed_in'
+      if (!ended || !signInAgain) throw error
+      await signInAgain(signal)
+    }
+  }
+}
+
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   json?: unknown
   signal?: AbortSignal
 }
 
-export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return withSession(() => requestOnce<T>(path, options), options.signal)
+}
+
+/** Without the wait for a new sign-in: for the sign-in requests themselves. */
+export async function requestOnce<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', json, signal } = options
   let status: number
   let ok: boolean

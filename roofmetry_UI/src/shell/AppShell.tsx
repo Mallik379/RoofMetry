@@ -1,8 +1,12 @@
+import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
+import { asApiError } from '../api/useLoad.ts'
+import { useAuth } from '../auth/AuthProvider.tsx'
 import { Icon, RoofSign } from '../components/Icon.tsx'
-import { PRODUCT_NAME } from '../product.ts'
 
 export function AppShell() {
+  const { state, signOut } = useAuth()
+  const [problem, setProblem] = useState<string | null>(null)
   return (
     <div className="shell">
       <a className="skip" href="#main">
@@ -11,7 +15,7 @@ export function AppShell() {
       <header className="menu">
         <div className="brand">
           <RoofSign />
-          <span>{PRODUCT_NAME}</span>
+          <span>{state.kind === 'in' && state.me.company.name}</span>
         </div>
         <nav aria-label="Main">
           <p className="menu-group">Work</p>
@@ -20,6 +24,20 @@ export function AppShell() {
             Projects
           </NavLink>
         </nav>
+        <div className="menu-end">
+          {problem && <p role="alert">{problem}</p>}
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              setProblem(null)
+              signOut().catch((error: unknown) => setProblem(asApiError(error).message))
+            }}
+          >
+            <Icon name="signOut" />
+            Sign out
+          </button>
+        </div>
       </header>
       <main id="main" tabIndex={-1}>
         <Outlet />

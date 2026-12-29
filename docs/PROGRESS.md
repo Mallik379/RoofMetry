@@ -254,6 +254,12 @@
 - Browser tests (`npm run e2e`) use the installed Chrome and the real backend on a temporary database `<name>_e2e_<random>`, removed afterwards (`e2e/server.py`). They never touch the main database.
 - Done when: stopping the backend shows a clear message instead of a blank page - yes, tested by really stopping a backend and starting it again. 4 unit and 2 browser tests pass.
 
+### UI-9: Accounts
+- Sign up, sign in, sign out. Someone who is not signed in goes to the sign-in page and afterwards back to the page they asked for. Inside the app the company's name is shown.
+- When a session ends during work, a dialog asks to sign in again and the page behind stays. The refused request then waits and is sent anew (`withSession` in `src/api/client.ts`), so every later screen gets this without extra code. An account of another company is refused there, because the open work cannot be saved in it.
+- `sh check.sh` runs the type check, unit tests and browser tests side by side.
+- Done when: signing out in a second tab and signing back in - yes for loading a page. The part about an unsaved change is added with UI-5, as the plan says.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

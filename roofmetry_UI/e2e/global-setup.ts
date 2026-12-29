@@ -10,6 +10,7 @@ export default async function globalSetup() {
   ])
   const ui = await startUi(port)
   process.env.UI_URL = ui.url
+  process.env.API_URL = backend.url
   return async () => {
     await ui.stop()
     await backend.stop()

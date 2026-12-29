@@ -233,3 +233,165 @@ main:focus {
     padding: var(--space-4) var(--space-3);
   }
 }
+
+/* --- forms and dialogs --- */
+
+.menu-end {
+  margin-top: auto;
+  padding-top: var(--space-3);
+  border-top: 1px solid #4b4e48;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.field label {
+  font-weight: 600;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 var(--space-3);
+  border: 1px solid #8a8d86;
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.field input[aria-invalid] {
+  border-color: var(--red);
+}
+
+.soft,
+.hint {
+  color: var(--ink-soft);
+}
+
+.hint {
+  font-size: 15px;
+}
+
+.field-error,
+.form-error {
+  color: var(--red);
+  font-weight: 500;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.button.plain {
+  border-color: var(--line);
+  background: var(--paper);
+}
+
+.button.danger {
+  background: var(--red);
+  color: var(--paper);
+}
+
+.dialog {
+  width: min(480px, 100vw - 2 * var(--space-3));
+  padding: 32px;
+  border: 0;
+  border-radius: var(--radius-big);
+  color: var(--ink);
+}
+
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.dialog::backdrop {
+  background: rgb(27 29 26 / 60%);
+}
+
+.dialog h2 {
+  font-size: 26px;
+  overflow-wrap: anywhere;
+}
+
+.loading {
+  padding: var(--space-6);
+}
+
+/* --- sign in and sign up --- */
+
+.auth {
+  display: grid;
+  grid-template-columns: minmax(420px, 587px) 1fr;
+  height: 100vh;
+}
+
+.auth-side {
+  display: flex;
+  flex-direction: column;
+  padding: 48px 95px 48px 72px;
+  overflow-y: auto;
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.auth-brand .sign {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 32px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: auto 0;
+  padding: var(--space-4) 0;
+}
+
+.auth-form .button {
+  width: 100%;
+  min-height: 50px;
+}
+
+.roof-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@media (max-width: 900px) {
+  .auth {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-side {
+    padding: var(--space-4) var(--space-3);
+  }
+
+  .auth .roof-picture {
+    display: none;
+  }
+}

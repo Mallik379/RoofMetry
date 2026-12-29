@@ -9,6 +9,7 @@ const PATHS = {
       <rect x="13" y="13" width="7" height="7" rx="1" />
     </>
   ),
+  signOut: <path d="M10 4H5v16h5M10 12h10m-4-4 4 4-4 4" />,
   plus: <path d="M12 5v14M5 12h14" />,
 } satisfies Record<string, ReactNode>
 

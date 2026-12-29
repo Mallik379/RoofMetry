@@ -56,6 +56,9 @@ def serve(port: int) -> None:
     from app.main import create_app
 
     app = create_app()
+    # Every test makes its own company, all from one address.
+    app.state.guard.sign_ups.limit = 100_000
+    second_servers(app)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
 
     def until_input_closes() -> None:
@@ -71,6 +74,31 @@ def serve(port: int) -> None:
     threading.Thread(target=say_ready, daemon=True).start()
     server.run()
     app.state.engine.dispose()
+
+
+def second_servers(app) -> None:
+    """Only for tests: the same app on a second port, which a test can really stop."""
+    import uvicorn
+
+    running = {}
+
+    @app.post("/test/servers/{port}")
+    def start(port: int) -> None:
+        config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+        server = uvicorn.Server(config)
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        while not server.started:
+            threading.Event().wait(0.02)
+        running[port] = server, thread
+
+    @app.delete("/test/servers/{port}")
+    def stop(port: int) -> None:
+        server, thread = running.pop(port)
+        server.should_exit = True
+        thread.join(3)
+        server.force_exit = True  # do not wait for browsers that keep a connection open
+        thread.join()
 
 
 if __name__ == "__main__":
