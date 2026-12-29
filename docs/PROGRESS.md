@@ -25,6 +25,14 @@
 - Test cleanup now waits and tries again when a PostgreSQL background process is still connected to the test database (this caused one leftover test database during DB-1).
 - 39 tests pass in all.
 
+### DB-3: Outlines (what the person drew)
+- Migration `0003`: table `outlines` (one per project, `revision`, `data`, `result`), model `Outline`. The migration gives every existing project an empty outline (`{}` / `{}`, revision 0).
+- `app/projects.py`: `create_project` adds the project and its empty outline in the same transaction; `save_outline` saves in one `UPDATE ... WHERE project_id = :id AND revision = :revision` and returns the new revision, or `None` when the revision is old.
+- Done when: two saves from the same revision, one succeeds and the other changes nothing - yes (tested one after the other, and with two connections at the same moment: the second waits, then changes nothing).
+- Also tested: new project gets an empty outline, a rolled-back project leaves no outline, the migration fills in existing projects, revision cannot be negative, deleting a project deletes its outline.
+- 50 tests pass in all.
+
 ## Open
 
-- Next module: DB-3 (outlines: what the person drew).
+- Next module: DB-4 (confirmed measurements that cannot be changed).
+- `save_outline` does not touch `projects.updated_at`; decide in API-6 whether saving should move a project to the top of the list.

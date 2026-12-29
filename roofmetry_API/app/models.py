@@ -112,3 +112,26 @@ class Image(Base):
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")
     )
+
+
+class Outline(Base):
+    """The one working outline of a project: what the person drew, and its result.
+
+    `data` is the Outline and `result` the Result from the shared contract. Both are
+    saved together as a whole, so a half-saved roof is impossible.
+    """
+
+    __tablename__ = "outlines"
+    __table_args__ = (CheckConstraint("revision >= 0", name="outlines_revision_check"),)
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="CASCADE", name="outlines_project_id_fkey"),
+        primary_key=True,
+    )
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    result: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")
+    )
