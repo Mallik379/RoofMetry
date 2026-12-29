@@ -266,6 +266,12 @@
 - Different from the pictures: the list shows a symbol instead of a small photo, and the PDF pages show only their number beside one large preview, because the backend has no small previews.
 - Done when: a wrong file type shows the server's message and keeps what was already typed - yes. 9 unit and 8 browser tests pass in all.
 
+### UI-3: Image viewer
+- `src/viewer/view.ts` has the only two functions that convert positions, `toScreen` and `toImage`. Zoom from "fit to screen" to 16× with wheel, pinch, buttons or keys; pan by dragging, Space or the arrow keys. Lines and labels are drawn in screen pixels, so they keep their size.
+- "Brighten shadows" lays the brightened copy over the image without moving the view. Notes from `image.quality` stand under "About this photo".
+- In a project the menu folds to a narrow bar, as in the pictures. UI-13 adds folding by hand.
+- Done when: converting there and back gives the same point at any zoom and pan - yes; a click on a known pixel gives that pixel at 1×, 4× and 16× - yes, the test finds the pixel in a real screenshot. 15 unit and 10 browser tests pass in all.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

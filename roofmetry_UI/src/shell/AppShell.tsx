@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet, useMatch } from 'react-router'
 import { asApiError } from '../api/useLoad.ts'
 import { useAuth } from '../auth/AuthProvider.tsx'
 import { Icon, RoofSign } from '../components/Icon.tsx'
@@ -7,25 +7,28 @@ import { Icon, RoofSign } from '../components/Icon.tsx'
 export function AppShell() {
   const { state, signOut } = useAuth()
   const [problem, setProblem] = useState<string | null>(null)
+  const project = useMatch('/projects/:id')
+  // In the editor the menu is a narrow bar with icons, so the photo keeps its room.
+  const narrow = project !== null && project.params.id !== 'new'
   return (
-    <div className="shell">
+    <div className={narrow ? 'shell narrow' : 'shell'}>
       <a className="skip" href="#main">
         Skip to the content
       </a>
       <header className="menu">
         <div className="brand">
           <RoofSign />
-          <span>{state.kind === 'in' && state.me.company.name}</span>
+          <span className="name">{state.kind === 'in' && state.me.company.name}</span>
         </div>
-        <Link to="/projects/new" className="button yellow new">
+        <Link to="/projects/new" className="button yellow new" title="New project">
           <Icon name="plus" />
-          New project
+          <span className="name">New project</span>
         </Link>
         <nav aria-label="Main">
           <p className="menu-group">Work</p>
-          <NavLink to="/projects" className="menu-item">
+          <NavLink to="/projects" className="menu-item" title="Projects">
             <Icon name="projects" />
-            Projects
+            <span className="name">Projects</span>
           </NavLink>
         </nav>
         <div className="menu-end">
@@ -33,13 +36,14 @@ export function AppShell() {
           <button
             type="button"
             className="menu-item"
+            title="Sign out"
             onClick={() => {
               setProblem(null)
               signOut().catch((error: unknown) => setProblem(asApiError(error).message))
             }}
           >
             <Icon name="signOut" />
-            Sign out
+            <span className="name">Sign out</span>
           </button>
         </div>
       </header>

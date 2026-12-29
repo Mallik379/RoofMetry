@@ -15,6 +15,12 @@ const PATHS = {
   upload: <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />,
   photo: <path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9h.01" />,
   drawing: <path d="M3 5h18v14H3zM3 5l5 7-5 7M21 5l-5 7 5 7M8 12h8" />,
+  back: <path d="m14 5-7 7 7 7" />,
+  minus: <path d="M5 12h14" />,
+  fit: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,
+  sun: (
+    <path d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM12 3v2m0 14v2M3 12h2m14 0h2M5.600 5.600 7 7m10 10 1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400" />
+  ),
   plus: <path d="M12 5v14M5 12h14" />,
 } satisfies Record<string, ReactNode>
 

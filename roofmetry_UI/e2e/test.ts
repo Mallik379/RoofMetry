@@ -34,3 +34,21 @@ export const test = base.extend<{ account: Account }>({
     await use(await signUp(page.request, baseURL!))
   },
 })
+
+/** Makes a project over the API and returns its id. */
+export async function makeProject(
+  request: APIRequestContext,
+  file: Buffer,
+  fields: { name?: string; source_kind?: 'photo' | 'drawing'; display_units?: 'ft' | 'm' } = {},
+): Promise<string> {
+  const answer = await request.post(`${process.env.UI_URL}/api/projects`, {
+    multipart: {
+      name: 'Miller house',
+      source_kind: 'photo',
+      ...fields,
+      file: { name: 'roof.png', mimeType: 'image/png', buffer: file },
+    },
+  })
+  if (!answer.ok()) throw new Error(await answer.text())
+  return ((await answer.json()) as { id: string }).id
+}
