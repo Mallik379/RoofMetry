@@ -87,6 +87,8 @@ test('correcting: hints, dragging, joining, adding, deleting, keys and undo', as
   await page.mouse.move(corner.x, corner.y)
   await expect(page.getByText('Joins this corner')).toBeVisible()
   await page.screenshot({ path: 'test-results/ui5-snap.png' })
+  // The last click was on a drawn dot; the keys still belong to the image.
+  await expect(page.getByRole('application')).toBeFocused()
 
   await page.getByRole('button', { name: 'Select and correct' }).click()
   await dragTo(page, [600, 200], [640, 180])

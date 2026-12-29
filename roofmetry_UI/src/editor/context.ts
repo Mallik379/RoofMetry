@@ -5,7 +5,7 @@ import type { Viewer } from '../viewer/useViewer.ts'
 import type { Point } from '../viewer/view.ts'
 import type { EditorStore, StoreState } from './store.ts'
 
-export type StepId = 'scale' | 'draw'
+export type StepId = 'scale' | 'draw' | 'pitch'
 
 export interface Tool extends ToolEvents {
   cursor?: string

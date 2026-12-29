@@ -38,7 +38,7 @@ function hintOf({ snap, closes }: { snap: Snap | null; closes?: boolean }): stri
 }
 
 export function DrawStep() {
-  const { image, project, store, state, viewer, layer, tools, setMagnify } = useEditor()
+  const { image, project, store, state, viewer, layer, tools, setMagnify, goTo } = useEditor()
   const { outline, result } = state
   const [drawing, setDrawing] = useState(outline.sections.length === 0)
   const [drawn, setDrawn] = useState<NewCorner[]>([])
@@ -282,6 +282,14 @@ export function DrawStep() {
         </dl>
       </section>
       <p className="soft">Lengths are flat until you set the pitch.</p>
+      <button
+        type="button"
+        className="button dark wide"
+        disabled={outline.sections.length === 0}
+        onClick={() => goTo('pitch')}
+      >
+        Next, set the pitch
+      </button>
     </>
   )
 }

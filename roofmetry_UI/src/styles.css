@@ -1290,3 +1290,117 @@ kbd {
   background: var(--grey);
   font: 600 14px var(--font);
 }
+
+/* --- edge types: a colour, and a pattern for those who do not see colours --- */
+
+:root {
+  --ridge: #d9262c;
+  --hip: #e07800;
+  --valley: #1463d8;
+  --eave: #0f8a4b;
+  --rake: #7d2fbf;
+  --other-edge: #6b6e67;
+}
+
+.line {
+  --edge: var(--ink);
+}
+
+.type-ridge {
+  --edge: var(--ridge);
+}
+
+.type-hip {
+  --edge: var(--hip);
+  --pattern: 16 7;
+}
+
+.type-valley {
+  --edge: var(--valley);
+  --pattern: 7 5;
+}
+
+.type-eave {
+  --edge: var(--eave);
+}
+
+.type-rake {
+  --edge: var(--rake);
+  --pattern: 13 4 3 4;
+}
+
+.type-high_edge,
+.type-flat_edge,
+.type-pitch_break,
+.type-wall_flashing,
+.type-step_flashing {
+  --edge: var(--other-edge);
+  --pattern: 3 4;
+}
+
+[class*='type-'] .line-top,
+.line-sample .line-top {
+  stroke: var(--edge);
+  stroke-dasharray: var(--pattern, none);
+}
+
+/* Estimated: an open, hollow line. */
+.estimated .line-base {
+  stroke: var(--edge);
+  stroke-width: 8;
+}
+
+.estimated .line-top {
+  stroke: #fff;
+  stroke-width: 4;
+}
+
+.marked .line-base {
+  stroke: var(--yellow);
+  stroke-width: 13;
+}
+
+.label.open rect {
+  fill: var(--yellow);
+}
+
+.arrow {
+  fill: #fff;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  pointer-events: none;
+}
+
+/* --- pitch --- */
+
+.pitch-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pitch-line input {
+  width: 96px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.quick {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.quick button {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.quick button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}

@@ -27,3 +27,30 @@ export async function getProject(page: Page, id: string) {
   const answer = await page.request.get(`${process.env.UI_URL}/api/projects/${id}`)
   return answer.json()
 }
+
+/** The gable of the API-5 table, 10 × 8 m at 40 pixels per metre, with two known lengths.
+ * Its upper left corner is at 200, 200. */
+export const GABLE = {
+  references: [
+    { id: 'r1', a: { x: 200, y: 200 }, b: { x: 600, y: 200 }, length_m: 10 },
+    { id: 'r2', a: { x: 200, y: 200 }, b: { x: 200, y: 520 }, length_m: 8 },
+  ],
+  corners: {
+    c1: { x: 200, y: 200 }, c2: { x: 600, y: 200 }, c3: { x: 600, y: 360 },
+    c4: { x: 200, y: 360 }, c5: { x: 600, y: 520 }, c6: { x: 200, y: 520 },
+  },
+  sections: [
+    { id: 's1', label: 'A', corners: ['c1', 'c2', 'c3', 'c4'] },
+    { id: 's2', label: 'B', corners: ['c4', 'c3', 'c5', 'c6'] },
+  ],
+  edge_notes: {},
+  waste_pct: 10,
+  draft: null,
+}
+
+export async function saveOutline(page: Page, id: string, outline: unknown, revision = 0) {
+  const answer = await page.request.put(`${process.env.UI_URL}/api/projects/${id}/outline`, {
+    data: { revision, outline },
+  })
+  if (!answer.ok()) throw new Error(await answer.text())
+}

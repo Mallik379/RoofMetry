@@ -8,19 +8,24 @@ import { useViewer } from '../viewer/useViewer.ts'
 import { EditorContext, useKeys, type EditorParts, type StepId, type Tool } from './context.ts'
 import { DrawStep } from './DrawStep.tsx'
 import { edgesOf } from './outline.ts'
+import { PitchStep } from './PitchStep.tsx'
 import { SaveLine } from './SaveLine.tsx'
 import { ScaleStep } from './ScaleStep.tsx'
 import type { StoreState } from './store.ts'
+import { hasDirection } from './slopes.ts'
 import { useStore } from './useStore.ts'
 
 const STEPS: { id: StepId; name: string; Panel: () => React.ReactNode }[] = [
   { id: 'scale', name: 'Scale', Panel: ScaleStep },
   { id: 'draw', name: 'Draw', Panel: DrawStep },
+  { id: 'pitch', name: 'Pitch', Panel: PitchStep },
 ]
 
 function isDone(step: StepId, { outline }: StoreState): boolean {
   if (step === 'scale') return outline.references.length >= 2
-  return outline.sections.length > 0
+  const drawn = outline.sections.length > 0
+  if (step === 'draw') return drawn
+  return drawn && outline.sections.every((s) => s.pitch12 !== null && hasDirection(s))
 }
 
 export function Editor({ project, image }: { project: ProjectDetail; image: ProjectImage }) {
@@ -31,7 +36,7 @@ export function Editor({ project, image }: { project: ProjectDetail; image: Proj
   const [magnify, setMagnify] = useState<Point | null>(null)
   const [tool, setTool] = useState<Tool | null>(null)
   const [query, setQuery] = useSearchParams()
-  const [first] = useState<StepId>(isDone('scale', state) ? 'draw' : 'scale')
+  const [first] = useState<StepId>(STEPS.find((s) => !isDone(s.id, state))?.id ?? STEPS.at(-1)!.id)
   const wanted = query.get('step')
   const step = STEPS.find((s) => s.id === wanted) ?? STEPS.find((s) => s.id === first)!
 

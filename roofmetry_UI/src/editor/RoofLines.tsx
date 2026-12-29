@@ -4,6 +4,7 @@ import { toScreen, type Point } from '../viewer/view.ts'
 import { formatLength, type Units } from '../units.ts'
 import { Label, Line, middle } from './marks.tsx'
 import { contains, distance, middleOf, pointsOf, type Edge } from './outline.ts'
+import { downhillOf, TYPE_NAMES } from './slopes.ts'
 import type { EdgeResult, Outline, Result, Section } from './types.ts'
 
 /** What the server measured for an edge; null when the edge has been moved since. */
@@ -82,5 +83,95 @@ export function PlainEdges({ viewer, outline, edges, result, units, labels }: {
         )
       })}
     </>
+  )
+}
+
+/** Lines in the colour and pattern of their type, with type and length. */
+export function TypedEdges({ viewer, outline, edges, result, units, chosen }: {
+  viewer: Viewer
+  outline: Outline
+  edges: Edge[]
+  result: Result | null
+  units: Units
+  chosen?: string | null
+}) {
+  const all = edges.map((e) => ({ edge: e, found: resultOf(e, result) }))
+  return (
+    <>
+      {all.map(({ edge, found }) => {
+        const review = outline.edge_notes[edge.key]?.review
+        const open = found?.unclear && !review
+        return (
+          <Line
+            key={edge.key}
+            viewer={viewer}
+            a={edge.a}
+            b={edge.b}
+            className={[
+              `type-${found?.type ?? 'none'}`,
+              review === 'estimated' && 'estimated',
+              (open || chosen === edge.key) && 'marked',
+            ].filter(Boolean).join(' ')}
+          />
+        )
+      })}
+      {all.map(({ edge, found }) => {
+        const text = found && edgeLabel(found, outline, units)
+        if (!text) return null
+        const room = distance(edge.a, edge.b) * viewer.view.scale
+        if (room < labelWidth(text) * 0.6 && chosen !== edge.key) return null
+        return (
+          <Label
+            key={edge.key}
+            viewer={viewer}
+            at={middle(edge.a, edge.b)}
+            text={text}
+            away={labelAway(outline, edge, text)}
+            className={found.unclear && !outline.edge_notes[edge.key]?.review ? 'open' : ''}
+          />
+        )
+      })}
+    </>
+  )
+}
+
+function edgeLabel(found: EdgeResult, outline: Outline, units: Units): string | null {
+  // Without a pitch only the flat length is known.
+  const length = found.length_m ?? found.plan_length_m
+  const parts = [
+    found.type && TYPE_NAMES[found.type],
+    length !== null && formatLength(length, units),
+    outline.edge_notes[found.key]?.review === 'estimated' && 'est.',
+  ].filter(Boolean)
+  return parts.length > 0 ? parts.join(' ') : null
+}
+
+const ARROW_PX = 58
+const ARROW_ASIDE_PX = 36
+
+/** Where the arrow of a section starts and ends, in screen pixels. */
+export function arrowOf(viewer: Viewer, outline: Outline, section: Section) {
+  const d = downhillOf(outline, section)
+  if (!d || section.pitch12 === 0) return null
+  const m = viewer.toScreen(middleOf(pointsOf(outline, section)))
+  const start = { x: m.x - d.y * ARROW_ASIDE_PX - (d.x * ARROW_PX) / 2, y: m.y + d.x * ARROW_ASIDE_PX - (d.y * ARROW_PX) / 2 }
+  return { start, tip: { x: start.x + d.x * ARROW_PX, y: start.y + d.y * ARROW_PX }, d }
+}
+
+/** The way water runs. */
+export function Arrow({ viewer, outline, section }: {
+  viewer: Viewer
+  outline: Outline
+  section: Section
+}) {
+  const arrow = arrowOf(viewer, outline, section)
+  if (!arrow) return null
+  const { start, d } = arrow
+  return (
+    <path
+      className="arrow"
+      transform={`translate(${start.x} ${start.y}) rotate(${(Math.atan2(d.y, d.x) * 180) / Math.PI})`}
+      d={`M0 -4H${ARROW_PX - 22}V-11L${ARROW_PX} 0L${ARROW_PX - 22} 11V4H0Z`}
+    />
   )
 }

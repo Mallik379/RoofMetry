@@ -289,6 +289,14 @@
 - The missing part of UI-9 is done: signed out in a second tab, the change made in the first is saved after signing in again.
 - Done when: tests cover joining two sections, adding a corner on a shared edge, moving a shared corner, and undoing each one - yes; a browser test draws a gable as two sections and finds one ridge - yes (the pitch is set over the API there, until UI-6). 76 unit and 18 browser tests pass in all.
 
+### UI-6: Pitch and direction
+- Pitch, water direction and edge types are plain functions in `src/editor/slopes.ts`. A pitch is typed (`6`, `6.5`, `6/12`) or picked from 0 to 12, with the degrees beside it. As soon as a section has a pitch and no direction, the app asks for the side; it is clicked on the image or chosen from a list. "None of them, turn the arrow" uses `downhill_deg`.
+- "Use this pitch for all sections without one" is an offer; no pitch is ever filled in by itself.
+- Every edge type has its own colour, line pattern and label. Clicking an edge changes its type or goes back to the suggested one.
+- A project opens at the first step that is not done.
+- Fixed on the way: a click on a drawn line took the keyboard away from the image.
+- Done when: completing the gable roof shows 1 ridge, 2 eaves and 4 rakes with the right lengths - yes (10.00, 10.00 and 4.47 m). 82 unit and 20 browser tests pass in all.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

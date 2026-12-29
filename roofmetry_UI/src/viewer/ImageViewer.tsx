@@ -177,6 +177,13 @@ export function ImageViewer(props: Props) {
     const element = box.current!
     const stop = new AbortController()
     const { signal } = stop
+    // A click on a line would give the focus to the layer of lines; the keys belong here.
+    const keepFocus = (event: MouseEvent) => {
+      if (onHandle(event)) return
+      event.preventDefault()
+      element.focus({ preventScroll: true })
+    }
+    element.addEventListener('mousedown', keepFocus, { signal })
     element.addEventListener('pointerdown', (e) => latest.current.pointerDown(e), { signal })
     element.addEventListener('pointermove', (e) => latest.current.pointerMove(e), { signal })
     element.addEventListener('pointerup', (e) => latest.current.pointerEnd(e), { signal })
