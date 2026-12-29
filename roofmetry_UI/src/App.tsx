@@ -1,7 +1,10 @@
 import { Navigate, Route, Routes } from 'react-router'
 import { SignedInOnly, SignInPage, SignUpPage } from './auth/AuthPages.tsx'
 import { AuthProvider } from './auth/AuthProvider.tsx'
+import { ChoosePagePage } from './pages/ChoosePagePage.tsx'
+import { NewProjectPage } from './pages/NewProjectPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
+import { ProjectPage } from './pages/ProjectPage.tsx'
 import { ProjectsPage } from './pages/ProjectsPage.tsx'
 import { StatusPage } from './pages/StatusPage.tsx'
 import { AppShell } from './shell/AppShell.tsx'
@@ -17,6 +20,9 @@ export function App() {
           <Route element={<AppShell />}>
             <Route index element={<Navigate to="/projects" replace />} />
             <Route path="projects" element={<ProjectsPage />} />
+            <Route path="projects/new" element={<NewProjectPage />} />
+            <Route path="projects/:id" element={<ProjectPage />} />
+            <Route path="projects/:id/page" element={<ChoosePagePage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>

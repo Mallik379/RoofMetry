@@ -27,7 +27,7 @@ test('sign up, sign out and sign in, and back to the page that was asked for', a
   await expect(page.getByLabel('Email')).toHaveValue(account.email)
   await page.getByLabel('Password').fill(account.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible()
 })
 
 test('an email that is taken says so and keeps what was typed', async ({ page, account }) => {
@@ -45,7 +45,7 @@ test('signed out in a second tab: sign in again and go on', async ({
   page, context, account, browser, baseURL,
 }) => {
   await page.goto('/projects')
-  await expect(page.getByText('There are no projects yet.')).toBeVisible()
+  await expect(page.getByText('Measure your first roof')).toBeVisible()
   const second = await context.newPage()
   await second.goto('/projects')
   await second.getByRole('button', { name: 'Sign out' }).click()
@@ -80,5 +80,5 @@ test('signed out in a second tab: sign in again and go on', async ({
   await dialog.getByLabel('Password').fill(account.password)
   await dialog.getByRole('button', { name: 'Sign in and save' }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByText('There are no projects yet.')).toBeVisible()
+  await expect(page.getByText('Measure your first roof')).toBeVisible()
 })

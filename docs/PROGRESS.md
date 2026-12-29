@@ -260,6 +260,12 @@
 - `sh check.sh` runs the type check, unit tests and browser tests side by side.
 - Done when: signing out in a second tab and signing back in - yes for loading a page. The part about an unsaved change is added with UI-5, as the plan says.
 
+### UI-2: Project list and new project
+- The list has name, address, status, roof area and last change, with search and a filter. The form uploads by choosing or dropping, with progress. A PDF with several pages goes to "Which page shows the roof?" first.
+- `src/units.ts` is the only file that converts units; `src/dates.ts` writes the last change.
+- Different from the pictures: the list shows a symbol instead of a small photo, and the PDF pages show only their number beside one large preview, because the backend has no small previews.
+- Done when: a wrong file type shows the server's message and keeps what was already typed - yes. 9 unit and 8 browser tests pass in all.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

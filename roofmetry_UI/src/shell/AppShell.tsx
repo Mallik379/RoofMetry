@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet } from 'react-router'
 import { asApiError } from '../api/useLoad.ts'
 import { useAuth } from '../auth/AuthProvider.tsx'
 import { Icon, RoofSign } from '../components/Icon.tsx'
@@ -17,6 +17,10 @@ export function AppShell() {
           <RoofSign />
           <span>{state.kind === 'in' && state.me.company.name}</span>
         </div>
+        <Link to="/projects/new" className="button yellow new">
+          <Icon name="plus" />
+          New project
+        </Link>
         <nav aria-label="Main">
           <p className="menu-group">Work</p>
           <NavLink to="/projects" className="menu-item">

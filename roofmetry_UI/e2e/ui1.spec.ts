@@ -38,7 +38,7 @@ test('stopping the backend shows a clear message instead of a blank page', async
 
     backend = await startSecondBackend(port)
     await page.getByRole('button', { name: 'Try again' }).click()
-    await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible()
   } finally {
     await page.context().close() // open connections would keep the servers waiting
     await ui.stop()
