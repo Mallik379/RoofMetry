@@ -1,6 +1,6 @@
-"""measure(outline) -> Result. Part 1 (API-4): scale, section areas and totals.
+"""measure(outline) -> Result: scale, section areas, edges and totals.
 
-Edges and their lengths are added in API-5.
+Part 1 (API-4): scale and areas. Part 2 (API-5): edges, in edges.py.
 """
 
 import math
@@ -10,6 +10,7 @@ from shapely.geometry import Polygon
 
 from app.engine.contract import (
     Issue,
+    LengthTotal,
     Outline,
     PhotoScale,
     PitchArea,
@@ -19,8 +20,9 @@ from app.engine.contract import (
     SectionResult,
     Totals,
 )
+from app.engine.edges import measure_edges
 
-ENGINE_VERSION = "0.4.0"
+ENGINE_VERSION = "0.5.0"
 
 # Limits. Keep them all here.
 REFERENCE_WARN_PCT = 1.5
@@ -295,6 +297,8 @@ def measure(outline: Outline | dict, photo_scale: PhotoScale | None = None) -> R
         )
 
     _overlap(outline, shapes, issues)
+    valid = [s for s in outline.sections if s.id in shapes]
+    edges = measure_edges(outline, valid, shapes, m, issues)
 
     with_waste = None if area_total is None else area_total * (1 + outline.waste_pct / 100)
     totals = Totals(
@@ -302,15 +306,15 @@ def measure(outline: Outline | dict, photo_scale: PhotoScale | None = None) -> R
         area_m2=_round(area_total, 2),
         waste_pct=outline.waste_pct,
         area_with_waste_m2=_round(with_waste, 2),
-        lengths={},  # API-5
+        lengths={t: LengthTotal(**v) for t, v in edges.lengths.items()},
         by_pitch=[PitchArea(pitch12=p, area_m2=round(a, 2)) for p, a in sorted(by_pitch.items())],
-        estimated_share=None,  # needs the edges (API-5)
+        estimated_share=edges.estimated_share,
     )
     return Result(
         engine_version=ENGINE_VERSION,
         scale=scale,
         sections=sections,
-        edges=[],
+        edges=edges.edges,
         totals=totals,
         issues=issues,
         can_confirm=not any(i.level == "blocker" for i in issues),

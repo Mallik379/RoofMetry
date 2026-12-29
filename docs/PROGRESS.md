@@ -99,9 +99,18 @@
 - Test roofs are in `tests/roofs.py`, ready for API-5.
 - 256 tests pass in all.
 
+### API-5: Engine part 2, edges
+- `app/engine/edges.py`: collects edges (sides split where another corner lies within 1.5 px; shared by two, outer by one, `crowded_edge` above two), the slope of each section from `low_edge` or `downhill_deg`, sloped lengths (shared edges averaged), outer types (`flat_edge`, `eave`, `high_edge`, `rake`) and shared types (`pitch_break`, `valley`, `ridge`, `hip`) by the rules and limits of API-5. A person's `type` in `edge_notes` wins; the rule's answer stays in `suggested_type`. Engine version `0.5.0`.
+- New issues: `crowded_edge` and `no_low_edge` (blockers), `planes_disagree` (warning, skipped for wall and step flashing), `near_corners` (warning, under 4 px).
+- Totals list every edge type with count, length and estimated length; `estimated_share` is the share of all edge length marked `estimated`.
+- The Outline refuses a section with both `low_edge` and `downhill_deg` (from API-6 on this gives 422).
+- Done when: the table passes (gable, hip and gable with wing: plan and roof area, ridge, hip, valley, eave, rake, within 0.1 %) - yes; also turned 17°, mirrored, in opposite corner order, and all three at once - yes.
+- API-4 tests changed with the new rules: their sloped test sections now have a low edge, and the overlapping test squares no longer have corners 2 px apart (that is now `near_corners`).
+- 294 tests pass in all.
+
 ## Open
 
-- Next module: API-5 (engine part 2: edges).
+- Next module: API-6 (saving the drawing).
 - On GitHub both `main` and `develop` exist. Make `main` the default branch there, then delete `develop`.
 - The plan file `docs/prompts/01-database.md` was changed (not committed) to describe separate projects `roofmetry-backend` and `roofmetry-frontend`, `docs/BUILD-ORDER.md` and `old-code`. None of these exist yet; the code is still in `roofmetry_API/`. Decide whether to move it.
 - `save_outline` does not touch `projects.updated_at`; decide in API-6 whether saving should move a project to the top of the list.

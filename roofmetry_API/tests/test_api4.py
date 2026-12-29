@@ -84,8 +84,8 @@ def test_gable_numbers_in_detail():
         ("B", 40.0, 44.72),
     ]
     assert result.totals.area_with_waste_m2 == 98.39  # 89.44 × 1.10
-    assert result.edges == [] and result.totals.lengths == {}  # API-5
-    assert result.totals.estimated_share is None
+    # From API-5 on the edges are measured too (tested in test_api5.py).
+    assert len(result.edges) == 7 and result.totals.estimated_share == 0
 
 
 def test_roof_area_formula():
@@ -248,12 +248,25 @@ def test_bad_shape_with_no_area():
 
 
 def two_sections_overlapping_by(px: float) -> dict:
-    corners = {**rect(0, 0, 200, 200, "a"), **rect(200 - px, 0, 400, 200, "b")}
+    # B is shifted 50 px down, so no corners almost touch (that would be near_corners).
+    corners = {**rect(0, 0, 200, 200, "a"), **rect(200 - px, 50, 400, 250, "b")}
     return simple(
         corners=corners,
         sections=[
-            {"id": "s1", "label": "A", "corners": ["a1", "a2", "a3", "a4"], "pitch12": 6},
-            {"id": "s2", "label": "B", "corners": ["b1", "b2", "b3", "b4"], "pitch12": 6},
+            {
+                "id": "s1",
+                "label": "A",
+                "corners": ["a1", "a2", "a3", "a4"],
+                "pitch12": 6,
+                "low_edge": ["a1", "a2"],
+            },
+            {
+                "id": "s2",
+                "label": "B",
+                "corners": ["b1", "b2", "b3", "b4"],
+                "pitch12": 6,
+                "low_edge": ["b1", "b2"],
+            },
         ],
     )
 
@@ -294,7 +307,16 @@ def test_no_pitch_makes_the_total_null_not_partial():
 
 def test_steep_pitch():
     result = measure(
-        simple(sections=[{"id": "s1", "corners": ["c1", "c2", "c3", "c4"], "pitch12": 30}])
+        simple(
+            sections=[
+                {
+                    "id": "s1",
+                    "corners": ["c1", "c2", "c3", "c4"],
+                    "pitch12": 30,
+                    "low_edge": ["c1", "c2"],
+                }
+            ]
+        )
     )
     assert codes(result) == {"steep_pitch": "warning"}
     assert result.can_confirm  # a warning does not block

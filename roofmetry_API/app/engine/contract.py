@@ -7,7 +7,7 @@ pixels of the working image, x to the right and y down.
 from dataclasses import dataclass
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 EdgeType = Literal[
     "ridge",
@@ -52,6 +52,12 @@ class Section(_Shape):
     low_edge: list[str] | None = Field(default=None, min_length=2, max_length=2)
     downhill_deg: float | None = None
     pitch_source: Literal["person", "heights"] | None = None
+
+    @model_validator(mode="after")
+    def _one_direction(self) -> "Section":
+        if self.low_edge is not None and self.downhill_deg is not None:
+            raise ValueError(f"section {self.id} has both low_edge and downhill_deg; set only one")
+        return self
 
 
 class EdgeNote(_Shape):
