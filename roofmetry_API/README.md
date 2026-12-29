@@ -51,3 +51,13 @@ The worker collects the photos of address projects. Keep it running next to the 
 To see whether the live photo sources answer, and save what they send:
 
     uv run python scripts/check_photos.py --save photos/
+
+## Picking the best photo (API-12)
+
+The worker rates every photo on the roof itself and selects the best. The points and limits
+in `app/rating.py` are starting values that nobody has tested on real roofs. To compare the
+pick with your own eyes:
+
+    uv run python scripts/rate_photos.py "200 E Main St, Lexington, KY" --save photos/
+
+In the saved pictures yellow is the map outline, and red the outline lined up with the photo.

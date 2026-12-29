@@ -6,11 +6,14 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 
 import cv2
+import numpy as np
 
 from app.grid import Grid, draw_on_grid
 from app.imaging import rate_quality
+from app.rating import Rating, pick_best, rate
 from app.sources import PhotoFound, PhotoSource, SourceDown
 
 log = logging.getLogger(__name__)
@@ -41,12 +44,17 @@ class CollectedPhoto:
     png: bytes
     sha256: str
     source_m_per_px: float
+    rating: Rating
 
 
 @dataclass
 class Collected:
     photos: list[CollectedPhoto] = field(default_factory=list)
     down: list[str] = field(default_factory=list)  # names of sources that did not answer
+
+    def best(self) -> int | None:
+        """Position of the photo to draw on, or None when no photo is good enough."""
+        return pick_best([(p.rating, p.found.captured_to) for p in self.photos])
 
     def note(self) -> str | None:
         """A sentence about sources that could not be reached, or None."""
@@ -63,9 +71,11 @@ def collect(
     sources: list[PhotoSource],
     waits: tuple[float, ...] = WAITS_S,
     on_progress: Callable[[], None] = lambda: None,
+    building: dict | None = None,
+    today: date | None = None,
 ) -> Collected:
     """Every photo of every source that covers the place, newest first, at most six,
-    each drawn on the grid. A source that fails is noted and the others continue."""
+    each drawn on the grid and rated on this roof. A source that fails is noted and the others continue."""
     out = Collected()
     found: list[tuple[PhotoSource, PhotoFound]] = []
     for source in sources:
@@ -98,6 +108,20 @@ def collect(
             on_progress()
             continue
         pixels = draw_on_grid(geo, grid)
+        # A service may offer its photo finer than it was taken.
+        source_m_per_px = max(float(geo.ground_m_per_px(grid)), item.pixel_m)
+        covered = np.full(geo.pixels.shape[:2], True) if geo.covered is None else geo.covered
+        infrared = source.infrared(item, grid, geo)
+        rating = rate(
+            pixels,
+            grid,
+            building,
+            source_m_per_px,
+            taken=item.captured_to,
+            today=today or date.today(),
+            covered=draw_on_grid(geo, grid, covered.astype(np.uint8) * 255) > 127,
+            infrared=None if infrared is None else draw_on_grid(geo, grid, infrared),
+        )
         png = cv2.imencode(".png", cv2.cvtColor(pixels, cv2.COLOR_RGB2BGR))[1].tobytes()
         out.photos.append(
             CollectedPhoto(
@@ -106,8 +130,8 @@ def collect(
                 found=item,
                 png=png,
                 sha256=hashlib.sha256(png).hexdigest(),
-                # A service may offer its photo finer than it was taken.
-                source_m_per_px=max(float(geo.ground_m_per_px(grid)), item.pixel_m),
+                source_m_per_px=source_m_per_px,
+                rating=rating,
             )
         )
         on_progress()

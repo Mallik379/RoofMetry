@@ -183,15 +183,35 @@
 - Tried with the real server and worker: a Lexington address gave 3 photos in 14 s, a Trenton address 5 photos in 68 s. The test projects were deleted again.
 - 481 tests pass in all. Run in four groups at once, two `test_db1.py` tests failed because Windows could not start a helper program (0xC0000142); alone they pass.
 
+### API-12: Picking the best photo
+- `app/rating.py` holds all points and limits in one place. **They are starting values that nobody has tested on real roofs.**
+- The map outline is lined up with each photo first (one shift, at most 3 m each way). Below a `match` of 1.3 no shift is used and the reason `not_aligned` is given.
+- Borders visible: each whole side is read with the API-7 check, up to 0.15 m beside the outline, because map outlines are rough. A first version with 0.5 m let leaves pass as a perfect border on some made-up pictures; 30 leaf patterns are now tested.
+- Blur is measured at the size of the original pixels, so an enlarged photo is not called blurred for that alone.
+- `trees` comes from the infrared band: Kentucky, New Jersey, Missouri, Vermont and Palm Beach 2024 have one; elsewhere it is `null`. The limits were set on six real photos. Bare winter trees are mostly not counted.
+- Reasons: `incomplete`, `borders_in_shadow`, `borders_hidden`, `trees_over_roof`, `coarse`, `blurred`, `old`, `no_outline`, `not_aligned`. The plan names five of them; `borders_hidden`, `blurred`, `no_outline` and `not_aligned` are added.
+- Without a map outline, `border_visible` and `match` are `null`; light, detail and age then count for all 100 points, on a 12 x 12 m square around the place.
+- The worker stores every rating and selects the pick. When no photo is usable, none is selected and `image` is `null`.
+- Saving and confirming use the photo's own scale (`scale.source` is `"map"`). Known lengths only check it.
+- `PUT /api/projects/{id}/image` switches the photo and measures again. Corners, sections and edge types stay; edge decisions are cleared; a confirmed project becomes a draft. With nothing drawn yet the revision stays 0. Drawing an untouched automatic drawing again comes with API-14, which makes that drawing.
+- `GET /api/projects/{id}/image?image_id=` shows a photo without selecting it.
+- `scripts/rate_photos.py` prints the ratings for a list of addresses and saves pictures with the outline (yellow: map, red: lined up).
+- Done when: the clear photo is picked over a half-black and a speckled one, also when three years older - yes; switching moves no corner - yes; a 10 x 8 m roof measures 80 m2 without a known length - yes.
+- One API-11 test now draws a roof in its made-up photo: an empty grey picture is no longer usable. Its checks are unchanged.
+- Tried with the real server and worker on a Lexington address (25 s, 3 photos); the test project was deleted again. The script was tried on five real addresses.
+- 526 tests pass in all (run in four groups at once, the two speed tests alone).
+
 ## Open
+
+- **The photo pick and the line-up need a check by eye.** On five real addresses: Trenton and Springfield looked right. Lexington (a tall building that leans in the photo) picks 2019, although 2024 looks better. In Burlington the 2024 line-up is on the wrong lines, although its `match` is 1.81, so 1.3 may be too low. Run `scripts/rate_photos.py` on more ordinary houses before changing limits.
 
 - Florida's photo source is not checked live yet. Run `uv run python scripts/check_photos.py --only florida` when the state's server works again. Until then a Florida address outside Palm Beach County answers `source_down`.
 - The quick photo takes about 20 s in New Jersey (about 5 s in Kentucky): the 2025 files have no small versions for zooming out.
 - Terms to check before selling reports: Palm Beach County and Florida state none. Missouri's CC BY 4.0 comes from the plan; the service itself shows no licence.
 - The credit line and terms of KyFromAbove come from the plan; its own website showed no terms when checked. Overture's US addresses carry source-by-source terms (National Address Database). Check both before selling reports.
 - Overture's index has to be built every month (see API-10).
-- Next modules: API-9 (accounts), API-12 (picking the best photo).
-- `measurements.source` stays `{}` until the address modules fill it (API-12).
+- Next modules: API-9 (accounts), API-13 (roof heights and pitch).
+- `measurements.source` stays `{}` until API-14 fills it when confirming.
 - The API-7 limits have only been tried on made-up pictures. Run `scripts/edge_check.py` on real photos and tune them.
 - On GitHub both `main` and `develop` exist. Make `main` the default branch there, then delete `develop`.
 - The plan file `docs/prompts/01-database.md` was changed (not committed) to describe separate projects `roofmetry-backend` and `roofmetry-frontend`, `docs/BUILD-ORDER.md` and `old-code`. None of these exist yet; the code is still in `roofmetry_API/`. Decide whether to move it.

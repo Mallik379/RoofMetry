@@ -18,6 +18,7 @@ import logging
 import time
 import uuid
 from collections.abc import Callable
+from datetime import date
 
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
@@ -52,11 +53,13 @@ class Worker:
         storage: LocalStorage,
         sources: list[PhotoSource],
         waits: tuple[float, ...] = WAITS_S,
+        today: Callable[[], date] = date.today,
     ) -> None:
         self.sessions = sessions
         self.storage = storage
         self.sources = sources
         self.waits = waits
+        self.today = today  # a photo's age counts in its rating
 
     # --- the loop -----------------------------------------------------------------------
 
@@ -134,6 +137,8 @@ class Worker:
             self.sources,
             self.waits,
             on_progress=lambda: self._heartbeat(project_id, attempt),
+            building=building,
+            today=self.today(),
         )
         if not collected.photos and collected.down:
             # Never report a source that is down as "no photo here".
@@ -142,6 +147,7 @@ class Worker:
         for photo in collected.photos:
             self.storage.put(f"{folder}/{photo.image_id}/working-1.png", photo.png)
 
+        best = collected.best()  # None: no photo is good enough, a person decides
         with self.sessions() as s:
             self._mine(s, project_id, attempt)
             for n, photo in enumerate(collected.photos):
@@ -157,7 +163,8 @@ class Worker:
                         height_px=grid.height_px,
                         quality=png_quality(photo.png),
                         origin="address",
-                        selected=n == 0,  # the newest, until API-12 picks the clearest
+                        selected=n == best,
+                        rating=photo.rating.as_json(),
                         m_per_px=grid.m_per_px,
                         source_m_per_px=photo.source_m_per_px,
                         provider=photo.source.name,

@@ -24,11 +24,11 @@ KENTUCKY = ImageServerSource(
     root="https://kyraster.ky.gov/arcgis/rest/services/ImageServices",
     layers=(
         # The two statewide rounds name each tile with its year.
-        Layer("Ky_KYAPED_Phase3_3IN", "EPSG:3089", FEET_3IN, "KyFromAbove"),
-        Layer("Ky_KYAPED_Phase2_6IN", "EPSG:3089", FEET_6IN, "KyFromAbove"),
-        Layer("Ky_KYAPED_2014_1FT", "EPSG:3089", FEET_1FT, "KyFromAbove", whole_years(2014)),
-        Layer("Ky_KYAPED_2013_1FT", "EPSG:3089", FEET_1FT, "KyFromAbove", whole_years(2013)),
-        Layer("Ky_KYAPED_2012_1FT", "EPSG:3089", FEET_1FT, "KyFromAbove", whole_years(2012)),
+        Layer("Ky_KYAPED_Phase3_3IN", "EPSG:3089", FEET_3IN, "KyFromAbove", infrared=True),
+        Layer("Ky_KYAPED_Phase2_6IN", "EPSG:3089", FEET_6IN, "KyFromAbove", infrared=True),
+        Layer("Ky_KYAPED_2014_1FT", "EPSG:3089", FEET_1FT, "KyFromAbove", whole_years(2014), True),
+        Layer("Ky_KYAPED_2013_1FT", "EPSG:3089", FEET_1FT, "KyFromAbove", whole_years(2013), True),
+        Layer("Ky_KYAPED_2012_1FT", "EPSG:3089", FEET_1FT, "KyFromAbove", whole_years(2012), True),
     ),
 )
 
@@ -48,6 +48,7 @@ MISSOURI = ImageServerSource(
             0.15,
             "Missouri",
             whole_years(2023, 2024),
+            infrared=True,
         ),
     ),
 )
@@ -61,14 +62,15 @@ VERMONT = ImageServerSource(
     bounds=(-73.5, 42.7, -71.4, 45.05),
     root="https://maps.vcgi.vermont.gov/arcgis/rest/services/EGC_services",
     layers=(
-        Layer("IMG_VCGI_CLR2021_2025_SP_NOCACHE", "EPSG:32145", 0.30, "Vermont"),
-        Layer("IMG_VCGI_CLR2016_2020_SP_NOCACHE", "EPSG:32145", 0.30, "Vermont"),
+        Layer("IMG_VCGI_CLR2021_2025_SP_NOCACHE", "EPSG:32145", 0.30, "Vermont", infrared=True),
+        Layer("IMG_VCGI_CLR2016_2020_SP_NOCACHE", "EPSG:32145", 0.30, "Vermont", infrared=True),
     ),
 )
 
 
 def _palm_beach(path: str, first: date, last: date) -> Layer:
-    return Layer(path, "EPSG:3857", FEET_6IN, "Palm Beach County", (first, last))
+    infrared = "2024" in path  # the only year published with its fourth band
+    return Layer(path, "EPSG:3857", FEET_6IN, "Palm Beach County", (first, last), infrared)
 
 
 PALM_BEACH = ImageServerSource(

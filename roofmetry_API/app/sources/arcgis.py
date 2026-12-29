@@ -23,6 +23,7 @@ from app.sources.base import PhotoFound, PhotoSource, SourceDown
 LIST_TIMEOUT_S = 25.0
 PHOTO_TIMEOUT_S = 90.0
 MAX_SIDE_PX = 8000
+INFRARED_M = 0.30  # leaves need no fine detail
 BLACK = 2  # JPEG makes pure black a little uneven
 MARGIN_PX = 4  # around the grid, so its edge is not cut
 
@@ -40,6 +41,7 @@ class Layer:
     pixel_m: float
     label: str
     taken: tuple[date, date] | None = None
+    infrared: bool = False  # the fourth band is near-infrared
 
 
 def whole_years(first: int, last: int | None = None) -> tuple[date, date]:
@@ -73,6 +75,13 @@ def units_per_metre(grid: Grid, crs: str) -> float:
     to_map = Transformer.from_crs(grid.crs, crs, always_xy=True)
     x, y = to_map.transform([0.0, 1.0], [0.0, 0.0])
     return math.hypot(x[1] - x[0], y[1] - y[0])
+
+
+def solid_black(rgb: np.ndarray) -> np.ndarray:
+    """Where a picture is plain black over a wide area: no photo there. Deep shadow has
+    some grain, and thin dark lines are real."""
+    black = (rgb.max(axis=2) <= BLACK).astype(np.uint8)
+    return cv2.morphologyEx(black, cv2.MORPH_OPEN, np.ones((25, 25), np.uint8)) > 0
 
 
 def is_empty(covered: np.ndarray) -> bool:
@@ -152,14 +161,61 @@ class ImageServerSource(PhotoSource):
         left, bottom, right, top = box_around(grid, layer.crs, MARGIN_PX * step)
         step = max(step, (right - left) / MAX_SIDE_PX, (top - bottom) / MAX_SIDE_PX)
         width, height = math.ceil((right - left) / step), math.ceil((top - bottom) / step)
-        right, bottom = left + width * step, top - height * step  # exactly square pixels
+        box = (left, top - height * step, left + width * step, top)  # exactly square pixels
+        picture = self._export(layer, ids, box, width, height, "0,1,2")
+        if picture.ndim != 3:
+            raise SourceDown(self.name)
+        # No photo is see-through, or plain black (some of Vermont's years).
+        covered = ~solid_black(picture[:, :, :3])
+        if picture.shape[2] == 4:
+            covered &= picture[:, :, 3] > 0
+        if is_empty(covered):
+            return None
+        rgb = cv2.cvtColor(picture[:, :, :3], cv2.COLOR_BGR2RGB)
+        return GeoImage(rgb, layer.crs, (step, 0.0, left, 0.0, -step, top), covered)
+
+    def infrared(self, found: PhotoFound, grid: Grid, photo: GeoImage) -> np.ndarray | None:
+        number, _, ids = found.ref.partition(":")
+        layer = self.layers[int(number)]
+        if not layer.infrared:
+            return None
+        height, width = photo.pixels.shape[:2]
+        step, _, left, _, _, top = photo.transform
+        # Each pixel asked for covers a block of the photo's pixels, so they stay square.
+        block = max(1, round(INFRARED_M / photo.ground_m_per_px(grid)))
+        small = math.ceil(width / block), math.ceil(height / block)
+        box = (
+            left,
+            top - small[1] * block * step,
+            left + small[0] * block * step,
+            top,
+        )
+        try:
+            band = self._export(layer, ids, box, *small, "3")
+        except SourceDown:
+            return None
+        if band.ndim == 3:
+            band = band[:, :, 0]
+        full = (small[0] * block, small[1] * block)
+        return cv2.resize(band, full, interpolation=cv2.INTER_LINEAR)[:height, :width]
+
+    def _export(
+        self,
+        layer: Layer,
+        ids: str,
+        box: tuple[float, float, float, float],
+        width: int,
+        height: int,
+        bands: str,
+    ) -> np.ndarray:
+        """One picture of a box, as OpenCV reads it (blue, green, red, see-through)."""
         wkid = str(CRS.from_user_input(layer.crs).to_epsg())
         params = {
-            "bbox": f"{left!r},{bottom!r},{right!r},{top!r}",
+            "bbox": ",".join(repr(v) for v in box),
             "bboxSR": wkid,
             "imageSR": wkid,
             "size": f"{width},{height}",
-            "bandIds": "0,1,2",
+            "bandIds": bands,
             "interpolation": "RSP_BilinearInterpolation",
             "format": "jpgpng",  # a PNG with see-through pixels where there is no photo
             "compressionQuality": "95",
@@ -174,14 +230,6 @@ class ImageServerSource(PhotoSource):
         picture = None
         if data:
             picture = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED)
-        if picture is None or picture.ndim != 3 or picture.shape[:2] != (height, width):
+        if picture is None or picture.shape[:2] != (height, width):
             raise SourceDown(self.name)  # an error page, or not what was asked for
-        # No photo is see-through, or plain black (some of Vermont's years). Even deep
-        # shadow is not pure black over half a picture.
-        covered = picture[:, :, :3].max(axis=2) > BLACK
-        if picture.shape[2] == 4:
-            covered &= picture[:, :, 3] > 0
-        if is_empty(covered):
-            return None
-        rgb = cv2.cvtColor(picture[:, :, :3], cv2.COLOR_BGR2RGB)
-        return GeoImage(rgb, layer.crs, (step, 0.0, left, 0.0, -step, top))
+        return picture

@@ -1,5 +1,6 @@
 """Projects: create with an upload, list, open, delete, choose another PDF page."""
 
+import copy
 import logging
 import uuid
 from datetime import date, datetime
@@ -16,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.deps import current_company_id, get_db, get_storage
-from app.engine import EdgeImage, measure
+from app.engine import EdgeImage, PhotoScale, Result, measure
 from app.engine import Outline as OutlineShape
 from app.engine.edges import edge_keys
 from app.engine.validate import outline_problems
@@ -106,6 +107,11 @@ class ProjectDetail(BaseModel):
 
 class PageChange(BaseModel):
     page: int = Field(ge=1)
+
+
+class ImagePick(BaseModel):
+    image_id: uuid.UUID
+    revision: int = Field(ge=0)
 
 
 class OutlineSave(BaseModel):
@@ -396,9 +402,13 @@ def read_image(
     storage: Storage,
     company_id: CompanyId,
     version: Annotated[Literal["original", "brightened"], Query()] = "original",
+    image_id: Annotated[uuid.UUID | None, Query()] = None,
 ) -> Response:
     project = get_project(db, company_id, project_id)
-    image = _selected_image(db, project.id)
+    if image_id is not None:  # look at another photo without selecting it
+        image = _image_of(db, project.id, image_id)
+    else:
+        image = _selected_image(db, project.id)
     if image is None:
         raise ApiError(404, "no_image", "This project has no image yet.")
 
@@ -431,11 +441,65 @@ def _gray(storage: LocalStorage, key: str) -> np.ndarray:
     return gray
 
 
-def _edge_image(db: Session, storage: LocalStorage, project: Project) -> EdgeImage | None:
-    image = _selected_image(db, project.id)
+def _measure(outline: OutlineShape, image: Image | None, storage: LocalStorage) -> Result:
+    """Measure on the selected image. An aerial photo brings its own scale; known lengths
+    then only check it."""
     if image is None:
-        return None
-    return EdgeImage(_gray(storage, working_key(image)), image.source_kind)
+        return measure(outline)
+    scale = PhotoScale(image.m_per_px, image.source_m_per_px) if image.m_per_px else None
+    pixels = EdgeImage(_gray(storage, working_key(image)), image.source_kind)
+    return measure(outline, photo_scale=scale, image=pixels)
+
+
+def _image_of(db: Session, project_id: uuid.UUID, image_id: uuid.UUID) -> Image:
+    image = db.execute(
+        select(Image).where(Image.id == image_id, Image.project_id == project_id)
+    ).scalar_one_or_none()
+    if image is None:
+        raise ApiError(404, "image_not_found", "This project has no such photo.")
+    return image
+
+
+@router.put("/{project_id}/image", summary="Draw on another photo of this project")
+def pick_image(
+    project_id: uuid.UUID, body: ImagePick, db: Db, storage: Storage, company_id: CompanyId
+) -> ProjectDetail:
+    project = get_project(db, company_id, project_id, for_update=True)
+    image = _image_of(db, project.id, body.image_id)
+    saved = db.execute(
+        select(Outline).where(Outline.project_id == project.id).with_for_update()
+    ).scalar_one()
+    if saved.revision != body.revision:
+        db.rollback()
+        raise ApiError(
+            409,
+            "revision_conflict",
+            "The drawing was changed after this version, maybe in another tab. Reload it, "
+            "then choose the photo again.",
+        )
+    if image.selected:
+        return project_detail(db, project)
+
+    before = _selected_image(db, project.id)
+    if before is not None:
+        before.selected = False
+        db.flush()  # the database allows one selected photo at any moment
+    image.selected = True
+    if saved.data:
+        # Every corner stays exactly where it is. What the person decided about edges was
+        # seen on the other photo, so those decisions are cleared; edge types stay.
+        data = copy.deepcopy(saved.data)
+        notes = data.get("edge_notes") or {}
+        data["edge_notes"] = {
+            key: note | {"review": None} for key, note in notes.items() if note.get("type")
+        }
+        result = _measure(OutlineShape.model_validate(data), image, storage)
+        save_outline(db, project.id, saved.revision, data, result.model_dump(mode="json"))
+        project.status = "draft"
+    project.updated_at = func.now()
+    db.commit()
+    db.refresh(project)
+    return project_detail(db, project)
 
 
 @router.put("/{project_id}/outline", summary="Save the drawing and get the new result")
@@ -456,7 +520,7 @@ def save(
     project = get_project(db, company_id, project_id, for_update=True)
 
     # The server measures; the UI never calculates final numbers itself.
-    result = measure(outline, image=_edge_image(db, storage, project)).model_dump(mode="json")
+    result = _measure(outline, _selected_image(db, project.id), storage).model_dump(mode="json")
     data = outline.model_dump(mode="json")  # corners exactly as sent
 
     new_revision = save_outline(db, project.id, body.revision, data, result)
@@ -520,7 +584,7 @@ def confirm(
 
     # Measure again on the server: a stored result is never trusted for a final number.
     outline = OutlineShape.model_validate(saved.data or {})
-    result = measure(outline, image=_edge_image(db, storage, project))
+    result = _measure(outline, _selected_image(db, project.id), storage)
     blockers = [i for i in result.issues if i.level == "blocker"]
     if blockers:
         db.rollback()

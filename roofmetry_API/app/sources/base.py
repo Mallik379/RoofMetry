@@ -3,6 +3,8 @@
 from dataclasses import dataclass, field
 from datetime import date
 
+import numpy as np
+
 from app.grid import GeoImage, Grid
 
 
@@ -49,3 +51,8 @@ class PhotoSource:
         than the grid needs. None when the photo turns out to be empty at this place.
         Raises SourceDown when the source cannot answer."""
         raise NotImplementedError
+
+    def infrared(self, found: PhotoFound, grid: Grid, photo: GeoImage) -> np.ndarray | None:
+        """The near-infrared band in the same pixels as `photo`, for finding leaves. None
+        when there is none, or when it cannot be had right now: it is only advice."""
+        return photo.infrared

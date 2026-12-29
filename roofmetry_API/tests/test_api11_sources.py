@@ -80,9 +80,10 @@ def dots(width, height, left, top, step, crs, places, sigma=1.5) -> np.ndarray:
 class MapServer:
     """Answers like an ArcGIS ImageServer, in the projection that is asked for."""
 
-    def __init__(self, places=(), catalogue=(), empty=(), down=()):
+    def __init__(self, places=(), catalogue=(), empty=(), down=(), roof=()):
         self.places, self.catalogue = places, catalogue
         self.empty, self.down = empty, down
+        self.roof = roof  # corners of a bright roof to draw, so a photo is worth picking
         self.queries, self.exports = [], []
 
     def __call__(self, source, url, params, timeout):
@@ -105,6 +106,12 @@ class MapServer:
         else:
             crs = f"EPSG:{params['imageSR']}"
             picture = dots(width, height, left, top, step, crs, self.places)
+            if self.roof:
+                to_map = Transformer.from_crs(4326, crs, always_xy=True)
+                x, y = to_map.transform(*np.transpose(self.roof))
+                ring = np.column_stack([(x - left) / step, (top - y) / step])
+                bright = (200,) * picture.shape[2] if picture.ndim == 3 else 200
+                cv2.fillPoly(picture, [np.round(ring).astype(np.int32)], bright)
         return cv2.imencode(".png", picture)[1].tobytes(), "image/png"
 
 
@@ -427,7 +434,8 @@ def test_photos_failed_then_collected_again(app_and_data, engine):
     assert response.status_code == 202
     assert response.json()["location"]["prep"] == {"status": "queued", "step": "", "error": None}
 
-    run_worker(engine, storage, MapServer(catalogue=[(1, "A_2024", 1)]))
+    roof = corners(*PLACES["kyfromabove-ortho"])
+    run_worker(engine, storage, MapServer(catalogue=[(1, "A_2024", 1)], roof=roof))
     body = client.get(url).json()
     assert body["location"]["prep"]["status"] == "ready"
     assert len(body["images"]) == 5

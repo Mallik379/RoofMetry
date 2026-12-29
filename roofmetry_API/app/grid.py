@@ -77,6 +77,23 @@ def _ring(building: dict | None) -> list[tuple[float, float]] | None:
     return None
 
 
+def building_rings(building: dict | None, grid: Grid) -> list[np.ndarray]:
+    """The outer rings of a building (GeoJSON in lon/lat) in pixels of the grid, without
+    the repeated last corner. [] when no outline is known."""
+    if not building or not building.get("coordinates"):
+        return []
+    coords = building["coordinates"]
+    polygons = [coords] if building.get("type") == "Polygon" else coords
+    rings = []
+    for polygon in polygons:
+        points = np.array([p[:2] for p in polygon[0]], dtype=float)
+        if len(points) > 1 and np.allclose(points[0], points[-1], atol=1e-12):
+            points = points[:-1]
+        if len(points) >= 3:
+            rings.append(np.column_stack(grid.to_pixel(points[:, 0], points[:, 1])))
+    return rings
+
+
 def grid_for(lon: float, lat: float, building: dict | None) -> Grid:
     """The grid for a building (GeoJSON in lon/lat), or for a point when none is known."""
     ring = _ring(building)
@@ -115,6 +132,8 @@ class GeoImage:
     pixels: np.ndarray  # height × width × 3, RGB, uint8
     crs: str  # anything pyproj reads, such as "EPSG:3857"
     transform: tuple[float, float, float, float, float, float]
+    covered: np.ndarray | None = None  # height × width, where the photo has pixels
+    infrared: np.ndarray | None = None  # height × width, uint8, for photos that have it
 
     def _inverse(self) -> np.ndarray:
         a, b, c, d, e, f = self.transform
@@ -132,9 +151,10 @@ class GeoImage:
         return (math.hypot(e2 - e1, n2 - n1) + math.hypot(e3 - e1, n3 - n1)) / 2
 
 
-def draw_on_grid(photo: GeoImage, grid: Grid) -> np.ndarray:
+def draw_on_grid(photo: GeoImage, grid: Grid, band: np.ndarray | None = None) -> np.ndarray:
     """The photo redrawn on the grid (height × width × 3, RGB). Places the photo does not
-    cover stay black."""
+    cover stay black. With `band` (such as photo.infrared) that one is redrawn instead."""
+    source = photo.pixels if band is None else band
     to_photo = Transformer.from_crs(grid.crs, photo.crs, always_xy=True)
     inverse = photo._inverse()
 
@@ -155,7 +175,7 @@ def draw_on_grid(photo: GeoImage, grid: Grid) -> np.ndarray:
     at_y = ((np.arange(grid.height_px) + 0.5) / step).astype(np.float32)
     map_x = np.broadcast_to(at_x[None, :], (grid.height_px, grid.width_px))
     map_y = np.broadcast_to(at_y[:, None], (grid.height_px, grid.width_px))
-    out = np.zeros((grid.height_px, grid.width_px, 3), dtype=np.uint8)
+    out = np.zeros((grid.height_px, grid.width_px, *source.shape[2:]), dtype=np.uint8)
     band = 1024  # rows at a time, to keep memory small
     for top in range(0, grid.height_px, band):
         part = slice(top, top + band)
@@ -164,7 +184,7 @@ def draw_on_grid(photo: GeoImage, grid: Grid) -> np.ndarray:
         cols = cv2.remap(col.astype(np.float32), bx, by, cv2.INTER_LINEAR)
         rows = cv2.remap(row.astype(np.float32), bx, by, cv2.INTER_LINEAR)
         out[part] = cv2.remap(
-            photo.pixels,
+            source,
             cols,
             rows,
             cv2.INTER_LINEAR,

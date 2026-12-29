@@ -21,7 +21,13 @@ from rasterio.windows import Window
 
 from app.grid import GeoImage, Grid
 from app.sources import http
-from app.sources.arcgis import box_around, is_empty, units_per_metre, whole_years
+from app.sources.arcgis import (
+    box_around,
+    is_empty,
+    solid_black,
+    units_per_metre,
+    whole_years,
+)
 from app.sources.base import PhotoFound, PhotoSource, SourceDown
 
 CRS_FEET = "EPSG:3424"  # New Jersey State Plane, US survey feet
@@ -200,14 +206,17 @@ class NewJersey(PhotoSource):
         left, top = math.floor(left / step) * step, math.ceil(top / step) * step
         width, height = math.ceil((right - left) / step), math.ceil((top - bottom) / step)
         canvas = np.zeros((height, width, 3), np.uint8)
+        infrared = np.zeros((height, width), np.uint8)
         covered = np.zeros((height, width), bool)
         for name in names.split(","):
-            self._draw_tile(f"{FILES}/{year}/cog/{name}.tif", canvas, covered, left, top, step)
+            url = f"{FILES}/{year}/cog/{name}.tif"
+            self._draw_tile(url, canvas, infrared, covered, left, top, step)
+        covered &= ~solid_black(canvas)
         if is_empty(covered):
             return None
-        return GeoImage(canvas, CRS_FEET, (step, 0.0, left, 0.0, -step, top))
+        return GeoImage(canvas, CRS_FEET, (step, 0.0, left, 0.0, -step, top), covered, infrared)
 
-    def _draw_tile(self, url, canvas, covered, left, top, step) -> None:
+    def _draw_tile(self, url, canvas, infrared, covered, left, top, step) -> None:
         file = _RemoteFile(self.name, url, self.get_part)
         try:
             with (
@@ -230,9 +239,9 @@ class NewJersey(PhotoSource):
                     (r1 - r0) * step / size,
                 )
                 pixels = tile.read(
-                    [1, 2, 3],
+                    [1, 2, 3, 4],  # red, green, blue, near-infrared
                     window=window,
-                    out_shape=(3, r1 - r0, c1 - c0),
+                    out_shape=(4, r1 - r0, c1 - c0),
                     resampling=Resampling.average,
                 )
         except RasterioError:
@@ -244,5 +253,6 @@ class NewJersey(PhotoSource):
         elif pixels.dtype != np.uint8:
             raise SourceDown(self.name)
         pixels = np.moveaxis(pixels, 0, 2)
-        canvas[r0:r1, c0:c1] = pixels
-        covered[r0:r1, c0:c1] = pixels.any(axis=2)
+        canvas[r0:r1, c0:c1] = pixels[:, :, :3]
+        infrared[r0:r1, c0:c1] = pixels[:, :, 3]
+        covered[r0:r1, c0:c1] = True
