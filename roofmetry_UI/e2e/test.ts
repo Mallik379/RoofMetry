@@ -70,3 +70,15 @@ export async function prepare(
   })
   if (!answer.ok) throw new Error(await answer.text())
 }
+
+/** An address project for the made-up house at 12 E Sample St; prepare() goes on with it. */
+export async function addressProject(request: APIRequestContext, name = 'Miller house') {
+  const answer = await request.post(`${process.env.UI_URL}/api/projects/from-address`, {
+    data: {
+      name, display_units: 'm', label: '12 E Sample St, Lexington, KY 40507',
+      match: 'exact', lon: -84.5, lat: 38.05, building_id: 'home',
+    },
+  })
+  if (!answer.ok()) throw new Error(await answer.text())
+  return ((await answer.json()) as { id: string }).id
+}

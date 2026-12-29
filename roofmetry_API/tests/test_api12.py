@@ -130,6 +130,8 @@ def test_the_worker_selects_the_clear_photo_and_stores_every_rating(client, engi
             "shift_px", "match", "reasons",
         }  # fmt: skip
     assert body["image"] is not None and body["images"][0]["rating"]["usable"] is True
+    sizes = {(i["width_px"], i["height_px"]) for i in body["images"]}
+    assert sizes == {(GRID.width_px, GRID.height_px)}  # one grid: the view need not move
 
 
 # --- lining up --------------------------------------------------------------------------

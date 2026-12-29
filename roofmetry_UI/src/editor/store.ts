@@ -201,22 +201,30 @@ export class EditorStore {
     this.replace(await this.backend.load())
   }
 
-  /** Confirms exactly what is on the screen. Null when that is not possible now; the state
-   * then says why. */
-  async confirm<T>(send: (revision: number) => Promise<T>): Promise<T | null> {
+  /** Asks the server for something about exactly what is on the screen, after saving it. Null
+   * when that is not possible now; the state then says why. */
+  async act<T>(send: (revision: number) => Promise<T>): Promise<T | null> {
     await this.saveNow()
     if (this.unsaved || this.current.save !== 'saved') return null
     const { revision } = this.current
-    const same = () => this.current.revision === revision && !this.unsaved
     try {
-      const answer = await send(revision)
-      if (same()) this.set({ status: 'confirmed' })
-      return answer
+      return await send(revision)
     } catch (error) {
-      if (!(error instanceof ApiError) || error.code !== 'revision_conflict' || !same()) throw error
+      if (!(error instanceof ApiError) || error.code !== 'revision_conflict') throw error
+      if (this.current.revision !== revision) throw error
       this.set({ save: 'conflict', message: error.message })
       return null
     }
+  }
+
+  async confirm<T>(send: (revision: number) => Promise<T>): Promise<T | null> {
+    let confirmed = -1
+    const answer = await this.act((revision) => send((confirmed = revision)))
+    // A change made in the meantime is a new draft already.
+    if (answer !== null && this.current.revision === confirmed && !this.unsaved) {
+      this.set({ status: 'confirmed' })
+    }
+    return answer
   }
 
   /** The person chose to give up what is not saved. */

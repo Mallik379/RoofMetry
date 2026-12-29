@@ -35,6 +35,8 @@ export interface ImageChoice {
   id: string
   selected: boolean
   provider: string | null
+  width_px: number
+  height_px: number
   captured_from: string | null
   captured_to: string | null
   m_per_px: number | null
@@ -76,6 +78,10 @@ export const deleteProject = (id: string) =>
 /** Prepares an address project again, after a failure. */
 export const prepareAgain = (id: string) =>
   request<ProjectDetail>(`/api/projects/${id}/prepare`, { method: 'POST' })
+
+/** Draws on another photo of this project from now on. */
+export const pickPhoto = (id: string, image_id: string, revision: number) =>
+  request<ProjectDetail>(`/api/projects/${id}/image`, { method: 'PUT', json: { image_id, revision } })
 
 export const changePage = (id: string, page: number) =>
   request<ProjectDetail>(`/api/projects/${id}/page`, { method: 'PUT', json: { page } })

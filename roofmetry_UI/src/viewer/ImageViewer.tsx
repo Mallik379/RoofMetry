@@ -73,6 +73,13 @@ export function ImageViewer(props: Props) {
   const { view, box, at, zoomBy, moveBy, step, fit } = viewer
   const [bright, setBright] = useState(false)
   const [brightState, setBrightState] = useState<'none' | 'loading' | 'ready' | 'failed'>('none')
+  // Another picture needs its own brightened copy.
+  const brightOf = useRef(brightUrl)
+  useEffect(() => {
+    if (brightOf.current === brightUrl) return
+    brightOf.current = brightUrl
+    setBrightState(bright ? 'loading' : 'none')
+  }, [brightUrl, bright])
   const [space, setSpace] = useState(false)
   const [panning, setPanning] = useState(false)
   const [lastClick, setLastClick] = useState('')

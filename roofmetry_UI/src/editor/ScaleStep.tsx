@@ -108,8 +108,11 @@ export function ScaleStep() {
   const { project, image, store, state, viewer, layer, goTo, setMagnify } = useEditor()
   const { outline, result } = state
   const units = project.display_units
+  // The map gives the scale of an address project; lengths only check it.
+  const onMap = project.location !== null
+  const wanted = onMap ? 1 : 2
   const [line, setLine] = useState<{ a: Point; b: Point | null } | null>(null)
-  const [adding, setAdding] = useState(outline.references.length < 2)
+  const [adding, setAdding] = useState(outline.references.length < wanted)
   const [hover, setHover] = useState<Point | null>(null)
   const placing = adding && !line?.b
 
@@ -132,7 +135,7 @@ export function ScaleStep() {
   }
   const cancel = () => {
     setLine(null)
-    setAdding(outline.references.length < 2)
+    setAdding(outline.references.length < wanted)
   }
   useKeys((event) => {
     if (event.key !== 'Escape' || !line) return
@@ -160,7 +163,7 @@ export function ScaleStep() {
       references: [...o.references, { id: newId('r', o.references.map((r) => r.id)), a, b, length_m }],
     }))
     setLine(null)
-    setAdding(outline.references.length + 1 < 2)
+    setAdding(outline.references.length + 1 < wanted)
   }
 
   const setLength = (id: string, length_m: number) =>
@@ -231,8 +234,11 @@ export function ScaleStep() {
           </>,
           layer,
         )}
-      <h2>Set the scale</h2>
-      <p className="soft">Click both ends of a line you know, then type its length.</p>
+      <h2>{onMap ? 'Check the scale' : 'Set the scale'}</h2>
+      <p className="soft">
+        Click both ends of a line you know, then type its length.
+        {onMap && ' The scale still comes from the map; you see how far your length is off.'}
+      </p>
       {outline.references.map((r, i) => (
         <div className="card" key={r.id}>
           <LengthForm
@@ -277,16 +283,16 @@ export function ScaleStep() {
           Add another length
         </button>
       )}
-      {image.source_kind === 'photo' && (
+      {image.source_kind === 'photo' && !onMap && (
         <p className="advice">
           Choose a level line at roof height, such as an eave. A line on the ground gives a slightly
           wrong scale.
         </p>
       )}
-      <Advice outline={outline} result={result} />
+      {!onMap && <Advice outline={outline} result={result} />}
       <AboutImage image={image} />
-      <button type="button" className="button dark wide" onClick={() => goTo('draw')}>
-        Next, draw the roof
+      <button type="button" className="button dark wide" onClick={() => goTo(onMap ? 'photo' : 'draw')}>
+        {onMap ? 'Back to the photo' : 'Next, draw the roof'}
       </button>
     </>
   )

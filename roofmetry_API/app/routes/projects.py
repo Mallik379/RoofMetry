@@ -87,6 +87,8 @@ class ImageChoice(BaseModel):
     id: uuid.UUID
     selected: bool
     provider: str | None
+    width_px: int
+    height_px: int
     captured_from: date | None
     captured_to: date | None
     m_per_px: float | None

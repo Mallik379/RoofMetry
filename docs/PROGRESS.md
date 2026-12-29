@@ -321,6 +321,15 @@
 - An address project needs the worker: `uv run python -m app.worker` in `roofmetry_API`.
 - Done when: tests cover the normal way, a rough match, a place without photos and a source that is down; leaving and coming back shows the right state; the Google Maps link has latitude first - yes. 95 unit and 29 browser tests pass; one of them (the first of the run) only when repeated, because the computer was very busy.
 
+### UI-11: Choosing the photo
+- Address projects start with the step "Photo" instead of "Scale". All photos of a roof share one grid, so the view and the drawing stay in place when another is shown.
+- Clicking a photo only looks at it. "Use this photo" changes it, and asks first when decisions about edges would be cleared. An automatic drawing that nobody touched is made again for the new photo by the server.
+- If no photo is good enough, the reasons are listed for each, a person may still choose one, and the upload is offered. The other steps stay closed until a photo is chosen.
+- "Check the scale with a length you know" opens the step of UI-4. The scale itself still comes from the map.
+- Small addition to the API, with a test: `width_px` and `height_px` for each entry of `images`.
+- API tests must run one at a time: each run first removes the test databases of other runs.
+- Done when: a test looks at a second photo, goes back, then uses it, and every corner is at the same position - yes. 98 unit and 32 browser tests passed. The API tests for API-2 and API-9 to API-14 pass; one worker test ran out of its 60 seconds while the computer was busy and passed when repeated alone.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.
