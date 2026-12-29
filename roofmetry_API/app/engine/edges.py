@@ -331,3 +331,14 @@ def measure_edges(
         entry["estimated_m"] = round(entry["estimated_m"], 2)
     share = round(estimated / total, 4) if known and total > 0 else None
     return EdgeOutcome(results, lengths, share)
+
+
+def edge_keys(outline: Outline) -> set[str]:
+    """Keys of every edge the drawing has, also of sections whose shape is not valid
+    yet, so a person's notes survive while they fix a shape."""
+    sections = [
+        s
+        for s in outline.sections
+        if len(s.corners) >= 2 and all(c in outline.corners for c in s.corners)
+    ]
+    return set(_collect(outline, sections))

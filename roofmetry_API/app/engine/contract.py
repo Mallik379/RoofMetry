@@ -4,10 +4,11 @@ Lengths are metres, areas square metres, pitch is rise per 12. Corner positions 
 pixels of the working image, x to the right and y down.
 """
 
+import math
 from dataclasses import dataclass
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PlainValidator, WithJsonSchema, model_validator
 
 EdgeType = Literal[
     "ridge",
@@ -30,9 +31,23 @@ class _Shape(BaseModel):
 # --- Outline (sent by the UI) -----------------------------------------------------
 
 
+# A position is a real number: whole numbers stay whole, text, true/false, NaN and
+# infinity are refused. Corners are stored exactly as sent.
+def _position(value: object) -> int | float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError("Position must be a number")  # noqa: TRY004 - Pydantic needs ValueError
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError("Position must be a finite number")
+    return value
+
+
+# Declared as int | float so a whole number is written back as a whole number.
+Coordinate = Annotated[int | float, PlainValidator(_position), WithJsonSchema({"type": "number"})]
+
+
 class Point(_Shape):
-    x: float
-    y: float
+    x: Coordinate
+    y: Coordinate
 
 
 class Reference(_Shape):

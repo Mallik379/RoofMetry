@@ -108,9 +108,20 @@
 - API-4 tests changed with the new rules: their sloped test sections now have a low edge, and the overlapping test squares no longer have corners 2 px apart (that is now `near_corners`).
 - 294 tests pass in all.
 
+### API-6: Saving the outline
+- `PUT /api/projects/{id}/outline` with `{"revision", "outline"}` returns `{"revision", "result", "status"}`. The server measures and stores outline and result together; an old revision answers `409 revision_conflict` (one-statement check from DB-3).
+- Saving a confirmed project sets it back to `draft`; its measurements stay. The project's `updated_at` moves.
+- Refused with `422 invalid_outline` (`app/engine/validate.py`): unknown corner ids, repeated section ids, a `low_edge` that is not a side of its section, more than 200 sections or 1,000 corners. Positions must be numbers: text, true/false, null, NaN and infinity answer `422 invalid_request`.
+- Notes on edges that no longer exist are dropped (`edge_keys` in `edges.py`); notes of a section whose shape is being fixed are kept.
+- Corners are stored exactly as sent: whole numbers stay whole, decimals keep every digit.
+- Done when: the saved corners equal the sent corners - yes (tested with whole numbers and awkward decimals, value and type); saving a 50-section roof takes under 300 ms - yes (about 80 ms, slowest seen 212 ms, measured on the whole request).
+- Address projects will pass the photo's scale to `measure` from API-12 on; until then saving always uses the known lengths.
+- Tried by hand with the real server; the test project was deleted again.
+- 330 tests pass in all.
+
 ## Open
 
-- Next module: API-6 (saving the drawing).
+- Next module: API-7 (finding shadowed and hidden borders).
 - On GitHub both `main` and `develop` exist. Make `main` the default branch there, then delete `develop`.
 - The plan file `docs/prompts/01-database.md` was changed (not committed) to describe separate projects `roofmetry-backend` and `roofmetry-frontend`, `docs/BUILD-ORDER.md` and `old-code`. None of these exist yet; the code is still in `roofmetry_API/`. Decide whether to move it.
 - `save_outline` does not touch `projects.updated_at`; decide in API-6 whether saving should move a project to the top of the list.

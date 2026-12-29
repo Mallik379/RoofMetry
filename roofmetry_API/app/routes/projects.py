@@ -12,10 +12,14 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.deps import current_company_id, get_db, get_storage
+from app.engine import Outline as OutlineShape
+from app.engine import measure
+from app.engine.edges import edge_keys
+from app.engine.validate import outline_problems
 from app.errors import ApiError
 from app.imaging import BRIGHTEN_VERSION, brighten, rate_quality
 from app.models import Image, Outline, Project
-from app.projects import create_project, get_project
+from app.projects import create_project, get_project, save_outline
 from app.storage import LocalStorage
 from app.uploads import MAX_BYTES, UploadRefused, detect_kind, make_working_image, sha256
 
@@ -69,6 +73,17 @@ class ProjectDetail(BaseModel):
 
 class PageChange(BaseModel):
     page: int = Field(ge=1)
+
+
+class OutlineSave(BaseModel):
+    revision: int = Field(ge=0)
+    outline: OutlineShape
+
+
+class OutlineSaved(BaseModel):
+    revision: int
+    result: dict[str, Any]
+    status: str
 
 
 # --- storage keys -------------------------------------------------------------------
@@ -327,3 +342,37 @@ def read_image(
             data = brighten(storage.get(working_key(image)))
             storage.put(key, data)
     return Response(content=data, media_type="image/png", headers=headers)
+
+
+@router.put("/{project_id}/outline", summary="Save the drawing and get the new result")
+def save(project_id: uuid.UUID, body: OutlineSave, db: Db, company_id: CompanyId) -> OutlineSaved:
+    outline = body.outline
+    problems = outline_problems(outline)
+    if problems:
+        raise ApiError(422, "invalid_outline", " ".join(problems))
+
+    # Notes on edges that no longer exist are dropped.
+    keys = edge_keys(outline)
+    outline = outline.model_copy(
+        update={"edge_notes": {k: v for k, v in outline.edge_notes.items() if k in keys}}
+    )
+
+    # The server measures; the UI never calculates final numbers itself.
+    result = measure(outline).model_dump(mode="json")
+    data = outline.model_dump(mode="json")  # corners exactly as sent
+
+    project = get_project(db, company_id, project_id, for_update=True)
+    new_revision = save_outline(db, project.id, body.revision, data, result)
+    if new_revision is None:
+        db.rollback()
+        raise ApiError(
+            409,
+            "revision_conflict",
+            "This drawing was saved somewhere else in the meantime, maybe in another tab. "
+            "Reload it to see the latest version, then make your change again.",
+        )
+    # Changing a confirmed roof makes it a draft again. Its confirmed history stays.
+    project.status = "draft"
+    project.updated_at = func.now()
+    db.commit()
+    return OutlineSaved(revision=new_revision, result=result, status="draft")
