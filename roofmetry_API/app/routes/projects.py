@@ -6,13 +6,14 @@ from datetime import datetime
 from pathlib import PureWindowsPath
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.deps import current_company_id, get_db, get_storage
 from app.errors import ApiError
+from app.imaging import BRIGHTEN_VERSION, brighten, rate_quality
 from app.models import Image, Outline, Project
 from app.projects import create_project, get_project
 from app.storage import LocalStorage
@@ -79,6 +80,11 @@ def original_key(image: Image) -> str:
 
 def working_key(image: Image, page: int | None = None) -> str:
     return f"{image.storage_key}/working-{page or image.page}.png"
+
+
+def brightened_key(image: Image, page: int | None = None) -> str:
+    """The brightened copy, for looking at only. Made on first request."""
+    return f"{image.storage_key}/brightened-{page or image.page}-v{BRIGHTEN_VERSION}.png"
 
 
 # --- helpers ------------------------------------------------------------------------
@@ -174,6 +180,7 @@ def create(
         page_count=working.page_count,
         width_px=working.width_px,
         height_px=working.height_px,
+        quality=rate_quality(working.png, source_kind),  # advice only, never refuses
     )
     db.add(image)
     try:
@@ -262,6 +269,7 @@ def change_page(
         raise _refused(error) from None
 
     old_key = working_key(image)
+    old_brightened = brightened_key(image)
     new_key = working_key(image, body.page)
     storage.put(new_key, working.png)
     try:
@@ -269,6 +277,7 @@ def change_page(
         image.page_count = working.page_count
         image.width_px = working.width_px
         image.height_px = working.height_px
+        image.quality = rate_quality(working.png, image.source_kind)
         project.updated_at = func.now()
         db.commit()
     except BaseException:
@@ -276,5 +285,45 @@ def change_page(
         storage.delete(new_key)
         raise
     storage.delete(old_key)
+    storage.delete(old_brightened)
     db.refresh(project)
     return _detail(db, project)
+
+
+@router.get(
+    "/{project_id}/image",
+    summary="The working image, or its brightened copy for looking at",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}}, 304: {"description": "Not changed"}},
+)
+def read_image(
+    project_id: uuid.UUID,
+    request: Request,
+    db: Db,
+    storage: Storage,
+    company_id: CompanyId,
+    version: Annotated[Literal["original", "brightened"], Query()] = "original",
+) -> Response:
+    project = get_project(db, company_id, project_id)
+    image = _selected_image(db, project.id)
+    if image is None:
+        raise ApiError(404, "no_image", "This project has no image yet.")
+
+    # The tag changes whenever the picture can change: another file, page or recipe.
+    recipe = f"b{BRIGHTEN_VERSION}" if version == "brightened" else "w"
+    etag = f'"{image.sha256[:16]}-{image.id.hex[:8]}-p{image.page}-{recipe}"'
+    # The browser keeps its copy but asks each time; an unchanged image costs a 304.
+    headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
+    if etag in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
+
+    if version == "original":
+        data = storage.get(working_key(image))
+    else:
+        key = brightened_key(image)
+        try:
+            data = storage.get(key)
+        except FileNotFoundError:
+            data = brighten(storage.get(working_key(image)))
+            storage.put(key, data)
+    return Response(content=data, media_type="image/png", headers=headers)

@@ -77,6 +77,7 @@ def test_each_picture_type_is_accepted(client, storage, fmt, file_name):
     response = upload(client, data, file_name)
     assert response.status_code == 201, response.text
     body = response.json()
+    quality = body["image"].pop("quality")  # filled in by API-3
     assert body["image"] == {
         "source_kind": "photo",
         "file_name": file_name,
@@ -84,8 +85,9 @@ def test_each_picture_type_is_accepted(client, storage, fmt, file_name):
         "page_count": 1,
         "width_px": 800,
         "height_px": 600,
-        "quality": {},
     }
+    assert set(quality) == {"blur", "dark_share", "notes"}
+    assert 0 <= quality["blur"] <= 1 and 0 <= quality["dark_share"] <= 1
     assert (body["revision"], body["outline"], body["result"]) == (0, {}, {})
     project_id = body["id"]
     keys = stored_files(storage)

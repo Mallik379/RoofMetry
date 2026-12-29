@@ -79,9 +79,19 @@
 - 193 tests pass in all.
 - A multi-page TIFF is read as its first page only (the plan names pages only for PDFs).
 
+### API-3: Serving, brightening and rating the image
+- `GET /api/projects/{id}/image?version=original|brightened`. `original` is the working image. Caching: an `ETag` plus `Cache-Control: private, no-cache`, so the browser keeps its copy and gets `304` while nothing changed; a page change gives a new tag.
+- `app/imaging.py`: `brighten` (LAB, gamma 0.6 on lightness, CLAHE clip 2.5 with 8 × 8 tiles; same width and height) and `rate_quality` (`blur` = scikit-image `blur_effect` on a copy at most 1,600 px, never enlarged; `dark_share` = share of pixels darker than 28; notes above 0.60 blur or 0.40 dark share). All limits are at the top of the file; they are starting values from the old app.
+- The brightened copy is made on first request and stored as `brightened-<page>-v1.png` next to the working image; it is for looking at only. A page change removes it and rates the new page.
+- `quality` is stored on upload. Notes advise and never refuse. Drawings get no shadow note.
+- Done when: the brightened copy has exactly the same width and height - yes (tested, also odd sizes and a PDF); a picture with a dark half is visibly lighter there and its bright half is not washed out - yes (tested: dark half 22 -> 69, bright half 197 -> 190, contrast kept, no pixels turned white).
+- The API-2 upload test now checks the filled `quality` instead of `{}`.
+- Tried by hand with the real server; the test project was deleted again.
+- 214 tests pass in all.
+
 ## Open
 
-- Next module: API-3 (showing and brightening the image).
+- Next module: API-4 (engine part 1: scale and areas).
 - On GitHub both `main` and `develop` exist. Make `main` the default branch there, then delete `develop`.
 - The plan file `docs/prompts/01-database.md` was changed (not committed) to describe separate projects `roofmetry-backend` and `roofmetry-frontend`, `docs/BUILD-ORDER.md` and `old-code`. None of these exist yet; the code is still in `roofmetry_API/`. Decide whether to move it.
 - `save_outline` does not touch `projects.updated_at`; decide in API-6 whether saving should move a project to the top of the list.
