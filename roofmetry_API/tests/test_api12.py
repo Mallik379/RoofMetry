@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
+from sqlalchemy import null, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app import rating
@@ -329,7 +329,8 @@ def client(engine, storage):
 
 
 def prepared(engine, storage, pictures: dict[int, np.ndarray], **source) -> uuid.UUID:
-    """An address project whose photos the worker has collected."""
+    """An address project whose photos the worker has collected. These tests draw by hand,
+    so the automatic drawing (API-14) is taken away again."""
     with Session(engine) as s:
         project = create_project(s, DEFAULT_COMPANY_ID, "Lot 7")
         s.add(
@@ -348,6 +349,9 @@ def prepared(engine, storage, pictures: dict[int, np.ndarray], **source) -> uuid
     sessions = sessionmaker(engine, expire_on_commit=False)
     photos = RoofPhotos(pictures=pictures, **source)
     Worker(sessions, storage, [photos], waits=(0,), today=lambda: TODAY).work_one()
+    with engine.begin() as conn:
+        conn.execute(update(Outline).values(revision=0, data={}, result={}))
+        conn.execute(update(Location).values(draft=None))
     return project_id
 
 
@@ -456,9 +460,11 @@ def test_switching_a_confirmed_project_makes_it_a_draft(client, engine, storage)
     assert [h["version"] for h in history] == [1]
 
 
-def test_picking_before_anything_is_drawn_keeps_the_drawing_untouched(client, engine, storage):
-    """Revision 0 and empty is how the automatic drawing (API-14) knows it may start."""
+def test_picking_with_nothing_to_draw_from_leaves_the_outline_empty(client, engine, storage):
+    """No heights and no map outline. (With one of them API-14 draws; tested there.)"""
     project_id = prepared(engine, storage, {2025: clear(), 2024: clear()})
+    with engine.begin() as conn:
+        conn.execute(update(Location).values(building=null()))
     other = client.get(f"/api/projects/{project_id}").json()["images"][1]["id"]
     body = pick(client, project_id, other, 0).json()
     assert body["images"][0]["id"] == other

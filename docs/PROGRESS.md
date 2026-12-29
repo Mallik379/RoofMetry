@@ -217,7 +217,25 @@
 - Tried on real addresses. On a Lexington house the faces came out at about 4/12 in three surveys from different flights. Louisville and Springfield gave faces; Trenton was refused as too thin (about 2 points per square metre). With the real server and worker: ready in 35 s. The test project was deleted again.
 - 586 tests pass in all (five groups at once, the two speed tests alone).
 
+### API-14: The automatic drawing
+- `app/drawing.py` (plain functions) turns the faces of API-13, or else the map outline, into an outline: corners closer than 0.3 m become one, a corner on another face's side is added to that face, faces narrower than 0.3 m go to their neighbour, nearly flat faces get pitch 0. Everything is moved by the photo's shift.
+- Where two faces differ more than 0.3 m in height (more for steep faces) the edge becomes `wall_flashing` (along a level top) or `step_flashing` (along a slope).
+- The worker stores it as revision 1 with `draft: "unchecked"` only while the outline is empty and at revision 0, under the project's lock. A copy is in `locations.draft`.
+- When no photo is good enough, nothing is drawn until a person chooses a photo; then it is drawn on that one.
+- `POST /api/projects/{id}/draft` puts the automatic drawing back on the selected photo; the waste percentage stays. Refused (409) with `revision_conflict`, `still_preparing`, `not_an_address_project`, `no_photo_selected` or `no_automatic_drawing`.
+- `PUT /{id}/image` draws an untouched automatic drawing again for the new photo. Any change by a person (a corner, a decision, "checked") counts as touched; then no corner moves.
+- New issues: `draft_unchecked` (blocks), `building_not_aligned`, `photo_newer_than_heights`, `heights_newer_than_photo`. The date warnings show only while a pitch still comes from the heights and the two date ranges do not overlap.
+- Confirming fills `measurements.source` with photo and height facts (heights only when a pitch comes from them); a confirmed measurement shows it as `source`. Uploads keep `{}`.
+- `app/measuring.py` holds the measuring that the endpoints and the worker share. Engine version is now 0.8.0.
+- `scripts/draw_address.py` shows the drawing for an address on its best photo.
+- Done when: the three API-5 roofs with corners up to 0.1 m off keep shared corners, edge types and areas within 2% - yes; an edit saved while the worker runs stays untouched - yes (also in the very moment of storing); an unchecked drawing cannot be confirmed - yes.
+- API-12's tests now remove the automatic drawing first, because they test drawing by hand. The test for picking a photo with nothing drawn now uses a place without a map outline: with one, API-14 draws.
+- Tried with the real server and three workers at once (about 45 s). A Lexington house looks right by eye. In Louisville and Burlington the drawing does not match the roof on the photo and needs redrawing by hand. The test projects were deleted again.
+- 660 tests pass in all (six groups at once, the two speed tests alone).
+
 ## Open
+
+- The automatic drawing is only as good as the map outline and the faces. In Louisville the chosen building's outline did not match the roof on the photo; the Burlington row house came out untidy. Try more houses with `scripts/draw_address.py`.
 
 - The height limits (`planes.py`, `shapes.py`, `engine.py`) are starting values, tried on seven addresses. Tall buildings, row houses and roofs under trees give untidy faces. Compare more houses with `scripts/check_heights.py`.
 
@@ -228,8 +246,7 @@
 - Terms to check before selling reports: Palm Beach County and Florida state none. Missouri's CC BY 4.0 comes from the plan; the service itself shows no licence.
 - The credit line and terms of KyFromAbove come from the plan; its own website showed no terms when checked. Overture's US addresses carry source-by-source terms (National Address Database). Check both before selling reports.
 - Overture's index has to be built every month (see API-10).
-- Next modules: API-9 (accounts), API-14 (the automatic drawing).
-- `measurements.source` stays `{}` until API-14 fills it when confirming.
+- Next module: API-9 (accounts) is still open; after API-14 follow the build order in `docs/prompts/`.
 - The API-7 limits have only been tried on made-up pictures. Run `scripts/edge_check.py` on real photos and tune them.
 - On GitHub both `main` and `develop` exist. Make `main` the default branch there, then delete `develop`.
 - The plan file `docs/prompts/01-database.md` was changed (not committed) to describe separate projects `roofmetry-backend` and `roofmetry-frontend`, `docs/BUILD-ORDER.md` and `old-code`. None of these exist yet; the code is still in `roofmetry_API/`. Decide whether to move it.

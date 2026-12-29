@@ -11,6 +11,7 @@ import numpy as np
 from shapely.geometry import Polygon
 
 from app.engine.contract import (
+    Facts,
     Issue,
     LengthTotal,
     Outline,
@@ -27,7 +28,7 @@ from app.engine.edge_check import EdgeImage, read_edges, strip_half_width
 from app.engine.edges import measure_edges
 from app.imaging import quality_from_gray
 
-ENGINE_VERSION = "0.7.0"
+ENGINE_VERSION = "0.8.0"
 
 # Limits. Keep them all here.
 REFERENCE_WARN_PCT = 1.5
@@ -273,10 +274,52 @@ def _check_edges(result_edges, image: EdgeImage, half: int, issues: list[Issue])
             )
 
 
+def _check_draft(outline: Outline, facts: Facts, issues: list[Issue]) -> None:
+    """What a person must know about an automatic drawing (API-14)."""
+
+    def add(level: str, code: str, message: str) -> None:
+        issues.append(Issue(level=level, code=code, message=message))
+
+    if outline.draft == "unchecked":
+        add(
+            "blocker",
+            "draft_unchecked",
+            "This drawing was made automatically. Check its borders on the photo first.",
+        )
+        if outline.sections and not facts.aligned:
+            add(
+                "warning",
+                "building_not_aligned",
+                "The building's outline could not be lined up with this photo. The drawing "
+                "may lie beside the roof.",
+            )
+    # The dates matter only while a pitch still comes from the heights.
+    if not (facts.photo and facts.heights):
+        return
+    if not any(s.pitch_source == "heights" for s in outline.sections):
+        return
+    years = (facts.photo[1][:4], facts.heights[1][:4])
+    if facts.photo[0] > facts.heights[1]:
+        add(
+            "warning",
+            "photo_newer_than_heights",
+            f"The photo ({years[0]}) is newer than the roof heights ({years[1]}). Check that "
+            "the roof was not changed in between.",
+        )
+    elif facts.heights[0] > facts.photo[1]:
+        add(
+            "warning",
+            "heights_newer_than_photo",
+            f"The roof heights ({years[1]}) are newer than the photo ({years[0]}). Check that "
+            "the roof was not changed in between.",
+        )
+
+
 def measure(
     outline: Outline | dict,
     photo_scale: PhotoScale | None = None,
     image: EdgeImage | None = None,
+    facts: Facts | None = None,
 ) -> Result:
     """Scale, section areas, edges and totals for an outline.
 
@@ -284,6 +327,7 @@ def measure(
     For uploads it is None and the scale comes from the known lengths.
     `image` is the grey working image. On a photo the edges are checked for shadow
     and missing lines (API-7); a drawing is never checked.
+    `facts` are the dates and the fit of an address project's sources (API-14).
     """
     if not isinstance(outline, Outline):
         outline = Outline.model_validate(outline)
@@ -362,6 +406,8 @@ def measure(
             _check_edges(edges.edges, image, strip_half_width(m, source), issues)
         if m is not None and shapes:
             roof_quality = _roof_quality(image.gray, image.source_kind, shapes)
+
+    _check_draft(outline, facts or Facts(), issues)
 
     with_waste = None if area_total is None else area_total * (1 + outline.waste_pct / 100)
     totals = Totals(

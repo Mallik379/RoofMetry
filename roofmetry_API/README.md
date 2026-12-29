@@ -68,3 +68,10 @@ The worker reads free laser heights and suggests roof faces with their pitch. It
 suggestion for a person to check. To see it for an address:
 
     uv run python scripts/check_heights.py "3308 Nantucket Dr, Lexington, KY" --save photos/
+
+## The automatic drawing (API-14)
+
+The worker draws the roof on the best photo. A person has to check it before it can be
+confirmed. To see it for an address, without storing anything:
+
+    uv run python scripts/draw_address.py "3308 Nantucket Dr, Lexington, KY" --save photos/

@@ -4,12 +4,9 @@ import copy
 import logging
 import uuid
 from datetime import date, datetime
-from functools import lru_cache
 from pathlib import PureWindowsPath
 from typing import Annotated, Any, Literal
 
-import cv2
-import numpy as np
 from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
@@ -17,12 +14,19 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.deps import current_company_id, get_db, get_storage
-from app.engine import EdgeImage, PhotoScale, Result, measure
 from app.engine import Outline as OutlineShape
 from app.engine.edges import edge_keys
 from app.engine.validate import outline_problems
 from app.errors import ApiError
 from app.imaging import BRIGHTEN_VERSION, brighten, rate_quality
+from app.measuring import (
+    HEIGHT_FACTS,
+    automatic_drawing,
+    based_on,
+    measure_on,
+    selected_image,
+    working_key,
+)
 from app.models import Image, Location, Measurement, Outline, Project
 from app.projects import create_project, get_project, save_outline
 from app.storage import LocalStorage
@@ -114,6 +118,10 @@ class ImagePick(BaseModel):
     revision: int = Field(ge=0)
 
 
+class DraftRequest(BaseModel):
+    revision: int = Field(ge=0)
+
+
 class OutlineSave(BaseModel):
     revision: int = Field(ge=0)
     outline: OutlineShape
@@ -137,6 +145,7 @@ class MeasurementSummary(BaseModel):
 class MeasurementOut(MeasurementSummary):
     outline: dict[str, Any]
     result: dict[str, Any]
+    source: dict[str, Any]
 
 
 class OutlineSaved(BaseModel):
@@ -150,10 +159,6 @@ class OutlineSaved(BaseModel):
 
 def original_key(image: Image) -> str:
     return f"{image.storage_key}/original"
-
-
-def working_key(image: Image, page: int | None = None) -> str:
-    return f"{image.storage_key}/working-{page or image.page}.png"
 
 
 def brightened_key(image: Image, page: int | None = None) -> str:
@@ -176,16 +181,6 @@ def _image_out(image: Image | None) -> ImageOut | None:
         height_px=image.height_px,
         quality=image.quality,
     )
-
-
-def _selected_image(db: Session, project_id: uuid.UUID) -> Image | None:
-    return db.execute(
-        select(Image).where(Image.project_id == project_id, Image.selected)
-    ).scalar_one_or_none()
-
-
-# The faces themselves stay in the database: the automatic drawing (API-14) uses them.
-HEIGHT_FACTS = ("provider", "captured", "captured_from", "captured_to", "attribution")
 
 
 def _location_out(location: Location | None) -> LocationOut | None:
@@ -221,7 +216,7 @@ def project_detail(db: Session, project: Project) -> ProjectDetail:
         status=project.status,
         created_at=project.created_at,
         updated_at=project.updated_at,
-        image=_image_out(_selected_image(db, project.id)),
+        image=_image_out(selected_image(db, project.id)),
         revision=outline.revision if outline else 0,
         outline=outline.data if outline else {},
         result=outline.result if outline else {},
@@ -358,7 +353,7 @@ def change_page(
             "Something is already drawn on this page. Another page would not match it. "
             "Start a new project for the other page.",
         )
-    image = _selected_image(db, project.id)
+    image = selected_image(db, project.id)
     if image is None:
         raise ApiError(409, "no_image", "This project has no uploaded file.")
     original = storage.get(original_key(image))
@@ -412,7 +407,7 @@ def read_image(
     if image_id is not None:  # look at another photo without selecting it
         image = _image_of(db, project.id, image_id)
     else:
-        image = _selected_image(db, project.id)
+        image = selected_image(db, project.id)
     if image is None:
         raise ApiError(404, "no_image", "This project has no image yet.")
 
@@ -434,25 +429,6 @@ def read_image(
             data = brighten(storage.get(working_key(image)))
             storage.put(key, data)
     return Response(content=data, media_type="image/png", headers=headers)
-
-
-@lru_cache(maxsize=8)
-def _gray(storage: LocalStorage, key: str) -> np.ndarray:
-    """The grey working image for the edge check. A working image never changes under
-    its key (another page gets another key), so the last few are kept in memory."""
-    gray = cv2.imdecode(np.frombuffer(storage.get(key), dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
-    gray.setflags(write=False)  # shared between requests: nobody may change it
-    return gray
-
-
-def _measure(outline: OutlineShape, image: Image | None, storage: LocalStorage) -> Result:
-    """Measure on the selected image. An aerial photo brings its own scale; known lengths
-    then only check it."""
-    if image is None:
-        return measure(outline)
-    scale = PhotoScale(image.m_per_px, image.source_m_per_px) if image.m_per_px else None
-    pixels = EdgeImage(_gray(storage, working_key(image)), image.source_kind)
-    return measure(outline, photo_scale=scale, image=pixels)
 
 
 def _image_of(db: Session, project_id: uuid.UUID, image_id: uuid.UUID) -> Image:
@@ -484,12 +460,17 @@ def pick_image(
     if image.selected:
         return project_detail(db, project)
 
-    before = _selected_image(db, project.id)
+    before = selected_image(db, project.id)
     if before is not None:
         before.selected = False
         db.flush()  # the database allows one selected photo at any moment
     image.selected = True
-    if saved.data:
+    location = _location(db, project.id)
+    # Nobody has changed the automatic drawing: draw it again where this photo shows it.
+    drawn = _untouched(saved, location) and _store_drawing(
+        db, storage, project, saved, location, image
+    )
+    if not drawn and saved.data:
         # Every corner stays exactly where it is. What the person decided about edges was
         # seen on the other photo, so those decisions are cleared; edge types stay.
         data = copy.deepcopy(saved.data)
@@ -497,9 +478,85 @@ def pick_image(
         data["edge_notes"] = {
             key: note | {"review": None} for key, note in notes.items() if note.get("type")
         }
-        result = _measure(OutlineShape.model_validate(data), image, storage)
+        result = measure_on(OutlineShape.model_validate(data), image, location, storage)
         save_outline(db, project.id, saved.revision, data, result.model_dump(mode="json"))
         project.status = "draft"
+    project.updated_at = func.now()
+    db.commit()
+    db.refresh(project)
+    return project_detail(db, project)
+
+
+def _location(db: Session, project_id: uuid.UUID) -> Location | None:
+    return db.get(Location, project_id, populate_existing=True)
+
+
+def _untouched(saved: Outline, location: Location | None) -> bool:
+    """Is the drawing still the automatic one? Also true when it is ready to be made and
+    only waited for a photo. Exactly equal: whatever a person changed or decided counts."""
+    if location is None:
+        return False
+    if saved.data:
+        return saved.data == location.draft
+    return saved.revision == 0 and location.prep_status == "ready"
+
+
+def _store_drawing(
+    db: Session,
+    storage: LocalStorage,
+    project: Project,
+    saved: Outline,
+    location: Location,
+    image: Image,
+) -> bool:
+    """Store the automatic drawing for this photo as the next revision. False when there is
+    nothing to draw from."""
+    data = automatic_drawing(location, image)
+    if data is None:
+        return False
+    data["waste_pct"] = (saved.data or {}).get("waste_pct", data["waste_pct"])
+    result = measure_on(OutlineShape.model_validate(data), image, location, storage)
+    location.draft = data
+    db.flush()
+    save_outline(db, project.id, saved.revision, data, result.model_dump(mode="json"))
+    project.status = "draft"
+    return True
+
+
+@router.post("/{project_id}/draft", summary="Go back to the automatic drawing")
+def go_back_to_draft(
+    project_id: uuid.UUID, body: DraftRequest, db: Db, storage: Storage, company_id: CompanyId
+) -> ProjectDetail:
+    project = get_project(db, company_id, project_id, for_update=True)
+    location = _location(db, project.id)
+    if location is None:
+        raise ApiError(
+            409, "not_an_address_project", "This project was made from an upload, not an address."
+        )
+    if location.prep_status in ("queued", "running"):
+        raise ApiError(409, "still_preparing", "This project is still being prepared.")
+    saved = db.execute(
+        select(Outline).where(Outline.project_id == project.id).with_for_update()
+    ).scalar_one()
+    if saved.revision != body.revision:
+        db.rollback()
+        raise ApiError(
+            409,
+            "revision_conflict",
+            "The drawing was changed after this version, maybe in another tab. Reload it, "
+            "then go back to the automatic drawing.",
+        )
+    image = selected_image(db, project.id)
+    if image is None:
+        raise ApiError(409, "no_photo_selected", "Choose a photo first.")
+    if not _store_drawing(db, storage, project, saved, location, image):
+        db.rollback()
+        raise ApiError(
+            409,
+            "no_automatic_drawing",
+            "There is no automatic drawing: neither roof heights nor the building's outline "
+            "are known here. Draw the roof on the photo.",
+        )
     project.updated_at = func.now()
     db.commit()
     db.refresh(project)
@@ -524,7 +581,9 @@ def save(
     project = get_project(db, company_id, project_id, for_update=True)
 
     # The server measures; the UI never calculates final numbers itself.
-    result = _measure(outline, _selected_image(db, project.id), storage).model_dump(mode="json")
+    location = _location(db, project.id)
+    result = measure_on(outline, selected_image(db, project.id), location, storage)
+    result = result.model_dump(mode="json")
     data = outline.model_dump(mode="json")  # corners exactly as sent
 
     new_revision = save_outline(db, project.id, body.revision, data, result)
@@ -588,7 +647,8 @@ def confirm(
 
     # Measure again on the server: a stored result is never trusted for a final number.
     outline = OutlineShape.model_validate(saved.data or {})
-    result = _measure(outline, _selected_image(db, project.id), storage)
+    image, location = selected_image(db, project.id), _location(db, project.id)
+    result = measure_on(outline, image, location, storage)
     blockers = [i for i in result.issues if i.level == "blocker"]
     if blockers:
         db.rollback()
@@ -613,6 +673,7 @@ def confirm(
         plan_area_m2=totals.plan_area_m2,
         area_m2=totals.area_m2,
         estimated_share=totals.estimated_share or 0.0,
+        source=based_on(outline, image, location),
     )
     db.add(row)
     saved.result = row.result  # the stored result is the confirmed one

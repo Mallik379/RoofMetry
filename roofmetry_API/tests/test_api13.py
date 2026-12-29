@@ -555,7 +555,7 @@ def test_the_worker_stores_the_faces(client, engine, tmp_path, caplog):
     with Session(engine) as s:
         faces = s.get(Location, project_id).heights["faces"]
     assert [f["pitch12"] for f in faces] == pytest.approx([6, 6], abs=0.1)
-    # Only a suggestion: nothing is drawn or measured yet.
+    # No photo is selected here, so the automatic drawing (API-14) has not been made.
     assert (body["revision"], body["outline"], body["result"]) == (0, {}, {})
     assert "Secret" not in caplog.text
 

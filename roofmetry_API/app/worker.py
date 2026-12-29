@@ -4,7 +4,7 @@
     python -m app.worker --once     # prepares at most one project, then ends
 
 It claims one waiting `locations` row at a time and goes through the steps
-`photos`, `heights` and `drawing` (API-14 fills in the last one).
+`photos`, `heights` and `drawing`.
 A project left `running` for 10 minutes is claimed again (app/preparation.py).
 
 Stopping it at any moment is safe: a step's results are stored in one transaction
@@ -24,10 +24,13 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import get_engine
+from app.engine import Outline as OutlineShape
 from app.grid import grid_for
-from app.models import Image, Location
+from app.measuring import automatic_drawing, measure_on, selected_image
+from app.models import Image, Location, Outline, Project
 from app.photos import WAITS_S, collect, png_quality
 from app.preparation import claim_next_location
+from app.projects import save_outline
 from app.roof_heights import find_roof
 from app.settings import get_settings
 from app.sources import PHOTO_SOURCES, PhotoSource
@@ -124,7 +127,8 @@ class Worker:
                 note = self._photos(project_id, attempt, next_step=STEPS[i + 1])
             elif step == "heights" and self.height_sources is not None:
                 note = self._heights(project_id, attempt, next_step=STEPS[i + 1])
-            # "drawing" (API-14) has nothing to do yet.
+            elif step == "drawing":
+                self._drawing(project_id, attempt)
         self._finish(project_id, attempt, "ready", note)
 
     def _photos(self, project_id: uuid.UUID, attempt: int, next_step: str) -> str | None:
@@ -216,6 +220,38 @@ class Worker:
             location.prep_step, location.prep_error = next_step, note
             s.commit()
         return note
+
+    def _drawing(self, project_id: uuid.UUID, attempt: int) -> None:
+        """Store the automatic drawing, unless a person was faster.
+
+        Looking and storing happen under the project's lock, which every save takes too:
+        a person's save comes either before (then nothing is drawn) or after (then it
+        answers that the drawing has changed). It can never be overwritten."""
+        with self.sessions() as s:
+            # The project first, like every request: two locks in one order never block
+            # each other for good.
+            project = s.execute(
+                select(Project).where(Project.id == project_id).with_for_update()
+            ).scalar_one_or_none()
+            if project is None:
+                raise NotMine
+            location = self._mine(s, project_id, attempt)
+            image = selected_image(s, project_id)
+            if image is None:
+                return  # drawn when a person chooses a photo
+            data = automatic_drawing(location, image)
+            if data is None:
+                return
+            location.draft = data
+            saved = s.get(Outline, project_id, with_for_update=True, populate_existing=True)
+            if saved.revision == 0 and not saved.data:
+                result = measure_on(
+                    OutlineShape.model_validate(data), image, location, self.storage
+                )
+                s.flush()
+                save_outline(s, project_id, 0, data, result.model_dump(mode="json"))
+                project.updated_at = func.now()
+            s.commit()
 
     # --- helpers ------------------------------------------------------------------------
 

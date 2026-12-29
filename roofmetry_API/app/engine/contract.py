@@ -98,6 +98,16 @@ class PhotoScale:
     source_m_per_px: float | None = None
 
 
+@dataclass(frozen=True)
+class Facts:
+    """What is known about the sources of an address project (API-14). Days are text such
+    as "2025-03-10": first and last day, or None when not known."""
+
+    photo: tuple[str, str] | None = None
+    heights: tuple[str, str] | None = None
+    aligned: bool = True  # the map outline has a clear fit on the photo
+
+
 # --- Result (sent by the server) --------------------------------------------------
 
 
