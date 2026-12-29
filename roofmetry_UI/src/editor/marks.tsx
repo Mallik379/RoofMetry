@@ -23,18 +23,18 @@ interface HandleProps {
   /** Called for every movement of a drag, and for arrow keys. */
   onMove: (p: Point, mods: Mods, how: 'drag' | 'keys') => void
   onDrop?: () => void
-  onHover?: (over: boolean) => void
+  /** Only shown: clicks go through to the image. */
+  passive?: boolean
 }
 
 /** A round handle that can be dragged, or moved with the arrow keys. */
 export function Handle(props: HandleProps) {
-  const { viewer, at, name, selected, onSelect, onPress, onMove, onDrop, onHover } = props
+  const { viewer, at, name, selected, onSelect, onPress, onMove, onDrop, passive } = props
   const drag = useRef<{ from: Point; grab: Point; moved: boolean } | null>(null)
   const p = toScreen(viewer.view, at)
 
   function move(event: PointerEvent) {
     if (!drag.current) return
-    event.stopPropagation()
     const now = viewer.at(event)
     const { from, grab } = drag.current
     if (!drag.current.moved && Math.hypot(now.x - from.x, now.y - from.y) < DRAG_AFTER_PX) return
@@ -45,7 +45,6 @@ export function Handle(props: HandleProps) {
 
   function end(event: PointerEvent) {
     if (!drag.current) return
-    event.stopPropagation()
     const { moved } = drag.current
     drag.current = null
     if (moved) onDrop?.()
@@ -67,23 +66,20 @@ export function Handle(props: HandleProps) {
   return (
     <g
       className={selected ? 'handle selected' : 'handle'}
-      tabIndex={0}
+      tabIndex={passive ? -1 : 0}
+      style={passive ? { pointerEvents: 'none' } : undefined}
       role="button"
       aria-label={name}
       transform={`translate(${p.x} ${p.y})`}
       onPointerDown={(event) => {
         if (event.button !== 0) return
-        event.stopPropagation()
-        event.currentTarget.setPointerCapture(event.pointerId)
+            event.currentTarget.setPointerCapture(event.pointerId)
         const from = viewer.at(event)
         drag.current = { from, grab: { x: from.x - p.x, y: from.y - p.y }, moved: false }
       }}
       onPointerMove={move}
       onPointerUp={end}
       onPointerCancel={end}
-      onPointerEnter={() => onHover?.(true)}
-      onPointerLeave={() => onHover?.(false)}
-      onDoubleClick={(event) => event.stopPropagation()}
       onFocus={(event) => event.currentTarget.matches(':focus-visible') && onSelect?.()}
       onKeyDown={keyDown}
     >

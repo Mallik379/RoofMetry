@@ -24,6 +24,10 @@ const PATHS = {
   check: <path d="m5 12.500 4.500 4.500L19 7.500" />,
   undo: <path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3" />,
   redo: <path d="m15 5 5 5-5 5m5-5H10a5 5 0 0 0 0 10h3" />,
+  select: <path d="m6 4 13 7-6 2-2 6z" />,
+  section: (
+    <path d="M7 8 9 17m2-11 6 2m1 2-1 7M10 19l6-1M7 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm11 1a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm-9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm8-1a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" />
+  ),
   plus: <path d="M12 5v14M5 12h14" />,
 } satisfies Record<string, ReactNode>
 

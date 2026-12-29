@@ -279,6 +279,16 @@
 - The steps Scale and Draw stand on top; Undo, Redo and "Saved" too.
 - Done when: the feet-and-inches reader has tests, including wrong input - yes (19 right, 18 wrong). 62 unit and 12 browser tests pass in all.
 
+### UI-5: Drawing and correcting sections
+- All drawing logic is in plain functions in `src/editor/outline.ts`: snapping, joining, splitting, moving, deleting. `DrawStep.tsx` only calls them.
+- A click says before it happens what it joins ("Joins this corner", "Joins this side", "Closes the section"). Alt turns that off, Shift keeps 45° steps. The magnifier shows 4× (or twice the zoom, when that is more), also while placing known lengths.
+- Two tools: "Draw a section" and "Select and correct". Corners can be dragged in both. Double-click on a side adds a corner in the second.
+- With the keyboard: arrows move the cross, Enter places a corner, Enter again at the same place closes the section.
+- A corner is not joined to another one of the same section if that would pinch the section into two.
+- Moving a corner already clears the decision on its edges (asked for in UI-7).
+- The missing part of UI-9 is done: signed out in a second tab, the change made in the first is saved after signing in again.
+- Done when: tests cover joining two sections, adding a corner on a shared edge, moving a shared corner, and undoing each one - yes; a browser test draws a gable as two sections and finds one ridge - yes (the pitch is set over the API there, until UI-6). 76 unit and 18 browser tests pass in all.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

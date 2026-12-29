@@ -39,6 +39,7 @@ test('a click on a known image pixel gives that pixel at 1×, 4× and 16×', asy
   page, account: _,
 }) => {
   await page.goto(`/projects/${await makeProject(page.request, photo)}?step=draw`)
+  await page.getByRole('button', { name: 'Select and correct' }).click()
   const viewer = page.getByRole('application')
   const zoomIn = page.getByRole('button', { name: 'Zoom in' })
   const level = page.getByLabel('Zoom level')
@@ -65,6 +66,7 @@ test('the wheel zooms around the pointer, Space pans, and brightening keeps the 
   page, account: _,
 }) => {
   await page.goto(`/projects/${await makeProject(page.request, photo)}?step=draw`)
+  await page.getByRole('button', { name: 'Select and correct' }).click()
   const viewer = page.getByRole('application')
   await page.getByRole('button', { name: 'Zoom in' }).click()
   const before = await findRed(page)

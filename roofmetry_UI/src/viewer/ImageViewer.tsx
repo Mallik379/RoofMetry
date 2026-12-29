@@ -1,7 +1,8 @@
 import {
-  useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode,
+  useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode,
 } from 'react'
 import { Icon } from '../components/Icon.tsx'
+import { Magnifier } from './Magnifier.tsx'
 import type { Viewer } from './useViewer.ts'
 import { toImage, toScreen, type Point } from './view.ts'
 
@@ -29,6 +30,9 @@ interface Props extends ToolEvents {
   /** Buttons that float over the image. */
   tools?: ReactNode
   cursor?: string
+  /** The exact point to show in the magnifier, and the lines to show in it. */
+  magnify?: Point | null
+  magnifyLines?: [Point, Point][]
   /** Arrow keys move a cross on the image instead of the image itself. */
   crosshair?: boolean
 }
@@ -38,6 +42,10 @@ const modsOf = (event: { shiftKey: boolean; altKey: boolean }, keys = false): Cl
   alt: event.altKey,
   keys,
 })
+
+/** Handles take their own clicks and drags. */
+const onHandle = (event: Event) =>
+  event.target instanceof Element && event.target.closest('.handle') !== null
 
 const CROSS_STEP_PX = 2
 const CROSS_ROOM_PX = 60
@@ -60,6 +68,7 @@ function Cross({ at }: { at: Point }) {
 
 export function ImageViewer(props: Props) {
   const { viewer, url, brightUrl, children, tools, cursor, crosshair, onClick, onDoubleClick, onHover } = props
+  const { magnify, magnifyLines = [] } = props
   const { view, box, at, zoomBy, moveBy, step, fit } = viewer
   const [bright, setBright] = useState(false)
   const [brightState, setBrightState] = useState<'none' | 'loading' | 'ready' | 'failed'>('none')
@@ -103,22 +112,23 @@ export function ImageViewer(props: Props) {
 
   useEffect(() => setCross(null), [crosshair])
 
-  function pointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (event.button > 1) return
+  function pointerDown(event: PointerEvent) {
+    if (event.button > 1 || onHandle(event)) return
     setCross(null)
     const p = at(event)
-    event.currentTarget.setPointerCapture(event.pointerId)
+    box.current!.setPointerCapture(event.pointerId)
     pointers.current.set(event.pointerId, p)
     // A second finger turns the press into a pinch, never into a click.
     const second = pointers.current.size > 1
     press.current = { start: p, dragged: second, panOnly: space || event.button === 1 }
   }
 
-  function pointerMove(event: PointerEvent<HTMLDivElement>) {
+  function pointerMove(event: PointerEvent) {
     const p = at(event)
     const before = pointers.current.get(event.pointerId)
     if (!before || !press.current) {
-      onHover?.(toImage(view, p), modsOf(event))
+      // With a button down a handle is being dragged; it reports that itself.
+      if (event.buttons === 0) onHover?.(toImage(view, p), modsOf(event))
       return
     }
     const other = [...pointers.current].find(([id]) => id !== event.pointerId)?.[1]
@@ -140,7 +150,7 @@ export function ImageViewer(props: Props) {
     pointers.current.set(event.pointerId, p)
   }
 
-  function pointerEnd(event: PointerEvent<HTMLDivElement>) {
+  function pointerEnd(event: PointerEvent) {
     if (!pointers.current.delete(event.pointerId) || pointers.current.size > 0) return
     const pressed = press.current
     press.current = null
@@ -150,6 +160,31 @@ export function ImageViewer(props: Props) {
     setLastClick(`${Math.floor(p.x)},${Math.floor(p.y)}`)
     onClick?.(p, modsOf(event))
   }
+
+  // The lines over the image are React portals of the open step. React would pass clicks on
+  // them to that step instead of the viewer, so the viewer listens to the browser itself.
+  const latest = useRef({ pointerDown, pointerMove, pointerEnd, leave, doubleClick })
+  useLayoutEffect(() => {
+    latest.current = { pointerDown, pointerMove, pointerEnd, leave, doubleClick }
+  })
+  function leave(event: PointerEvent) {
+    onHover?.(null, modsOf(event))
+  }
+  function doubleClick(event: MouseEvent) {
+    if (!space && !onHandle(event)) onDoubleClick?.(toImage(view, at(event)))
+  }
+  useEffect(() => {
+    const element = box.current!
+    const stop = new AbortController()
+    const { signal } = stop
+    element.addEventListener('pointerdown', (e) => latest.current.pointerDown(e), { signal })
+    element.addEventListener('pointermove', (e) => latest.current.pointerMove(e), { signal })
+    element.addEventListener('pointerup', (e) => latest.current.pointerEnd(e), { signal })
+    element.addEventListener('pointercancel', (e) => latest.current.pointerEnd(e), { signal })
+    element.addEventListener('pointerleave', (e) => latest.current.leave(e), { signal })
+    element.addEventListener('dblclick', (e) => latest.current.doubleClick(e), { signal })
+    return () => stop.abort()
+  }, [box])
 
   function keyDown(event: KeyboardEvent) {
     if (event.defaultPrevented || event.target !== event.currentTarget) return
@@ -198,12 +233,6 @@ export function ImageViewer(props: Props) {
         data-last-click={lastClick}
         data-scale={view.scale}
         style={{ cursor: panning ? 'grabbing' : space ? 'grab' : (cursor ?? 'grab') }}
-        onPointerDown={pointerDown}
-        onPointerMove={pointerMove}
-        onPointerUp={pointerEnd}
-        onPointerCancel={pointerEnd}
-        onPointerLeave={(event) => onHover?.(null, modsOf(event))}
-        onDoubleClick={(event) => !space && onDoubleClick?.(toImage(view, at(event)))}
         onKeyDown={keyDown}
       >
         <img src={url} alt="" draggable={false} style={place} />
@@ -226,6 +255,14 @@ export function ImageViewer(props: Props) {
             {children}
             {cross && <Cross at={toScreen(view, cross)} />}
           </svg>
+        )}
+        {magnify && !panning && (
+          <Magnifier
+            viewer={viewer}
+            at={magnify}
+            url={bright && brightState === 'ready' ? brightUrl : url}
+            lines={magnifyLines}
+          />
         )}
       </div>
       <div className="floating brighten">

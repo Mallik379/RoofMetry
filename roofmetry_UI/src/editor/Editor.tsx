@@ -3,17 +3,15 @@ import { Link, useSearchParams } from 'react-router'
 import { imageUrl, type ProjectDetail, type ProjectImage } from '../api/projects.ts'
 import { Icon } from '../components/Icon.tsx'
 import { ImageViewer } from '../viewer/ImageViewer.tsx'
+import type { Point } from '../viewer/view.ts'
 import { useViewer } from '../viewer/useViewer.ts'
 import { EditorContext, useKeys, type EditorParts, type StepId, type Tool } from './context.ts'
+import { DrawStep } from './DrawStep.tsx'
+import { edgesOf } from './outline.ts'
 import { SaveLine } from './SaveLine.tsx'
 import { ScaleStep } from './ScaleStep.tsx'
 import type { StoreState } from './store.ts'
 import { useStore } from './useStore.ts'
-
-/** UI-5 puts the drawing tools here. */
-function DrawStep() {
-  return <h2>Draw each roof section</h2>
-}
 
 const STEPS: { id: StepId; name: string; Panel: () => React.ReactNode }[] = [
   { id: 'scale', name: 'Scale', Panel: ScaleStep },
@@ -29,6 +27,8 @@ export function Editor({ project, image }: { project: ProjectDetail; image: Proj
   const viewer = useViewer(image.width_px, image.height_px)
   const { store, state } = useStore(project)
   const [layer, setLayer] = useState<SVGGElement | null>(null)
+  const [tools, setTools] = useState<HTMLElement | null>(null)
+  const [magnify, setMagnify] = useState<Point | null>(null)
   const [tool, setTool] = useState<Tool | null>(null)
   const [query, setQuery] = useSearchParams()
   const [first] = useState<StepId>(isDone('scale', state) ? 'draw' : 'scale')
@@ -49,8 +49,12 @@ export function Editor({ project, image }: { project: ProjectDetail; image: Proj
   })
 
   const parts = useMemo<EditorParts>(
-    () => ({ project, image, store, state, viewer, goTo, layer, setTool }),
-    [project, image, store, state, viewer, goTo, layer],
+    () => ({ project, image, store, state, viewer, goTo, layer, tools, setMagnify, setTool }),
+    [project, image, store, state, viewer, goTo, layer, tools],
+  )
+  const magnifyLines = useMemo(
+    () => (magnify ? edgesOf(state.outline).map((e): [Point, Point] => [e.a, e.b]) : []),
+    [magnify, state.outline],
   )
   return (
     <EditorContext value={parts}>
@@ -87,6 +91,9 @@ export function Editor({ project, image }: { project: ProjectDetail; image: Proj
           viewer={viewer}
           url={imageUrl(project)}
           brightUrl={imageUrl(project, 'brightened')}
+          tools={<div ref={setTools} />}
+          magnify={magnify}
+          magnifyLines={magnifyLines}
           {...tool}
         >
           <g ref={setLayer} />

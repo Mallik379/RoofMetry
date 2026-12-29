@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  centred, fitView, limited, nextScale, toImage, viewOf, zoomAt,
+  centred, fitView, limited, nextScale, toImage, toScreen as onScreen, viewOf, zoomAt,
   type Point, type Size, type View,
 } from './view.ts'
 
@@ -12,6 +12,8 @@ export interface Viewer {
   box: React.RefObject<HTMLDivElement | null>
   /** Screen position inside the viewer, from a mouse or touch event. */
   at: (event: { clientX: number; clientY: number }) => Point
+  /** Where an image point is inside the viewer. */
+  toScreen: (p: Point) => Point
   zoomBy: (at: Point, factor: number) => void
   step: (direction: 1 | -1) => void
   moveBy: (dx: number, dy: number) => void
@@ -86,8 +88,9 @@ export function useViewer(width: number, height: number): Viewer {
   )
 
   const { screen, view } = state
+  const toScreen = useCallback((p: Point) => onScreen(view, p), [view])
   return useMemo(
-    () => ({ image, screen, view, box, at, zoomBy, step, moveBy, fit, show }),
-    [image, screen, view, at, zoomBy, step, moveBy, fit, show],
+    () => ({ image, screen, view, box, at, toScreen, zoomBy, step, moveBy, fit, show }),
+    [image, screen, view, at, toScreen, zoomBy, step, moveBy, fit, show],
   )
 }

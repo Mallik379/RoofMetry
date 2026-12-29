@@ -105,7 +105,7 @@ function Advice({ outline, result }: { outline: Outline; result: Result | null }
 }
 
 export function ScaleStep() {
-  const { project, image, store, state, viewer, layer, goTo } = useEditor()
+  const { project, image, store, state, viewer, layer, goTo, setMagnify } = useEditor()
   const { outline, result } = state
   const units = project.display_units
   const [line, setLine] = useState<{ a: Point; b: Point | null } | null>(null)
@@ -169,6 +169,12 @@ export function ScaleStep() {
       references: o.references.map((r) => (r.id === id ? { ...r, length_m } : r)),
     }))
 
+  const [dragged, setDragged] = useState<{ id: string; end: 'a' | 'b' } | null>(null)
+  const draggedAt = dragged && outline.references.find((r) => r.id === dragged.id)?.[dragged.end]
+  const magnified = draggedAt ?? (placing ? hover : null)
+  useEffect(() => setMagnify(magnified), [magnified, setMagnify])
+  useEffect(() => () => setMagnify(null), [setMagnify])
+
   const shown = line && (line.b ?? hover)
   return (
     <>
@@ -194,8 +200,14 @@ export function ScaleStep() {
                   viewer={viewer}
                   at={r[end]}
                   name={`Length ${i + 1}, ${end === 'a' ? 'first' : 'second'} end`}
-                  onMove={(p) => moveEnd(r.id, end, p)}
-                  onDrop={() => store.endMerge()}
+                  onMove={(p, _, how) => {
+                    if (how === 'drag') setDragged({ id: r.id, end })
+                    moveEnd(r.id, end, p)
+                  }}
+                  onDrop={() => {
+                    store.endMerge()
+                    setDragged(null)
+                  }}
                   onPress={() => place(r[end])}
                 />
               )),

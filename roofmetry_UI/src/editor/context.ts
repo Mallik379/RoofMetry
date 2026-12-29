@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef } from 'r
 import type { ProjectDetail, ProjectImage } from '../api/projects.ts'
 import type { ToolEvents } from '../viewer/ImageViewer.tsx'
 import type { Viewer } from '../viewer/useViewer.ts'
+import type { Point } from '../viewer/view.ts'
 import type { EditorStore, StoreState } from './store.ts'
 
 export type StepId = 'scale' | 'draw'
@@ -21,6 +22,10 @@ export interface EditorParts {
   goTo: (step: StepId) => void
   /** Where a step draws its lines, over the image. */
   layer: SVGGElement | null
+  /** Where a step puts its buttons, over the image. */
+  tools: HTMLElement | null
+  /** Shows the magnifier around this image point. */
+  setMagnify: (at: Point | null) => void
   setTool: (tool: Tool | null) => void
 }
 

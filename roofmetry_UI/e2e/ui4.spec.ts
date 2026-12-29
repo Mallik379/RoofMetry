@@ -24,6 +24,10 @@ test('two known lengths: typing, wrong input, what each measures, dragging and u
   await expect(page.getByText('You entered 60 ft. It measures 60.0 ft (0.0%).')).toBeVisible()
   await expect(page.getByText('Now add a second length in another direction')).toBeVisible()
 
+  // An end may also lie on something that is drawn already.
+  await clickAt(page, 500, 200)
+  await expect(page.getByText('Now click the other end.')).toBeVisible()
+  await page.keyboard.press('Escape')
   await clickAt(page, 200, 200)
   await clickAt(page, 200, 600)
   await input.fill(`41' 6"`)
