@@ -15,7 +15,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, UUID
+from sqlalchemy.dialects.postgresql import DOUBLE_PRECISION, JSONB, TIMESTAMP, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 DEFAULT_COMPANY_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
@@ -133,5 +133,45 @@ class Outline(Base):
     data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     result: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")
+    )
+
+
+class Measurement(Base):
+    """A confirmed measurement: a full copy of the outline and result.
+
+    Rows are added, never changed. A database trigger refuses every UPDATE.
+    These rows are also future training data, because each is an outline a
+    person checked.
+    """
+
+    __tablename__ = "measurements"
+    __table_args__ = (
+        UniqueConstraint("project_id", "version", name="measurements_project_id_version_key"),
+        CheckConstraint("version >= 1", name="measurements_version_check"),
+        CheckConstraint("plan_area_m2 > 0", name="measurements_plan_area_m2_check"),
+        CheckConstraint(
+            "estimated_share BETWEEN 0 AND 1", name="measurements_estimated_share_check"
+        ),
+        CheckConstraint("area_m2 >= plan_area_m2 - 0.000001", name="measurements_check"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="CASCADE", name="measurements_project_id_fkey"),
+        nullable=False,
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    engine_version: Mapped[str] = mapped_column(Text, nullable=False)
+    outline: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    result: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    plan_area_m2: Mapped[float] = mapped_column(DOUBLE_PRECISION, nullable=False)
+    area_m2: Mapped[float] = mapped_column(DOUBLE_PRECISION, nullable=False)
+    # The part of all edge length that was marked as estimated, from 0 to 1.
+    estimated_share: Mapped[float] = mapped_column(DOUBLE_PRECISION, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")
     )

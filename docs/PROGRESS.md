@@ -32,7 +32,14 @@
 - Also tested: new project gets an empty outline, a rolled-back project leaves no outline, the migration fills in existing projects, revision cannot be negative, deleting a project deletes its outline.
 - 50 tests pass in all.
 
+### DB-4: Confirmed measurements (history)
+- Migration `0004`: table `measurements` with every check from the plan, the function `measurements_are_final()` and the trigger `measurements_no_update` that refuses every `UPDATE`. Model `Measurement`. Downgrade removes trigger, function and table.
+- Done when: an `UPDATE` on a confirmed row fails - yes (tested on every column, through plain SQL and through the model, and the row stays the same); deleting the project still removes its measurements - yes (tested).
+- Also tested: one row per version, version 2 is added beside version 1, version >= 1, plan area > 0, estimated share from 0 to 1, area not below plan area (with the small rounding allowance), downgrade removes the function.
+- Confirming itself (next version, same revision twice) comes in API-8.
+- 72 tests pass in all.
+
 ## Open
 
-- Next module: DB-4 (confirmed measurements that cannot be changed).
+- Next module: DB-6 (address and several photos). The build order puts DB-6 before DB-5.
 - `save_outline` does not touch `projects.updated_at`; decide in API-6 whether saving should move a project to the top of the list.
