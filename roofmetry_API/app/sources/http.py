@@ -1,6 +1,7 @@
 """One small way to ask a web service, which never puts the question in a log or an error."""
 
 import http.client
+import re
 import ssl
 from functools import lru_cache
 from urllib.error import URLError
@@ -9,7 +10,7 @@ from urllib.request import Request, urlopen
 
 from app.sources.base import SourceDown
 
-MAX_ANSWER_BYTES = 60 * 1024 * 1024
+MAX_ANSWER_BYTES = 200 * 1024 * 1024
 
 
 @lru_cache
@@ -23,16 +24,32 @@ def secure() -> ssl.SSLContext:
     return context
 
 
-def get(source: str, url: str, params: dict[str, str], timeout: float) -> tuple[bytes, str]:
-    """The answer and its content type. Any failure is SourceDown(source): the address is
-    part of the request, so the original error (which may quote it) is dropped."""
-    request = Request(f"{url}?{urlencode(params)}", headers={"User-Agent": "Mozilla/5.0"})
+def _ask(source: str, url: str, headers: dict[str, str], timeout: float):
+    """Body and headers. Any failure is SourceDown(source): the place is part of the
+    request, so the original error (which may quote it) is dropped."""
+    request = Request(url, headers={"User-Agent": "Mozilla/5.0"} | headers)
     try:
         with urlopen(request, timeout=timeout, context=secure()) as answer:
             data = answer.read(MAX_ANSWER_BYTES + 1)
-            kind = answer.headers.get_content_type()
+            found = answer.headers
     except (URLError, http.client.HTTPException, OSError):
         raise SourceDown(source) from None
     if len(data) > MAX_ANSWER_BYTES:
         raise SourceDown(source)
-    return data, kind
+    return data, found
+
+
+def get(source: str, url: str, params: dict[str, str], timeout: float) -> tuple[bytes, str]:
+    """The answer and its content type."""
+    data, headers = _ask(source, f"{url}?{urlencode(params)}", {}, timeout)
+    return data, headers.get_content_type()
+
+
+def get_part(source: str, url: str, start: int, length: int, timeout: float) -> tuple[bytes, int]:
+    """Some bytes of a file, and the size of the whole file."""
+    wanted = {"Range": f"bytes={start}-{start + length - 1}"}
+    data, headers = _ask(source, url, wanted, timeout)
+    size = re.fullmatch(r"bytes \d+-\d+/(\d+)", headers.get("Content-Range") or "")
+    if size is None:  # the server ignored the question and sent something else
+        raise SourceDown(source)
+    return data, int(size.group(1))

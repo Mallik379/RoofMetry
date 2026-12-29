@@ -11,9 +11,9 @@ from app.overture_index import index_path
 from app.privacy import hide_addresses_in_access_log
 from app.routes import address, health, projects
 from app.settings import get_settings
+from app.sources import PHOTO_SOURCES
 from app.sources.census import CensusGeocoder
 from app.sources.overture import Overture
-from app.sources.quick import QUICK_PHOTO_SOURCES
 from app.storage import LocalStorage
 
 
@@ -30,7 +30,7 @@ def create_app(
     app.state.session_factory = sessionmaker(bind=app.state.engine, expire_on_commit=False)
     app.state.storage = storage or LocalStorage(settings.STORAGE_DIR)
     app.state.address_finder = address_finder or AddressFinder(
-        CensusGeocoder(), Overture(index_path(settings.STORAGE_DIR)), QUICK_PHOTO_SOURCES
+        CensusGeocoder(), Overture(index_path(settings.STORAGE_DIR)), PHOTO_SOURCES
     )
     install_error_handlers(app)
     hide_addresses_in_access_log()

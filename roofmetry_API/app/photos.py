@@ -17,6 +17,7 @@ log = logging.getLogger(__name__)
 
 MAX_PHOTOS = 6
 TRIES = 3  # a source that is down is asked this many times
+GIVE_UP_AFTER = 2  # photos of one source that failed; the rest of it is not asked
 WAITS_S = (2.0, 8.0)  # pauses between the tries
 
 
@@ -79,14 +80,22 @@ def collect(
         found += [(source, f) for f in listed]
     found.sort(key=lambda sf: (sf[1].captured_to, sf[1].captured_from), reverse=True)
 
+    failed: dict[str, int] = {}
     for source, item in found:
         if len(out.photos) == MAX_PHOTOS:
             break
+        if failed.get(source.name, 0) >= GIVE_UP_AFTER:
+            continue
         try:
             geo = with_tries(lambda s=source, f=item: s.fetch(f, grid), waits)
         except SourceDown:
             log.warning("photo source %s did not answer for one photo", source.name)
             out.down.append(source.name)
+            failed[source.name] = failed.get(source.name, 0) + 1
+            on_progress()
+            continue
+        if geo is None:  # listed, but empty at this place
+            on_progress()
             continue
         pixels = draw_on_grid(geo, grid)
         png = cv2.imencode(".png", cv2.cvtColor(pixels, cv2.COLOR_RGB2BGR))[1].tobytes()
@@ -97,7 +106,8 @@ def collect(
                 found=item,
                 png=png,
                 sha256=hashlib.sha256(png).hexdigest(),
-                source_m_per_px=float(geo.ground_m_per_px(grid)),
+                # A service may offer its photo finer than it was taken.
+                source_m_per_px=max(float(geo.ground_m_per_px(grid)), item.pixel_m),
             )
         )
         on_progress()

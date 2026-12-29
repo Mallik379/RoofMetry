@@ -24,10 +24,10 @@ from app.main import create_app
 from app.models import Location, Outline
 from app.preparation import claim_next_location
 from app.sources import http
+from app.sources.arcgis import ImageServerSource, Layer, whole_years
 from app.sources.base import SourceDown
 from app.sources.census import CensusGeocoder
 from app.sources.overture import Index, Overture
-from app.sources.quick import QuickPhotoSource
 from app.sources.streets import street_key
 from app.storage import LocalStorage
 from tests import files
@@ -70,21 +70,31 @@ class Service:
         return self.answer, "any"
 
 
+class PhotoService(Service):
+    """A map server: a plain picture of the size that was asked for."""
+
+    def __init__(self, down=False, see_through=False):
+        super().__init__(down=down)
+        self.see_through = see_through
+
+    def __call__(self, source, url, params, timeout):
+        super().__call__(source, url, params, timeout)
+        width, height = (int(v) for v in params["size"].split(","))
+        pixels = np.full((height, width, 4), 0 if self.see_through else 140, np.uint8)
+        pixels[..., 3] = 0 if self.see_through else 255
+        return cv2.imencode(".png", pixels)[1].tobytes(), "image/png"
+
+
 def census(*matches, down=False) -> Service:
     answer = {"result": {"input": {}, "addressMatches": list(matches)}}
     return Service(json.dumps(answer).encode(), down)
 
 
-def picture(see_through=False) -> bytes:
-    pixels = np.full((1200, 1200, 4), 0 if see_through else 140, np.uint8)
-    pixels[..., 3] = 0 if see_through else 255
-    return cv2.imencode(".png", pixels)[1].tobytes()
-
-
-def photo_source(service: Service) -> QuickPhotoSource:
-    return QuickPhotoSource(
-        "fake", "Kentucky", "Test only", "Fake state imagery", "https://example.invalid",
-        (-89.6, 36.45, -81.9, 39.2), get=service,
+def photo_source(service: Service) -> ImageServerSource:
+    return ImageServerSource(
+        name="fake", area="Kentucky", attribution="Fake state imagery",
+        bounds=(-89.6, 36.45, -81.9, 39.2), root="https://example.invalid",
+        layers=(Layer("one", "EPSG:3857", 0.0762, "Fake", whole_years(2024)),), get=service,
     )  # fmt: skip
 
 
@@ -168,7 +178,7 @@ def client_for(engine, tmp_path, overture):
         finder = AddressFinder(
             CensusGeocoder(geocoder or census(census_match())),
             maps or overture,
-            [photo_source(photo or Service(picture()))],
+            [photo_source(photo or PhotoService())],
         )
         app = create_app(engine, LocalStorage(tmp_path / "data"), finder)
         return TestClient(app, raise_server_exceptions=False)
@@ -312,7 +322,7 @@ def test_corners_are_pixels_of_the_photo(client_for):
 
 
 def test_photo_url_gives_the_photo_without_asking_twice(client_for):
-    service = Service(picture())
+    service = PhotoService()
     client = client_for(photo=service)
     photo = near(client).json()["photo"]
     assert photo["attribution"] == "Fake state imagery"
@@ -335,8 +345,9 @@ def test_photo_lands_on_the_right_pixels():
 
             left, low, right, high = (float(v) for v in params["bbox"].split(","))
             x, y = Transformer.from_crs(4326, 3857, always_xy=True).transform(*moved(40, 20))
-            pixels = np.zeros((1200, 1200, 3), np.uint8)
-            at = (x - left) / (right - left) * 1200, (high - y) / (high - low) * 1200
+            width, height = (int(v) for v in params["size"].split(","))
+            pixels = np.full((height, width, 3), 60, np.uint8)
+            at = (x - left) / (right - left) * width, (high - y) / (high - low) * height
             cv2.circle(pixels, (int(at[0]), int(at[1])), 6, (255, 255, 255), -1)
             return cv2.imencode(".png", pixels)[1].tobytes(), "image/png"
 
@@ -349,7 +360,7 @@ def test_photo_lands_on_the_right_pixels():
 
 @pytest.mark.parametrize("why", ["empty picture", "outside every source"])
 def test_place_without_a_photo(client_for, why):
-    client = client_for(photo=Service(picture(see_through=True)))
+    client = client_for(photo=PhotoService(see_through=True))
     lon, lat = (LON, LAT) if why == "empty picture" else (10.05, 50.05)
     body = near(client, lon, lat).json()
     assert body["photo"] is None and body["buildings"]  # said before a project exists
@@ -366,7 +377,7 @@ def test_photo_source_down_is_never_no_photo(client_for, answer):
 
 
 def test_a_source_that_recovers_is_asked_again(client_for):
-    service = Service(picture(), down=True)
+    service = PhotoService(down=True)
     client = client_for(photo=service)
     assert near(client).status_code == 503
     service.down = False
@@ -458,7 +469,7 @@ def test_refused_and_nothing_stored(client_for, engine, changes, expected):
 
 
 def test_click_without_a_photo_is_refused(client_for, engine):
-    client = client_for(photo=Service(picture(see_through=True)))
+    client = client_for(photo=PhotoService(see_through=True))
     assert error(create(client, building_id=None, x=5, y=5)) == (404, "no_photo_here")
     assert count(engine, "projects") == 0
 

@@ -8,10 +8,10 @@ from functools import lru_cache
 import cv2
 
 from app.grid import Grid, draw_on_grid
-from app.sources.base import SourceDown
+from app.photos import GIVE_UP_AFTER
+from app.sources.base import PhotoSource, SourceDown
 from app.sources.census import CensusGeocoder, CensusMatch
 from app.sources.overture import Building, Overture
-from app.sources.quick import QuickPhotoSource
 
 PHOTO_PX = 1200
 PHOTO_M = 160.0  # shows everything within 60 m, and a building's far side
@@ -54,7 +54,7 @@ def quick_grid(lon: float, lat: float) -> Grid:
 
 class AddressFinder:
     def __init__(
-        self, geocoder: CensusGeocoder, overture: Overture, photos: list[QuickPhotoSource]
+        self, geocoder: CensusGeocoder, overture: Overture, photos: list[PhotoSource]
     ) -> None:
         self.geocoder = geocoder
         self.overture = overture
@@ -111,16 +111,26 @@ class AddressFinder:
         for source in self.photos:
             if not source.covers(lon, lat):
                 continue
+            failed = 0
             try:
-                picture = source.photo(grid)
+                listed = source.list_photos(lon, lat, grid)
             except SourceDown as error:
                 down = error
                 continue
-            if picture is None:
-                continue
-            drawn = cv2.cvtColor(draw_on_grid(picture, grid), cv2.COLOR_RGB2BGR)
-            jpeg = cv2.imencode(".jpg", drawn, [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes()
-            return QuickPhoto(jpeg, source.attribution)
+            for item in sorted(listed, key=lambda f: f.captured_to, reverse=True):
+                try:
+                    picture = source.fetch(item, grid)
+                except SourceDown as error:
+                    down = error
+                    failed += 1
+                    if failed == GIVE_UP_AFTER:
+                        break
+                    continue
+                if picture is None:
+                    continue
+                drawn = cv2.cvtColor(draw_on_grid(picture, grid), cv2.COLOR_RGB2BGR)
+                jpeg = cv2.imencode(".jpg", drawn, [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes()
+                return QuickPhoto(jpeg, source.attribution)
         if down is not None:
             raise down
         return None

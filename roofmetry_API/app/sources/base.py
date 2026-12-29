@@ -20,6 +20,7 @@ class PhotoFound:
     captured_from: date
     captured_to: date
     label: str = ""  # such as "KyFromAbove 2024"
+    pixel_m: float = 0.0  # detail of the original photo; 0 when not known
 
 
 @dataclass
@@ -43,7 +44,8 @@ class PhotoSource:
         Raises SourceDown when the source cannot answer."""
         raise NotImplementedError
 
-    def fetch(self, found: PhotoFound, grid: Grid) -> GeoImage:
-        """Download the part of the photo the grid needs, in its own projection.
+    def fetch(self, found: PhotoFound, grid: Grid) -> GeoImage | None:
+        """Download the part of the photo the grid needs, in its own projection, no finer
+        than the grid needs. None when the photo turns out to be empty at this place.
         Raises SourceDown when the source cannot answer."""
         raise NotImplementedError

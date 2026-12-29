@@ -570,6 +570,37 @@ def confirm(
     return _measurement_out(row)
 
 
+@router.post(
+    "/{project_id}/prepare",
+    status_code=202,
+    summary="Collect the photos of an address project again, after a failure",
+)
+def prepare_again(project_id: uuid.UUID, db: Db, company_id: CompanyId) -> ProjectDetail:
+    project = get_project(db, company_id, project_id, for_update=True)
+    location = db.execute(
+        select(Location).where(Location.project_id == project.id).with_for_update()
+    ).scalar_one_or_none()
+    if location is None:
+        raise ApiError(
+            409, "not_an_address_project", "This project was made from an upload, not an address."
+        )
+    if location.prep_status in ("queued", "running"):
+        raise ApiError(409, "already_preparing", "The photos are being collected already.")
+    has_photos = db.execute(
+        select(func.count()).select_from(Image).where(Image.project_id == project.id)
+    ).scalar_one()
+    if location.prep_status == "ready" and has_photos:
+        raise ApiError(409, "already_prepared", "This project already has its photos.")
+    location.prep_status = "queued"
+    if not has_photos:
+        location.prep_step = ""  # from the start; otherwise from the step that failed
+    location.prep_error = None
+    location.prep_changed_at = func.now()
+    db.commit()
+    db.refresh(project)
+    return project_detail(db, project)
+
+
 @router.get("/{project_id}/measurements", summary="Confirmed versions, newest first")
 def measurements(project_id: uuid.UUID, db: Db, company_id: CompanyId) -> list[MeasurementSummary]:
     project = get_project(db, company_id, project_id)
