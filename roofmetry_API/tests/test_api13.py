@@ -499,8 +499,8 @@ def test_every_source_says_what_it_must(tmp_path):
 
 
 @pytest.fixture
-def client(engine, tmp_path):
-    yield TestClient(create_app(engine, LocalStorage(tmp_path / "data")))
+def client(engine, tmp_path, sign_in):
+    yield sign_in(TestClient(create_app(engine, LocalStorage(tmp_path / "data"))))
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM projects"))
 

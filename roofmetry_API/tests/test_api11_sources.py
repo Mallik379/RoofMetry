@@ -391,9 +391,9 @@ def test_outside_new_jersey_has_no_tiles():
 
 
 @pytest.fixture
-def app_and_data(engine, tmp_path):
+def app_and_data(engine, tmp_path, sign_in):
     storage = LocalStorage(tmp_path / "data")
-    yield TestClient(create_app(engine, storage), raise_server_exceptions=False), storage
+    yield sign_in(TestClient(create_app(engine, storage), raise_server_exceptions=False)), storage
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM projects"))
 

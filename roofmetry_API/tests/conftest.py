@@ -4,9 +4,11 @@ Every test run creates its own database `<main name>_test_<random>` and removes 
 afterwards. Tests never connect to the main database from DATABASE_URL.
 """
 
+import os
 import time
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -17,8 +19,14 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from app.accounts import COOKIE
 from app.db import make_engine
+from app.models import DEFAULT_COMPANY_ID, LoginSession, User
 from app.settings import get_settings
+from app.tokens import new_login_token
+
+# The test client speaks plain http.
+os.environ["ENVIRONMENT"] = "development"
 
 API_DIR = Path(__file__).resolve().parent.parent
 
@@ -106,3 +114,27 @@ def session(engine: Engine) -> Iterator[Session]:
         with Session(bind=conn, join_transaction_mode="create_savepoint") as s:
             yield s
         trans.rollback()
+
+
+@pytest.fixture
+def sign_in(engine: Engine) -> Iterator:
+    """Signs a test client in as the owner of a company (the default one)."""
+    made = []
+
+    def make(client, company_id: uuid.UUID = DEFAULT_COMPANY_ID):
+        token, token_hash = new_login_token()
+        with Session(engine) as s:
+            email = f"{uuid.uuid4().hex}@example.com"
+            user = User(company_id=company_id, email=email, password_hash="x", role="owner")
+            s.add(user)
+            s.flush()
+            made.append(user.id)
+            ends = datetime.now(UTC) + timedelta(hours=1)
+            s.add(LoginSession(token_hash=token_hash, user_id=user.id, expires_at=ends))
+            s.commit()
+        client.cookies.set(COOKIE, token)
+        return client
+
+    yield make
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM users WHERE id = ANY(:ids)"), {"ids": made})

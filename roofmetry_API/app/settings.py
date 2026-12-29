@@ -3,6 +3,7 @@
 import re
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 from urllib.parse import quote, unquote
 
 from pydantic import field_validator
@@ -36,6 +37,8 @@ class Settings(BaseSettings):
     )
 
     PRODUCT_NAME: str = "Roofmetry"
+    # Only "development" lets the sign-in cookie travel without HTTPS.
+    ENVIRONMENT: Literal["development", "production"] = "production"
     DATABASE_URL: str
     # All tables live in this schema, not in `public`.
     DB_SCHEMA: str = "roof"

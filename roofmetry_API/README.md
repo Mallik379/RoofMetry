@@ -8,7 +8,11 @@ The backend: FastAPI and PostgreSQL. The plan is in `../docs/prompts/`.
     uv run alembic upgrade head
     uv run uvicorn app.main:app --reload
 
-Then open http://localhost:8000/docs. Tests: `uv run pytest`.
+Copy `.env.example` to `.env` first and fill in the password. `ENVIRONMENT=development` lets
+the sign-in work without HTTPS on your own computer; leave it out on a server.
+
+Then open http://localhost:8000/docs. Every endpoint needs a signed-in user: run
+`POST /api/auth/signup` there once (later `/login`), and the page stays signed in. Tests: `uv run pytest`.
 
 ## The shadow and hidden-edge check (API-7)
 

@@ -13,7 +13,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.deps import current_company_id, get_db, get_storage
+from app.deps import CurrentUser, Db, current_company_id, get_storage
 from app.engine import Outline as OutlineShape
 from app.engine.edges import edge_keys
 from app.engine.validate import outline_problems
@@ -35,7 +35,6 @@ from app.uploads import MAX_BYTES, UploadRefused, detect_kind, make_working_imag
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
-Db = Annotated[Session, Depends(get_db)]
 Storage = Annotated[LocalStorage, Depends(get_storage)]
 CompanyId = Annotated[uuid.UUID, Depends(current_company_id)]
 
@@ -619,6 +618,7 @@ def confirm(
     db: Db,
     storage: Storage,
     company_id: CompanyId,
+    user: CurrentUser,
 ) -> MeasurementOut:
     # The project row is locked until the end: two confirms at the same moment take
     # turns, and the second one finds the row the first one stored.
@@ -674,6 +674,7 @@ def confirm(
         area_m2=totals.area_m2,
         estimated_share=totals.estimated_share or 0.0,
         source=based_on(outline, image, location),
+        confirmed_by=user.id,
     )
     db.add(row)
     saved.result = row.result  # the stored result is the confirmed one

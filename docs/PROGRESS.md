@@ -233,7 +233,23 @@
 - Tried with the real server and three workers at once (about 45 s). A Lexington house looks right by eye. In Louisville and Burlington the drawing does not match the roof on the photo and needs redrawing by hand. The test projects were deleted again.
 - 660 tests pass in all (six groups at once, the two speed tests alone).
 
+### API-9: Accounts
+- `POST /api/auth/signup` (`company_name`, `email`, `password`), `/login` (`email`, `password`), `/logout`, and `GET /api/auth/me`. The answer is `{"user": {id, email, role}, "company": {id, name}}`.
+- The first sign-up takes over the default company and gives it its name, so older projects are kept. The company row is locked, so of several first sign-ups at once only one gets it.
+- `app/accounts.py`: Argon2id hashes, 12 to 1024 characters. The cookie `session` lasts 30 days, is `HttpOnly` and `SameSite=Lax`, and holds a random token; the database holds only its hash. Signing out ends that browser only.
+- New setting `ENVIRONMENT`: the cookie is `Secure` unless it says `development`. Without the setting the server is strict.
+- A wrong email and a wrong password both answer `401 wrong_sign_in` after one password check of the same cost. Sign-up does say when an email is taken (`409 email_taken`).
+- Limits (`429 too_many_attempts`, `retry_after_s`), per 15 minutes: 10 wrong tries for one account from one address, 50 from one address, 100 for one account. 10 sign-ups per hour from one address. They live in the server's memory: a restart forgets them, and several server processes would each count for themselves.
+- `app/other_sites.py` refuses changing requests whose `Origin` is not the address the app was opened at (`403 other_site`).
+- Every endpoint except health, sign-up and login answers `401 not_signed_in` without a sign-in. Confirming stores `confirmed_by`.
+- Done when: signed in as company B, every project endpoint of company A answers 404, also the image in both versions - yes. That test and the 401 test read the list of endpoints from the app, so a new one cannot be forgotten.
+- The older API tests now sign in first; their checks are unchanged.
+- Tried with the real server on a temporary database, removed again: sign-up, me, another site, 10 wrong tries, sign-out. No email or password in the log.
+- 711 tests pass in all (six groups at once, the two speed tests alone). Phase 2 is complete.
+
 ## Open
+
+- Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.
 
 - The automatic drawing is only as good as the map outline and the faces. In Louisville the chosen building's outline did not match the roof on the photo; the Burlington row house came out untidy. Try more houses with `scripts/draw_address.py`.
 
@@ -246,7 +262,7 @@
 - Terms to check before selling reports: Palm Beach County and Florida state none. Missouri's CC BY 4.0 comes from the plan; the service itself shows no licence.
 - The credit line and terms of KyFromAbove come from the plan; its own website showed no terms when checked. Overture's US addresses carry source-by-source terms (National Address Database). Check both before selling reports.
 - Overture's index has to be built every month (see API-10).
-- Next module: API-9 (accounts) is still open; after API-14 follow the build order in `docs/prompts/`.
+- Next: follow the build order in `docs/prompts/`.
 - The API-7 limits have only been tried on made-up pictures. Run `scripts/edge_check.py` on real photos and tune them.
 - On GitHub both `main` and `develop` exist. Make `main` the default branch there, then delete `develop`.
 - The plan file `docs/prompts/01-database.md` was changed (not committed) to describe separate projects `roofmetry-backend` and `roofmetry-frontend`, `docs/BUILD-ORDER.md` and `old-code`. None of these exist yet; the code is still in `roofmetry_API/`. Decide whether to move it.

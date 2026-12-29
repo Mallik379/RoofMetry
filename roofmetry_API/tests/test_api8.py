@@ -19,9 +19,11 @@ from tests.roofs import GABLE, outline
 
 
 @pytest.fixture
-def client(engine, tmp_path):
-    yield TestClient(
-        create_app(engine, LocalStorage(tmp_path / "data")), raise_server_exceptions=False
+def client(engine, tmp_path, sign_in):
+    yield sign_in(
+        TestClient(
+            create_app(engine, LocalStorage(tmp_path / "data")), raise_server_exceptions=False
+        )
     )
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM projects"))

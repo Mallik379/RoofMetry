@@ -24,8 +24,8 @@ def storage(tmp_path) -> LocalStorage:
 
 
 @pytest.fixture
-def client(engine, storage):
-    yield TestClient(create_app(engine, storage), raise_server_exceptions=False)
+def client(engine, storage, sign_in):
+    yield sign_in(TestClient(create_app(engine, storage), raise_server_exceptions=False))
     with engine.begin() as conn:  # every test starts with no projects
         conn.execute(text("DELETE FROM projects"))
         conn.execute(

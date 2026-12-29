@@ -173,7 +173,7 @@ def no_internet(monkeypatch):
 
 
 @pytest.fixture
-def client_for(engine, tmp_path, overture):
+def client_for(engine, tmp_path, overture, sign_in):
     def make(geocoder=None, photo=None, maps=None) -> TestClient:
         finder = AddressFinder(
             CensusGeocoder(geocoder or census(census_match())),
@@ -181,7 +181,7 @@ def client_for(engine, tmp_path, overture):
             [photo_source(photo or PhotoService())],
         )
         app = create_app(engine, LocalStorage(tmp_path / "data"), finder)
-        return TestClient(app, raise_server_exceptions=False)
+        return sign_in(TestClient(app, raise_server_exceptions=False))
 
     yield make
     with engine.begin() as conn:
