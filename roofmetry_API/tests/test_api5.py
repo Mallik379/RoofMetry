@@ -191,7 +191,8 @@ def test_section_without_pitch_has_edges_without_type_or_length():
     assert all(e.type is None and e.length_m is None for e in result.edges)
     assert all(e.plan_length_m is not None for e in result.edges)
     assert all(v.count == 0 for v in result.totals.lengths.values())
-    assert result.totals.estimated_share is None
+    # API-7: the share uses plan lengths, which are known without a pitch.
+    assert result.totals.estimated_share == 0
 
 
 def test_without_scale_types_are_known_but_lengths_are_not():
@@ -297,8 +298,9 @@ def test_estimated_edges_give_the_estimated_share():
     data["edge_notes"] = {"c2|c3": {"review": "estimated"}, "c3|c5": {"review": "estimated"}}
     result = measure(data)
     rake = math.sqrt(4**2 + 2**2)  # one rake: 4 m plan at 6/12
-    total = 10 + 20 + 4 * rake
     assert result.totals.lengths["rake"].estimated_m == pytest.approx(2 * rake, abs=0.01)
-    assert result.totals.estimated_share == pytest.approx(2 * rake / total, abs=1e-4)
+    # API-7: plan length of estimated edges over plan length of all edges, each once.
+    # Two rakes of 4 m out of ridge 10 + eaves 20 + rakes 4 × 4 = 46 m.
+    assert result.totals.estimated_share == pytest.approx(8 / 46, abs=1e-4)
     reviewed = {e.key: e.review for e in result.edges}
     assert reviewed["c2|c3"] == "estimated" and reviewed["c1|c2"] is None

@@ -3,17 +3,20 @@
 import logging
 import uuid
 from datetime import datetime
+from functools import lru_cache
 from pathlib import PureWindowsPath
 from typing import Annotated, Any, Literal
 
+import cv2
+import numpy as np
 from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.deps import current_company_id, get_db, get_storage
+from app.engine import EdgeImage, measure
 from app.engine import Outline as OutlineShape
-from app.engine import measure
 from app.engine.edges import edge_keys
 from app.engine.validate import outline_problems
 from app.errors import ApiError
@@ -344,8 +347,19 @@ def read_image(
     return Response(content=data, media_type="image/png", headers=headers)
 
 
+@lru_cache(maxsize=8)
+def _gray(storage: LocalStorage, key: str) -> np.ndarray:
+    """The grey working image for the edge check. A working image never changes under
+    its key (another page gets another key), so the last few are kept in memory."""
+    gray = cv2.imdecode(np.frombuffer(storage.get(key), dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+    gray.setflags(write=False)  # shared between requests: nobody may change it
+    return gray
+
+
 @router.put("/{project_id}/outline", summary="Save the drawing and get the new result")
-def save(project_id: uuid.UUID, body: OutlineSave, db: Db, company_id: CompanyId) -> OutlineSaved:
+def save(
+    project_id: uuid.UUID, body: OutlineSave, db: Db, storage: Storage, company_id: CompanyId
+) -> OutlineSaved:
     outline = body.outline
     problems = outline_problems(outline)
     if problems:
@@ -357,11 +371,16 @@ def save(project_id: uuid.UUID, body: OutlineSave, db: Db, company_id: CompanyId
         update={"edge_notes": {k: v for k, v in outline.edge_notes.items() if k in keys}}
     )
 
+    project = get_project(db, company_id, project_id, for_update=True)
+    image = _selected_image(db, project.id)
+    edge_image = None
+    if image is not None:
+        edge_image = EdgeImage(_gray(storage, working_key(image)), image.source_kind)
+
     # The server measures; the UI never calculates final numbers itself.
-    result = measure(outline).model_dump(mode="json")
+    result = measure(outline, image=edge_image).model_dump(mode="json")
     data = outline.model_dump(mode="json")  # corners exactly as sent
 
-    project = get_project(db, company_id, project_id, for_update=True)
     new_revision = save_outline(db, project.id, body.revision, data, result)
     if new_revision is None:
         db.rollback()

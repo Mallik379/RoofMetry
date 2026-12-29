@@ -1,0 +1,32 @@
+# Roofmetry API
+
+The backend: FastAPI and PostgreSQL. The plan is in `../docs/prompts/`.
+
+## Run it
+
+    uv sync
+    uv run alembic upgrade head
+    uv run uvicorn app.main:app --reload
+
+Then open http://localhost:8000/docs. Tests: `uv run pytest`.
+
+## The shadow and hidden-edge check (API-7)
+
+On photos, the server looks along every drawn edge for a visible border:
+
+- `shadow`: the strip around the edge is mostly very dark.
+- `no_clear_line`: much of the edge shows no brightness step across it, for example where
+  trees cover the border.
+
+An unclear edge must be reviewed, as `confirmed` or `estimated`, before the roof can be
+confirmed. The check only flags edges. It never moves a corner. Drawings are never checked.
+
+**What it cannot do.** The edge of a shadow is also a clear line. A border placed on a
+shadow's edge by mistake looks clear to the check and is **not flagged**. A clear result
+means "a line is visible here", not "the border is right". The check is not proof that
+an edge is correct; the person drawing is responsible for that.
+
+The limits are in `app/engine/edge_check.py`. They are starting values that nobody has
+tested on real photos. To see both measures for every edge of a project:
+
+    uv run python scripts/edge_check.py <project id>

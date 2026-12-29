@@ -119,9 +119,24 @@
 - Tried by hand with the real server; the test project was deleted again.
 - 330 tests pass in all.
 
+### API-7: Shadow and hidden-edge check
+- `app/engine/edge_check.py`: on photos, every edge longer than 8 px gets a strip of the grey working image read across it (7 px each side; in address projects at least 3 px of the original photo), skipping 8% at both ends, smoothed along the edge (9-pixel running mean).
+- `shadow` when the strip's median is below 55; `no_clear_line` when less than 60% of the edge has a step of 14 or more. The step is read at one position and in one direction for the whole edge: a border is one continuous line, leaves change place and side. (The first version took the biggest step per row and read dense leaves as 95% clear; the made-up leaf test caught it.)
+- Each unclear edge without a review is an `unclear_edge` blocker; `confirmed` or `estimated` clears it, and the edge still shows as unclear. Drawings are never checked. The check never moves a corner.
+- `estimated_share` is now plan length of estimated edges over plan length of all edges, each edge once (API-5 used sloped lengths; that test was changed to the new rule).
+- `result.roof_quality` (new field): blur and dark share on the roof only, when a scale and sections exist.
+- The save endpoint reads the selected image; the last 8 grey images stay in memory.
+- All limits together at the top of `edge_check.py`, marked as untested starting values. `scripts/edge_check.py <project id>` prints both measures for every edge, for tuning.
+- `roofmetry_API/README.md` says what the check cannot do: a border placed on a shadow's edge by mistake is not flagged; a clear result is not proof.
+- Speed: edges are found with numpy and all strips read in one pass. A 50-section save on a 6000 x 4000 photo takes about 150-170 ms (tested under 300 ms); without a photo about 30 ms for the engine.
+- `scipy` is now a direct dependency (it was already installed through scikit-image).
+- Done when: made-up pictures behave (clean border clear, black area `shadow`, leaf speckle `no_clear_line` on 5 different pictures, drawing never checked) - yes; no corner changes when the check runs - yes (input, model, picture and edge ends compared).
+- Tried by hand with the real server and the script; the test project was deleted again.
+- 357 tests pass in all.
+
 ## Open
 
-- Next module: API-7 (finding shadowed and hidden borders).
+- Next module: API-8 (confirming).
+- The API-7 limits have only been tried on made-up pictures. Run `scripts/edge_check.py` on real photos and tune them.
 - On GitHub both `main` and `develop` exist. Make `main` the default branch there, then delete `develop`.
 - The plan file `docs/prompts/01-database.md` was changed (not committed) to describe separate projects `roofmetry-backend` and `roofmetry-frontend`, `docs/BUILD-ORDER.md` and `old-code`. None of these exist yet; the code is still in `roofmetry_API/`. Decide whether to move it.
-- `save_outline` does not touch `projects.updated_at`; decide in API-6 whether saving should move a project to the top of the list.

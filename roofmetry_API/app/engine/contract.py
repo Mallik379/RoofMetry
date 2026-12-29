@@ -164,6 +164,14 @@ class Issue(_Shape):
     edge_key: str | None = None
 
 
+class RoofQuality(_Shape):
+    """The image quality check repeated on the roof area only (API-7)."""
+
+    blur: float | None
+    dark_share: float | None
+    notes: list[str]
+
+
 class Result(_Shape):
     engine_version: str
     scale: Scale
@@ -172,3 +180,4 @@ class Result(_Shape):
     totals: Totals
     issues: list[Issue]
     can_confirm: bool
+    roof_quality: RoofQuality | None = None

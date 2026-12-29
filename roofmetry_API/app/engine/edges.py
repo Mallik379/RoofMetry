@@ -8,6 +8,7 @@ import math
 from dataclasses import dataclass, field
 from itertools import combinations, pairwise
 
+import numpy as np
 from shapely.geometry import Point as ShapelyPoint
 from shapely.geometry import Polygon
 
@@ -97,6 +98,7 @@ def _collect(outline: Outline, sections: list[Section]) -> dict[str, _Edge]:
     """Every side of every section, split where another corner lies on it."""
     pos = {cid: (p.x, p.y) for cid, p in outline.corners.items()}
     used = sorted({c for s in sections for c in s.corners})
+    xy = np.array([pos[c] for c in used], dtype=float).reshape(-1, 2)
     edges: dict[str, _Edge] = {}
     for section in sections:
         points = [pos[c] for c in section.corners]
@@ -106,17 +108,16 @@ def _collect(outline: Outline, sections: list[Section]) -> dict[str, _Edge]:
             p, q = pos[p_id], pos[q_id]
             side = _sub(q, p)
             length2 = _dot(side, side)
-            inner = []
-            for c_id in used:
-                if c_id in (p_id, q_id):
-                    continue
-                t = _dot(_sub(pos[c_id], p), side) / length2
-                if not 0 < t < 1:
-                    continue
-                foot = (p[0] + t * side[0], p[1] + t * side[1])
-                if _norm(_sub(pos[c_id], foot)) <= SPLIT_TOLERANCE_PX:
-                    inner.append((t, c_id))
-            chain = [p_id] + [c for _, c in sorted(inner)] + [q_id]
+            # Corners lying on this side (all corners at once): strictly between the
+            # ends, and within the split tolerance of the line.
+            rel = xy - p
+            t = (rel @ side) / length2
+            off = rel - t[:, None] * np.asarray(side)
+            near = (t > 0) & (t < 1) & (np.hypot(off[:, 0], off[:, 1]) <= SPLIT_TOLERANCE_PX)
+            inner = sorted(
+                (float(t[i]), used[i]) for i in np.flatnonzero(near) if used[i] not in (p_id, q_id)
+            )
+            chain = [p_id] + [c for _, c in inner] + [q_id]
             normal = _outward(p, q, orientation)
             for a_id, b_id in pairwise(chain):
                 key = edge_key(a_id, b_id)
@@ -306,20 +307,12 @@ def measure_edges(
                 )
             )
 
-    # Totals per type, and the share of all edge length that is estimated.
+    # Totals per type.
     lengths: dict[str, dict] = {
         t: {"count": 0, "length_m": 0.0, "estimated_m": 0.0} for t in EDGE_TYPES
     }
-    total = estimated = 0.0
-    known = True
     for edge in results:
-        if edge.length_m is None:
-            known = False
-            continue
-        total += edge.length_m
-        if edge.review == "estimated":
-            estimated += edge.length_m
-        if edge.type is None:
+        if edge.length_m is None or edge.type is None:
             continue
         entry = lengths[edge.type]
         entry["count"] += 1
@@ -329,8 +322,16 @@ def measure_edges(
     for entry in lengths.values():
         entry["length_m"] = round(entry["length_m"], 2)
         entry["estimated_m"] = round(entry["estimated_m"], 2)
-    share = round(estimated / total, 4) if known and total > 0 else None
+    # The plan length of estimated edges over the plan length of all edges, each edge
+    # counted once (API-7). Plan lengths are known even without scale or pitch.
+    total = sum(_plan_px(e) for e in results)
+    estimated = sum(_plan_px(e) for e in results if e.review == "estimated")
+    share = round(estimated / total, 4) if total > 0 else None
     return EdgeOutcome(results, lengths, share)
+
+
+def _plan_px(edge: EdgeResult) -> float:
+    return math.hypot(edge.b.x - edge.a.x, edge.b.y - edge.a.y)
 
 
 def edge_keys(outline: Outline) -> set[str]:

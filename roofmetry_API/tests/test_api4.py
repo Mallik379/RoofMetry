@@ -124,6 +124,7 @@ def test_output_dumps_to_the_contract_shape():
         "totals",
         "issues",
         "can_confirm",
+        "roof_quality",  # added in API-7
     }
     assert set(data["totals"]) == {
         "plan_area_m2",

@@ -6,6 +6,8 @@ Part 1 (API-4): scale and areas. Part 2 (API-5): edges, in edges.py.
 import math
 from itertools import combinations
 
+import cv2
+import numpy as np
 from shapely.geometry import Polygon
 
 from app.engine.contract import (
@@ -16,13 +18,16 @@ from app.engine.contract import (
     PitchArea,
     ReferenceResult,
     Result,
+    RoofQuality,
     Scale,
     SectionResult,
     Totals,
 )
+from app.engine.edge_check import EdgeImage, read_edges, strip_half_width
 from app.engine.edges import measure_edges
+from app.imaging import quality_from_gray
 
-ENGINE_VERSION = "0.5.0"
+ENGINE_VERSION = "0.7.0"
 
 # Limits. Keep them all here.
 REFERENCE_WARN_PCT = 1.5
@@ -224,11 +229,61 @@ def _overlap(outline: Outline, shapes: dict[str, Polygon], issues: list[Issue]) 
 # --- measure ------------------------------------------------------------------------
 
 
-def measure(outline: Outline | dict, photo_scale: PhotoScale | None = None) -> Result:
-    """Scale, section areas and totals for an outline.
+def _roof_quality(gray: np.ndarray, kind: str, shapes: dict[str, Polygon]) -> RoofQuality:
+    """The quality check on the roof only: the box around the sections, masked to them."""
+    height, width = gray.shape
+    left, top, right, bottom = (
+        min(p.bounds[0] for p in shapes.values()),
+        min(p.bounds[1] for p in shapes.values()),
+        max(p.bounds[2] for p in shapes.values()),
+        max(p.bounds[3] for p in shapes.values()),
+    )
+    x0, y0 = max(0, math.floor(left)), max(0, math.floor(top))
+    x1, y1 = min(width, math.ceil(right) + 1), min(height, math.ceil(bottom) + 1)
+    if x1 <= x0 or y1 <= y0:
+        return RoofQuality(blur=None, dark_share=None, notes=[])
+    mask = np.zeros((y1 - y0, x1 - x0), dtype=np.uint8)
+    for polygon in shapes.values():
+        points = np.round(np.asarray(polygon.exterior.coords) - (x0, y0)).astype(np.int32)
+        cv2.fillPoly(mask, [points], 1)
+    return RoofQuality(**quality_from_gray(gray[y0:y1, x0:x1], kind, mask.astype(bool)))
+
+
+def _check_edges(result_edges, image: EdgeImage, half: int, issues: list[Issue]) -> None:
+    """Flag unclear edges on a photo. Only `unclear` is set; no corner ever moves."""
+    segments = [((e.a.x, e.a.y), (e.b.x, e.b.y)) for e in result_edges]
+    for edge, reading in zip(result_edges, read_edges(image.gray, segments, half), strict=True):
+        if reading is None or reading.unclear is None:
+            continue
+        edge.unclear = reading.unclear
+        if edge.review is None:
+            why = (
+                "lies in deep shadow"
+                if reading.unclear == "shadow"
+                else "shows no clear line on the photo"
+            )
+            issues.append(
+                Issue(
+                    level="blocker",
+                    code="unclear_edge",
+                    message=f"Edge {edge.key} {why}. Look at it, then mark it as confirmed or "
+                    "as estimated.",
+                    edge_key=edge.key,
+                )
+            )
+
+
+def measure(
+    outline: Outline | dict,
+    photo_scale: PhotoScale | None = None,
+    image: EdgeImage | None = None,
+) -> Result:
+    """Scale, section areas, edges and totals for an outline.
 
     `photo_scale` is the aerial photo's own scale in an address project (API-12).
     For uploads it is None and the scale comes from the known lengths.
+    `image` is the grey working image. On a photo the edges are checked for shadow
+    and missing lines (API-7); a drawing is never checked.
     """
     if not isinstance(outline, Outline):
         outline = Outline.model_validate(outline)
@@ -300,6 +355,14 @@ def measure(outline: Outline | dict, photo_scale: PhotoScale | None = None) -> R
     valid = [s for s in outline.sections if s.id in shapes]
     edges = measure_edges(outline, valid, shapes, m, issues)
 
+    roof_quality = None
+    if image is not None:
+        if image.source_kind == "photo":
+            source = photo_scale.source_m_per_px if photo_scale else None
+            _check_edges(edges.edges, image, strip_half_width(m, source), issues)
+        if m is not None and shapes:
+            roof_quality = _roof_quality(image.gray, image.source_kind, shapes)
+
     with_waste = None if area_total is None else area_total * (1 + outline.waste_pct / 100)
     totals = Totals(
         plan_area_m2=_round(plan_total, 2),
@@ -318,4 +381,5 @@ def measure(outline: Outline | dict, photo_scale: PhotoScale | None = None) -> R
         totals=totals,
         issues=issues,
         can_confirm=not any(i.level == "blocker" for i in issues),
+        roof_quality=roof_quality,
     )

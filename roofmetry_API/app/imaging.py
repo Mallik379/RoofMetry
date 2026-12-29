@@ -57,23 +57,47 @@ def rate_quality(png: bytes, source_kind: str = "photo") -> dict:
     Notes advise. They never refuse an upload.
     """
     gray = cv2.cvtColor(_decode(png), cv2.COLOR_BGR2GRAY)
-    height, width = gray.shape
+    return quality_from_gray(gray, source_kind)
+
+
+def quality_from_gray(
+    gray: np.ndarray, source_kind: str = "photo", mask: np.ndarray | None = None
+) -> dict:
+    """The same check on grey pixels. With a mask, dark_share counts only the masked
+    pixels (the roof) and blur is measured on the masked area's bounding box."""
+    if mask is not None:
+        x0, y0, w, h = cv2.boundingRect(mask.astype(np.uint8))
+        roof = int(np.count_nonzero(mask[y0 : y0 + h, x0 : x0 + w]))
+        if roof == 0:
+            return {"blur": None, "dark_share": None, "notes": []}
+        crop = gray[y0 : y0 + h, x0 : x0 + w]
+        dark = np.count_nonzero((crop < DARK_LEVEL) & mask[y0 : y0 + h, x0 : x0 + w])
+        dark_share = float(dark / roof)
+    else:
+        crop = gray
+        dark_share = float(np.count_nonzero(gray < DARK_LEVEL) / gray.size)
+    height, width = crop.shape
     longest = max(width, height)
     if longest > QUALITY_SIZE:
         factor = QUALITY_SIZE / longest
         size = (max(1, round(width * factor)), max(1, round(height * factor)))
-        small = cv2.resize(gray, size, interpolation=cv2.INTER_AREA)
+        small = cv2.resize(crop, size, interpolation=cv2.INTER_AREA)
     else:
-        small = gray  # never enlarge: enlarging adds blur of its own
-    blur = float(np.clip(blur_effect(small), 0.0, 1.0))
-    dark_share = float(np.count_nonzero(gray < DARK_LEVEL) / gray.size)
+        small = crop  # never enlarge: enlarging adds blur of its own
+    blur = float(np.clip(blur_effect(small), 0.0, 1.0)) if min(small.shape) >= 2 else None
 
     what = "photo" if source_kind == "photo" else "drawing"
+    where = "The roof" if mask is not None else f"This {what}"
     notes = []
-    if blur > BLUR_LIMIT:
-        notes.append(f"This {what} is blurred. Borders will be harder to place.")
+    if blur is not None and blur > BLUR_LIMIT:
+        notes.append(f"{where} is blurred. Borders will be harder to place.")
     if source_kind == "photo" and dark_share > DARK_SHARE_LIMIT:
+        place = "the roof" if mask is not None else "this photo"
         notes.append(
-            'Much of this photo is in deep shadow. Use "Brighten shadows" to see the borders there.'
+            f'Much of {place} is in deep shadow. Use "Brighten shadows" to see the borders there.'
         )
-    return {"blur": round(blur, 3), "dark_share": round(dark_share, 3), "notes": notes}
+    return {
+        "blur": None if blur is None else round(blur, 3),
+        "dark_share": round(dark_share, 3),
+        "notes": notes,
+    }
