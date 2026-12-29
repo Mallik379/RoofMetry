@@ -4,52 +4,11 @@ For Claude Code. Read this whole file, then build **only the module I name**, fo
 
 ## How to use the files
 
-Put all the files in `roof-app/docs/prompts/`. Files 1 to 3 build the measuring app. Files 4 to 6 add the rest of the old platform afterwards: team, PDF reports, gutters, fascia, siding, commercial roofs, customer requests, API, billing and partners. `00-features.md` lists every old feature and where it went. The old code sits beside the project in `../roof-platform`. It is for reading only: do not change it, and do not copy whole files from it. The only exceptions are the readers for free data and the height engine, named in API-10, API-11 and API-13.
+The files are in `docs/prompts/`. Files 1 to 3 build the measuring app. Files 4 to 6 add the rest of the old platform afterwards: team, PDF reports, gutters, fascia, siding, commercial roofs, customer requests, API, billing and partners. `00-features.md` lists every old feature and where it went. The old code is in the folder `old-code`. It is for reading only: do not change it, and do not copy whole files from it. The only exceptions are the readers for free data and the height engine, named in API-10, API-11 and API-13.
 
-Build **all database modules first, then all backend modules, then all UI modules**, one at a time in this order:
+The app is two separate projects, each with its own folder and git history: `roofmetry-backend` (DB and API modules) and `roofmetry-frontend` (UI modules). Build the modules in the order of `docs/BUILD-ORDER.md`.
 
-| Order | Module | What it gives |
-|---|---|---|
-| **Phase 1: database** | | |
-| 1 | DB-1 | Database connection and the first table |
-| 2 | DB-2 | Projects and images |
-| 3 | DB-3 | The drawn roof |
-| 4 | DB-4 | Confirmed measurements that cannot be changed |
-| 5 | DB-6 | Address and several photos |
-| 6 | DB-5 | Accounts |
-| **Phase 2: backend API** | | |
-| 7 | API-1 | The backend starts and answers |
-| 8 | API-2 | Projects and upload |
-| 9 | API-3 | Showing and brightening the image |
-| 10 | API-4 | Scale and areas |
-| 11 | API-5 | Ridges, hips, valleys, eaves and rakes |
-| 12 | API-6 | Saving the drawing |
-| 13 | API-7 | Finding shadowed and hidden borders |
-| 14 | API-8 | Confirming a measurement |
-| 15 | API-10 | Address search and buildings |
-| 16 | API-11 | Collecting the free photos |
-| 17 | API-12 | Picking the clearest photo |
-| 18 | API-13 | Roof heights and pitch |
-| 19 | API-14 | The automatic drawing |
-| 20 | API-9 | Accounts |
-| **Phase 3: UI** | | |
-| 21 | UI-1 | The first page in the browser |
-| 22 | UI-9 | Sign up and sign in |
-| 23 | UI-2 | Project list and upload |
-| 24 | UI-3 | Zoom, move and brighten the photo |
-| 25 | UI-4 | Set the scale |
-| 26 | UI-5 | Draw and correct the roof |
-| 27 | UI-6 | Pitch |
-| 28 | UI-7 | Decide on hidden borders |
-| 29 | UI-8 | Results and confirming |
-| 30 | UI-10 | Find by address |
-| 31 | UI-11 | Choose the photo |
-| 32 | UI-12 | Check the automatic drawing |
-
-Phases 4 to 7 are at the top of `04-database-more.md`. Module numbers show when a module was added to the plan, not the order. Follow the table.
-
-- In phases 1 and 2 there is no screen yet. Each module is proven by its tests. From API-1 on, FastAPI also shows every endpoint on its own page, `http://localhost:8000/docs`, where I can try it.
-- After UI-8, I compare the borders with real roofs before the next module.
+There is no screen in this project. Each module is proven by its tests. From API-1 on, FastAPI also shows every endpoint on its own page, `http://localhost:8000/docs`, where I can try it.
 
 ## What we are building
 
@@ -81,7 +40,7 @@ Both use the same editor, the same measuring engine and the same results.
 
 **Build**
 - PostgreSQL is already installed directly on my computer. Check its version first. 15 is the oldest that works, because DB-12 needs `NULLS NOT DISTINCT`. **Do not use Docker** before API-39. The connection is read from `DATABASE_URL` in `.env`, which I have filled in. Never show or commit its password. Add `.env.example` without the password, and keep `.env` out of git.
-- `backend/` with `pyproject.toml` (managed by `uv`), a settings file, the database session, and Alembic.
+- `pyproject.toml` (managed by `uv`) at the top of the project, a settings file, the database session, and Alembic.
 - The first table, holding one default company. Every project belongs to a company from day one, so adding accounts later needs no data rebuild.
 
 ```sql
@@ -308,4 +267,4 @@ ALTER TABLE measurements ADD COLUMN source jsonb NOT NULL DEFAULT '{}';
 
 ## What comes next
 
-The other tables are in `04-database-more.md`. Do not add them before phase 4. PostGIS is not needed for any of them.
+The other tables are in `04-database-more.md`. Do not add them before part 3 of the build order. PostGIS is not needed for any of them.
