@@ -5,8 +5,8 @@
 - Backend code: `roofmetry_API/` (the plan calls this `backend/`). Its `.env` holds `DATABASE_URL`; `.env.example` shows the shape without the password.
 - Database: `roofmetry` (the plan says `roof`; `.env` points to `roofmetry`). User `roof`. PostgreSQL 18.6 on this computer.
 - Schema: all tables, the trigger function and Alembic's `alembic_version` live in the schema **`roof`** (setting `DB_SCHEMA`, default `roof`), not in `public`. Every connection sets `search_path` to it; `alembic upgrade` creates the schema if needed. `public` is empty.
-- Migrations: `roofmetry_API/migrations/` (Alembic). Models: `roofmetry_API/app/models.py`.
-- `roofmetry_db/` and `roofmetry_UI/` are empty for now.
+- Table scripts (Alembic migrations): `roofmetry_db/migrations/`. `roofmetry_API/alembic.ini` points there, so `uv run alembic ...` is still run from `roofmetry_API/`. Models: `roofmetry_API/app/models.py`.
+- `roofmetry_UI/` is empty for now.
 - If `uv` cannot download packages ("invalid peer certificate"), add `--system-certs`, e.g. `uv sync --system-certs`.
 
 ## Done
