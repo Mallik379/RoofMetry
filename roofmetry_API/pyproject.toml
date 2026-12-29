@@ -10,6 +10,7 @@ dependencies = [
     "psycopg[binary]>=3",
     "pydantic-settings>=2.16.4",
     "pypdfium2>=5.16.1",
+    "pyproj>=3.6",
     "python-multipart>=0.0.37",
     "scikit-image>=0.26.0",
     "scipy>=1.13",

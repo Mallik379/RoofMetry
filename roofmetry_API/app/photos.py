@@ -1,0 +1,108 @@
+"""The `photos` step: ask every photo source for every photo of the place (API-11)."""
+
+import hashlib
+import logging
+import time
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+import cv2
+
+from app.grid import Grid, draw_on_grid
+from app.imaging import rate_quality
+from app.sources import PhotoFound, PhotoSource, SourceDown
+
+log = logging.getLogger(__name__)
+
+MAX_PHOTOS = 6
+TRIES = 3  # a source that is down is asked this many times
+WAITS_S = (2.0, 8.0)  # pauses between the tries
+
+
+def with_tries[T](call: Callable[[], T], waits: tuple[float, ...] = WAITS_S) -> T:
+    """Call, and call again (TRIES in all) while the source is down."""
+    for attempt in range(TRIES):
+        try:
+            return call()
+        except SourceDown:
+            if attempt == TRIES - 1:
+                raise
+            time.sleep(waits[min(attempt, len(waits) - 1)])
+    raise AssertionError("unreachable")
+
+
+@dataclass
+class CollectedPhoto:
+    image_id: uuid.UUID
+    source: PhotoSource
+    found: PhotoFound
+    png: bytes
+    sha256: str
+    source_m_per_px: float
+
+
+@dataclass
+class Collected:
+    photos: list[CollectedPhoto] = field(default_factory=list)
+    down: list[str] = field(default_factory=list)  # names of sources that did not answer
+
+    def note(self) -> str | None:
+        """A sentence about sources that could not be reached, or None."""
+        if not self.down:
+            return None
+        names = ", ".join(dict.fromkeys(self.down))
+        return f"Some photos could not be collected because a source did not answer: {names}."
+
+
+def collect(
+    lon: float,
+    lat: float,
+    grid: Grid,
+    sources: list[PhotoSource],
+    waits: tuple[float, ...] = WAITS_S,
+    on_progress: Callable[[], None] = lambda: None,
+) -> Collected:
+    """Every photo of every source that covers the place, newest first, at most six,
+    each drawn on the grid. A source that fails is noted and the others continue."""
+    out = Collected()
+    found: list[tuple[PhotoSource, PhotoFound]] = []
+    for source in sources:
+        if not source.covers(lon, lat):
+            continue
+        try:
+            listed = with_tries(lambda s=source: s.list_photos(lon, lat, grid), waits)
+        except SourceDown:
+            log.warning("photo source %s did not answer", source.name)
+            out.down.append(source.name)
+            continue
+        found += [(source, f) for f in listed]
+    found.sort(key=lambda sf: (sf[1].captured_to, sf[1].captured_from), reverse=True)
+
+    for source, item in found:
+        if len(out.photos) == MAX_PHOTOS:
+            break
+        try:
+            geo = with_tries(lambda s=source, f=item: s.fetch(f, grid), waits)
+        except SourceDown:
+            log.warning("photo source %s did not answer for one photo", source.name)
+            out.down.append(source.name)
+            continue
+        pixels = draw_on_grid(geo, grid)
+        png = cv2.imencode(".png", cv2.cvtColor(pixels, cv2.COLOR_RGB2BGR))[1].tobytes()
+        out.photos.append(
+            CollectedPhoto(
+                image_id=uuid.uuid4(),
+                source=source,
+                found=item,
+                png=png,
+                sha256=hashlib.sha256(png).hexdigest(),
+                source_m_per_px=float(geo.ground_m_per_px(grid)),
+            )
+        )
+        on_progress()
+    return out
+
+
+def png_quality(png: bytes) -> dict:
+    return rate_quality(png, "photo")

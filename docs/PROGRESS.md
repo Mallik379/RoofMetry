@@ -145,9 +145,24 @@
 - Tried by hand with the real server; the test project was deleted again.
 - 375 tests pass in all.
 
+### API-11: Collecting the photos (partly: everything except the real photo sources)
+- `python -m app.worker` (`--once` for one project) claims one waiting `locations` row at a time and goes through `photos`, `heights`, `drawing` (the last two do nothing until API-13 and API-14). A row left `running` for 10 minutes is claimed again.
+- Stopping it at any moment is safe: a step's rows are stored in one transaction with the move to the next step; a cut-off step is done again and its half-written files are removed first. A worker whose project was taken over (it was too slow) stores nothing.
+- `photos` step (`app/photos.py`): asks every source that covers the place for every year, keeps up to six, newest first (older ones are never downloaded). A source that is down is tried three times. One source down and another working: continues, and `prep_error` holds a note while the status is `ready`. No photo anywhere: `ready` with no image. Every source down: `failed` with "could not be reached, try again later", never "no photo here".
+- Each photo is an `images` row (`origin = address`) with its dates, source, credit line, both pixel sizes and quality; the newest is selected until API-12 chooses.
+- `app/grid.py`: one grid for every photo of a project. North up, centred on the building, 12 m past it on every side, 0.05 m per pixel or coarser to keep the longer side within 6,000 px. Measured in a transverse Mercator projection centred on the building (true metres, never Web Mercator). Photos in any projection are redrawn on it (pyproj and OpenCV); a 6000 x 6000 grid takes about 1 s. The grid is worked out again from the location's outline whenever it is needed.
+- `app/sources/`: the photo source class (name, what it offers, area, pixel size, licence, credit line, `list_photos`, `fetch`) and the list `PHOTO_SOURCES`, which is **empty**.
+- New library: `pyproj`. Alembic no longer switches off the app's loggers when migrations run.
+- Done when: a test building at known positions lands on the right pixels on two photos in different projections (UTM 7.6 cm and Web Mercator 15 cm, straight and turned) - yes, largest error 0.016 px (limit 0.5); stopping the worker in the middle and starting it again finishes once with no duplicate photos - yes (the real worker process is killed during a download, its whole process tree, then started again; each photo once, no leftover files, a third start changes nothing).
+- Found while testing: on Windows the venv's python.exe is a launcher, so killing it left the real worker running. The test now kills the whole tree and checks the worker is gone.
+- The address appears in no log line (tested).
+- 400 tests pass in all.
+
 ## Open
 
-- Next module: API-9 (accounts).
+- **API-11 is not complete:** the real photo sources (KyFromAbove, New Jersey, Missouri, Vermont, Palm Beach, Florida) must be ported from the old `stateimagery.py`, `floridaimagery.py` and `kyfromabove.py`, which are not on this computer (`../roof-platform` and `old-code` do not exist). Until then the worker finds no photos.
+- API-10 (address search) waits for the same old code, or a decision to write the readers fresh. Until it exists, nothing creates `locations` rows.
+- Next modules: API-9 (accounts), API-10, API-12 (picking the best photo).
 - `measurements.source` stays `{}` until the address modules fill it (API-12).
 - The API-7 limits have only been tried on made-up pictures. Run `scripts/edge_check.py` on real photos and tune them.
 - On GitHub both `main` and `develop` exist. Make `main` the default branch there, then delete `develop`.

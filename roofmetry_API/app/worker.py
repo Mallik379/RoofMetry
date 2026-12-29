@@ -1,0 +1,239 @@
+"""The preparation worker for address projects (API-11).
+
+    python -m app.worker            # runs until stopped
+    python -m app.worker --once     # prepares at most one project, then ends
+
+It claims one waiting `locations` row at a time and goes through the steps
+`photos`, `heights` and `drawing` (API-13 and API-14 fill in the last two).
+A project left `running` for 10 minutes is claimed again (app/preparation.py).
+
+Stopping it at any moment is safe: a step's results are stored in one transaction
+together with the move to the next step, so a step that was cut off is simply done
+again, and its half-written files are removed first. No address appears in a log line.
+"""
+
+import argparse
+import importlib
+import logging
+import time
+import uuid
+from collections.abc import Callable
+
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.db import get_engine
+from app.grid import grid_for
+from app.models import Image, Location
+from app.photos import WAITS_S, collect, png_quality
+from app.preparation import claim_next_location
+from app.settings import get_settings
+from app.sources import PHOTO_SOURCES, PhotoSource
+from app.storage import LocalStorage
+
+log = logging.getLogger("app.worker")
+
+STEPS = ("photos", "heights", "drawing")
+IDLE_SLEEP_S = 2.0
+
+
+class StepFailed(Exception):
+    """A step could not finish; the message is shown to the person."""
+
+
+class NotMine(Exception):
+    """Another worker took this project over (this one was too slow). Stop quietly."""
+
+
+class Worker:
+    def __init__(
+        self,
+        sessions: sessionmaker,
+        storage: LocalStorage,
+        sources: list[PhotoSource],
+        waits: tuple[float, ...] = WAITS_S,
+    ) -> None:
+        self.sessions = sessions
+        self.storage = storage
+        self.sources = sources
+        self.waits = waits
+
+    # --- the loop -----------------------------------------------------------------------
+
+    def run(self, once: bool = False, should_stop: Callable[[], bool] = lambda: False) -> None:
+        while not should_stop():
+            worked = self.work_one()
+            if once:
+                return
+            if not worked:
+                time.sleep(IDLE_SLEEP_S)
+
+    def work_one(self) -> bool:
+        """Claim and prepare one project. False when nothing is waiting."""
+        with self.sessions() as s:
+            project_id = claim_next_location(s)
+            if project_id is None:
+                s.rollback()
+                return False
+            attempt = s.get(Location, project_id).prep_attempts
+            s.commit()
+        log.info("preparing project %s (attempt %s)", project_id, attempt)
+        try:
+            self.prepare(project_id, attempt)
+        except NotMine:
+            log.info("project %s was taken over by another worker", project_id)
+        except StepFailed as error:
+            self._finish(project_id, attempt, "failed", str(error))
+        except Exception:
+            log.exception("preparing project %s failed", project_id)
+            self._finish(
+                project_id,
+                attempt,
+                "failed",
+                "Something went wrong while collecting the photos. Try again.",
+            )
+        return True
+
+    # --- one project --------------------------------------------------------------------
+
+    def prepare(self, project_id: uuid.UUID, attempt: int) -> None:
+        with self.sessions() as s:
+            done_before = s.get(Location, project_id).prep_step
+        start = STEPS.index(done_before) if done_before in STEPS else 0
+        note = None
+        for i in range(start, len(STEPS)):
+            step = STEPS[i]
+            with self.sessions() as s:
+                self._mine(s, project_id, attempt).prep_step = step
+                s.execute(
+                    update(Location)
+                    .where(Location.project_id == project_id)
+                    .values(prep_changed_at=func.now())
+                )
+                s.commit()
+            if step == "photos":
+                note = self._photos(project_id, attempt, next_step=STEPS[i + 1])
+            # "heights" (API-13) and "drawing" (API-14) have nothing to do yet.
+        self._finish(project_id, attempt, "ready", note)
+
+    def _photos(self, project_id: uuid.UUID, attempt: int, next_step: str) -> str | None:
+        with self.sessions() as s:
+            location = s.get(Location, project_id)
+            lon, lat, building = location.lon, location.lat, location.building
+            had_note = location.prep_error
+        grid = grid_for(lon, lat, building)
+
+        # A step that was cut off may have left files; start clean.
+        folder = f"{project_id}/photos"
+        self.storage.delete(folder)
+
+        collected = collect(
+            lon,
+            lat,
+            grid,
+            self.sources,
+            self.waits,
+            on_progress=lambda: self._heartbeat(project_id, attempt),
+        )
+        if not collected.photos and collected.down:
+            # Never report a source that is down as "no photo here".
+            raise StepFailed("The photo sources could not be reached right now. Try again later.")
+
+        for photo in collected.photos:
+            self.storage.put(f"{folder}/{photo.image_id}/working-1.png", photo.png)
+
+        with self.sessions() as s:
+            self._mine(s, project_id, attempt)
+            for n, photo in enumerate(collected.photos):
+                s.add(
+                    Image(
+                        id=photo.image_id,
+                        project_id=project_id,
+                        source_kind="photo",
+                        file_name=f"{photo.found.label or photo.source.name}.png",
+                        storage_key=f"{folder}/{photo.image_id}",
+                        sha256=photo.sha256,
+                        width_px=grid.width_px,
+                        height_px=grid.height_px,
+                        quality=png_quality(photo.png),
+                        origin="address",
+                        selected=n == 0,  # the newest, until API-12 picks the clearest
+                        m_per_px=grid.m_per_px,
+                        source_m_per_px=photo.source_m_per_px,
+                        provider=photo.source.name,
+                        attribution=photo.source.attribution,
+                        captured_from=photo.found.captured_from,
+                        captured_to=photo.found.captured_to,
+                    )
+                )
+            s.get(Location, project_id).prep_step = next_step
+            s.commit()
+        return collected.note() or had_note
+
+    # --- helpers ------------------------------------------------------------------------
+
+    def _mine(self, s: Session, project_id: uuid.UUID, attempt: int) -> Location:
+        """The location row, locked, if this worker still holds the project."""
+        location = s.execute(
+            select(Location).where(Location.project_id == project_id).with_for_update()
+        ).scalar_one_or_none()
+        if (
+            location is None
+            or location.prep_status != "running"
+            or location.prep_attempts != attempt
+        ):
+            s.rollback()
+            raise NotMine
+        return location
+
+    def _heartbeat(self, project_id: uuid.UUID, attempt: int) -> None:
+        with self.sessions() as s:
+            self._mine(s, project_id, attempt).prep_changed_at = func.now()
+            s.commit()
+
+    def _finish(self, project_id: uuid.UUID, attempt: int, status: str, note: str | None) -> None:
+        with self.sessions() as s:
+            try:
+                location = self._mine(s, project_id, attempt)
+            except NotMine:
+                return
+            location.prep_status = status
+            location.prep_error = note
+            if status == "ready":
+                location.prep_step = ""
+            location.prep_changed_at = func.now()
+            s.commit()
+        log.info("project %s is %s", project_id, status)
+
+
+def load_sources(path: str | None) -> list[PhotoSource]:
+    """PHOTO_SOURCES, or another list given as "module:name" (used by tests)."""
+    if not path:
+        return PHOTO_SOURCES
+    module, _, name = path.partition(":")
+    return getattr(importlib.import_module(module), name)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        prog="python -m app.worker", description=__doc__.split("\n")[0]
+    )
+    parser.add_argument("--once", action="store_true", help="prepare at most one project")
+    parser.add_argument("--sources", help='another source list, as "module:name"')
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    settings = get_settings()
+    worker = Worker(
+        sessionmaker(get_engine(), expire_on_commit=False),
+        LocalStorage(settings.STORAGE_DIR),
+        load_sources(args.sources),
+    )
+    log.info("worker started with %d photo sources", len(worker.sources))
+    try:
+        worker.run(once=args.once)
+    except KeyboardInterrupt:
+        log.info("worker stopped")
+
+
+if __name__ == "__main__":
+    main()
