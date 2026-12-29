@@ -5,10 +5,12 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     MetaData,
@@ -24,13 +26,57 @@ DEFAULT_COMPANY_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
 
 
 class Base(DeclarativeBase):
-    metadata = MetaData()
+    # The names PostgreSQL gives by itself, for tables whose migration is plain SQL.
+    metadata = MetaData(
+        naming_convention={
+            "pk": "%(table_name)s_pkey",
+            "fk": "%(table_name)s_%(column_0_name)s_fkey",
+            "uq": "%(table_name)s_%(column_0_N_name)s_key",
+        }
+    )
+
+
+def _id() -> Any:
+    return mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+
+
+def _number() -> Any:
+    """A number the database counts up by itself."""
+    return mapped_column(BigInteger, Identity(always=True), primary_key=True)
+
+
+def _ref(target: str, ondelete: str | None = "CASCADE", **more: Any) -> Any:
+    return mapped_column(UUID(as_uuid=True), ForeignKey(target, ondelete=ondelete), **more)
+
+
+def _time(**more: Any) -> Any:
+    return mapped_column(TIMESTAMP(timezone=True), **more)
+
+
+def _now() -> Any:
+    return _time(nullable=False, server_default=text("now()"))
+
+
+def _words(default: str = "") -> Any:
+    return mapped_column(Text, nullable=False, server_default=text(f"'{default}'"))
+
+
+def _count(default: int = 0) -> Any:
+    return mapped_column(Integer, nullable=False, server_default=text(str(default)))
+
+
+def _flag() -> Any:
+    return mapped_column(Boolean, nullable=False, server_default=text("false"))
 
 
 class Company(Base):
     __tablename__ = "companies"
     __table_args__ = (
         CheckConstraint("length(name) BETWEEN 1 AND 120", name="companies_name_check"),
+        CheckConstraint("brand_colour ~ '^#[0-9a-fA-F]{6}$'", name="companies_brand_colour_check"),
+        CheckConstraint("length(contact) <= 200", name="companies_contact_check"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -40,6 +86,10 @@ class Company(Base):
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")
     )
+    # What the customers of this company see (DB-8).
+    brand_colour: Mapped[str] = _words("#1b1d1a")
+    contact: Mapped[str] = _words()
+    logo_key: Mapped[str | None] = mapped_column(Text)
 
 
 class Project(Base):
@@ -50,6 +100,7 @@ class Project(Base):
         CheckConstraint("length(name) BETWEEN 1 AND 200", name="projects_name_check"),
         CheckConstraint("display_units IN ('ft', 'm')", name="projects_display_units_check"),
         CheckConstraint("status IN ('draft', 'confirmed')", name="projects_status_check"),
+        CheckConstraint("length(customer_name) <= 200", name="projects_customer_name_check"),
         Index("projects_company", "company_id", text("updated_at DESC")),
     )
 
@@ -74,6 +125,7 @@ class Project(Base):
         server_default=text("now()"),
         onupdate=func.now(),
     )
+    customer_name: Mapped[str] = _words()
 
 
 class Image(Base):
@@ -317,3 +369,73 @@ class LoginSession(Base):
         nullable=False,
     )
     expires_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)
+
+
+# --- DB-8: reports, side photos and values checked on site --------------------------------
+
+
+class Report(Base):
+    """A finished PDF. It always belongs to a confirmed measurement."""
+
+    __tablename__ = "reports"
+    __table_args__ = (
+        UniqueConstraint("project_id", "product", "version"),
+        CheckConstraint(
+            "product IN ('roof', 'gutter', 'fascia', 'siding', 'commercial')",
+            name="reports_product_check",
+        ),
+        CheckConstraint("version >= 1", name="reports_version_check"),
+        CheckConstraint("size_bytes > 0", name="reports_size_bytes_check"),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    project_id: Mapped[uuid.UUID] = _ref("projects.id", nullable=False)
+    measurement_id: Mapped[uuid.UUID] = _ref("measurements.id", nullable=False)
+    product: Mapped[str] = mapped_column(Text, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    storage_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    sha256: Mapped[str] = mapped_column(Text, nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = _now()
+
+
+class SidePhoto(Base):
+    """A photo of one side of the building, at most one per side."""
+
+    __tablename__ = "side_photos"
+    __table_args__ = (
+        CheckConstraint(
+            "side IN ('north', 'east', 'south', 'west')", name="side_photos_side_check"
+        ),
+    )
+
+    project_id: Mapped[uuid.UUID] = _ref("projects.id", primary_key=True)
+    side: Mapped[str] = mapped_column(Text, primary_key=True)
+    storage_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    taken_on: Mapped[date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = _now()
+
+
+class CheckedValue(Base):
+    """A number somebody measured on site. Rows are only added: the newest one for a key
+    counts, and `measured` keeps what the app had calculated."""
+
+    __tablename__ = "checked_values"
+    __table_args__ = (
+        CheckConstraint("value >= 0", name="checked_values_value_check"),
+        CheckConstraint(
+            "unit IN ('m', 'm2', 'pitch12', 'count')", name="checked_values_unit_check"
+        ),
+        CheckConstraint("length(note) BETWEEN 5 AND 500", name="checked_values_note_check"),
+        Index("checked_values_measurement", "measurement_id", "key", text("id DESC")),
+    )
+
+    id: Mapped[int] = _number()
+    measurement_id: Mapped[uuid.UUID] = _ref("measurements.id", nullable=False)
+    key: Mapped[str] = mapped_column(Text, nullable=False)
+    measured: Mapped[float | None] = mapped_column(DOUBLE_PRECISION)
+    value: Mapped[float] = mapped_column(DOUBLE_PRECISION, nullable=False)
+    unit: Mapped[str] = mapped_column(Text, nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False)
+    checked_by: Mapped[uuid.UUID | None] = _ref("users.id", "SET NULL")
+    created_at: Mapped[datetime] = _now()

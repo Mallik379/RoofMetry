@@ -321,6 +321,13 @@
 - An address project needs the worker: `uv run python -m app.worker` in `roofmetry_API`.
 - Done when: tests cover the normal way, a rough match, a place without photos and a source that is down; leaving and coming back shows the right state; the Google Maps link has latitude first - yes. 95 unit and 29 browser tests pass; one of them (the first of the run) only when repeated, because the computer was very busy.
 
+### DB-8: Branding, reports, side photos and checked values
+- Migration `0008`: company colour, contact line and logo; `projects.customer_name`; tables `reports`, `side_photos`, `checked_values`. From here on a migration holds exactly the SQL of the plan.
+- `save_side_photo` in `app/side_photos.py` replaces the photo of a side and returns the key of the old file, so it can be deleted.
+- New in `tests/test_schema.py`: the tables built from the models are compared with the migrated ones (every column, default, rule, index and sequence), and every step down must bring back exactly the tables from before.
+- Done when: a second photo of the same side replaces the first - yes, also when several arrive at once; no report without a confirmed measurement - yes.
+- The database does not check that a report's measurement belongs to the same project. API-18 has to.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.
