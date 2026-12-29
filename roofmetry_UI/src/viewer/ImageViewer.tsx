@@ -24,7 +24,8 @@ export interface ClickMods {
 interface Props extends ToolEvents {
   viewer: Viewer
   url: string
-  brightUrl: string
+  /** Without it there is no switch for brightening. */
+  brightUrl?: string
   /** Lines, handles and labels, drawn in screen pixels so they keep their size. */
   children?: ReactNode
   /** Buttons that float over the image. */
@@ -243,7 +244,7 @@ export function ImageViewer(props: Props) {
         onKeyDown={keyDown}
       >
         <img src={url} alt="" draggable={false} style={place} />
-        {brightState !== 'none' && brightState !== 'failed' && (
+        {brightUrl && brightState !== 'none' && brightState !== 'failed' && (
           <img
             key={brightUrl}
             src={brightUrl}
@@ -267,12 +268,12 @@ export function ImageViewer(props: Props) {
           <Magnifier
             viewer={viewer}
             at={magnify}
-            url={bright && brightState === 'ready' ? brightUrl : url}
+            url={bright && brightUrl && brightState === 'ready' ? brightUrl : url}
             lines={magnifyLines}
           />
         )}
       </div>
-      <div className="floating brighten">
+      {brightUrl && <div className="floating brighten">
         <button
           type="button"
           role="switch"
@@ -295,7 +296,7 @@ export function ImageViewer(props: Props) {
           </span>
           <span className="switch" />
         </button>
-      </div>
+      </div>}
       <div className="floating zoom" role="group" aria-label="Zoom">
         <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => step(-1)}>
           <Icon name="minus" />

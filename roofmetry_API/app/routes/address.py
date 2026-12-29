@@ -49,6 +49,7 @@ class BuildingOut(BaseModel):
     id: str
     corners: list[Pixel]
     contains_point: bool
+    distance_m: float
 
 
 class PhotoOut(BaseModel):
@@ -154,6 +155,7 @@ def buildings(lon: Lon, lat: Lat, finder: Finder) -> BuildingsOut:
                 id=b.id,
                 corners=[Pixel(x=round(x, 2), y=round(y, 2)) for x, y in b.corners],
                 contains_point=b.contains_point,
+                distance_m=round(b.distance_m, 1),
             )
             for b in found
         ],

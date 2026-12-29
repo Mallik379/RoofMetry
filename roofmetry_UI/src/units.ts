@@ -24,4 +24,8 @@ export function formatLength(m: number, units: Units): string {
   return units === 'ft' ? `${number(toFeet(m), 1)} ft` : `${number(m, 2)} m`
 }
 
+/** For places nearby, where a whole foot or metre is enough. */
+export const formatDistance = (m: number, units: Units) =>
+  units === 'ft' ? `${number(toFeet(m), 0)} ft` : `${number(m, 0)} m`
+
 export const formatSquares = (m2: number) => `${number(toSquares(m2), 1)} squares`

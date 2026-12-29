@@ -52,3 +52,21 @@ export async function makeProject(
   if (!answer.ok()) throw new Error(await answer.text())
   return ((await answer.json()) as { id: string }).id
 }
+
+/** Lets the real preparation run for one address project; see e2e/saved_maps.py. */
+export async function prepare(
+  project: string,
+  plan: {
+    photos?: Record<number, 'clear' | 'half_black'>
+    heights?: number | null | 'down'
+    photos_down?: boolean
+    stop_before?: 'photos' | 'heights' | 'drawing'
+  } = {},
+) {
+  const answer = await fetch(`${process.env.API_URL}/test/prepare/${project}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(plan),
+  })
+  if (!answer.ok) throw new Error(await answer.text())
+}

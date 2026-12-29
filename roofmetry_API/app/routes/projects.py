@@ -63,6 +63,7 @@ class ProjectSummary(BaseModel):
     image: ImageOut | None
     revision: int
     area_m2: float | None
+    prep_status: str | None  # of an address project: queued, running, ready or failed
 
 
 class PrepOut(BaseModel):
@@ -74,6 +75,8 @@ class PrepOut(BaseModel):
 class LocationOut(BaseModel):
     label: str
     match: str
+    lon: float
+    lat: float
     prep: PrepOut
     heights: dict[str, Any] | None
 
@@ -188,6 +191,8 @@ def _location_out(location: Location | None) -> LocationOut | None:
     return LocationOut(
         label=location.label,
         match=location.match,
+        lon=location.lon,
+        lat=location.lat,
         prep=PrepOut(
             status=location.prep_status, step=location.prep_step, error=location.prep_error
         ),
@@ -296,9 +301,10 @@ def create(
 @router.get("", summary="All projects of the company, last changed first")
 def list_projects(db: Db, company_id: CompanyId) -> list[ProjectSummary]:
     rows = db.execute(
-        select(Project, Outline.revision, Outline.result, Image)
+        select(Project, Outline.revision, Outline.result, Image, Location.prep_status)
         .outerjoin(Outline, Outline.project_id == Project.id)
         .outerjoin(Image, (Image.project_id == Project.id) & Image.selected)
+        .outerjoin(Location, Location.project_id == Project.id)
         .where(Project.company_id == company_id)
         .order_by(Project.updated_at.desc(), Project.created_at.desc())
     ).all()
@@ -314,8 +320,9 @@ def list_projects(db: Db, company_id: CompanyId) -> list[ProjectSummary]:
             image=_image_out(image),
             revision=revision or 0,
             area_m2=_area(result),
+            prep_status=prep_status,
         )
-        for p, revision, result, image in rows
+        for p, revision, result, image, prep_status in rows
     ]
 
 

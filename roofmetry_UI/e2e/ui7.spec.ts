@@ -13,6 +13,7 @@ test('a photo with a blacked-out corner: flagged, decided, and estimated in the 
   page, account: _,
 }) => {
   await page.goto('/projects/new')
+  await page.getByRole('radio', { name: 'Upload a photo or drawing' }).check()
   await page.getByLabel('Name').fill('Dark corner')
   await page.getByLabel('Units').selectOption('m')
   await page.locator('input[type=file]').setInputFiles({ name: 'dark.png', mimeType: 'image/png', buffer: blacked })

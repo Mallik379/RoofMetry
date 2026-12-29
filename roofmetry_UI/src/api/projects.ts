@@ -12,6 +12,37 @@ export interface ProjectImage {
   quality: { blur?: number | null; dark_share?: number | null; notes?: string[] }
 }
 
+export type PrepStatus = 'queued' | 'running' | 'ready' | 'failed'
+
+/** Of a project that began with an address. */
+export interface ProjectLocation {
+  label: string
+  match: 'exact' | 'approximate'
+  lon: number
+  lat: number
+  prep: { status: PrepStatus; step: '' | 'photos' | 'heights' | 'drawing'; error: string | null }
+  heights: {
+    provider: string | null
+    captured: string | null
+    captured_from: string | null
+    captured_to: string | null
+    attribution: string | null
+  } | null
+}
+
+/** One photo to choose from. An upload has just its own image. */
+export interface ImageChoice {
+  id: string
+  selected: boolean
+  provider: string | null
+  captured_from: string | null
+  captured_to: string | null
+  m_per_px: number | null
+  source_m_per_px: number | null
+  attribution: string | null
+  rating: { usable?: boolean; border_visible?: number | null; reasons?: string[] }
+}
+
 export interface ProjectSummary {
   id: string
   name: string
@@ -23,11 +54,14 @@ export interface ProjectSummary {
   image: ProjectImage | null
   revision: number
   area_m2: number | null
+  prep_status: PrepStatus | null
 }
 
-export interface ProjectDetail extends Omit<ProjectSummary, 'area_m2'> {
+export interface ProjectDetail extends Omit<ProjectSummary, 'area_m2' | 'prep_status'> {
   outline: Partial<Outline>
   result: Partial<Result>
+  location: ProjectLocation | null
+  images: ImageChoice[]
 }
 
 export const listProjects = (signal?: AbortSignal) =>
@@ -38,6 +72,10 @@ export const getProject = (id: string, signal?: AbortSignal) =>
 
 export const deleteProject = (id: string) =>
   request<void>(`/api/projects/${id}`, { method: 'DELETE' })
+
+/** Prepares an address project again, after a failure. */
+export const prepareAgain = (id: string) =>
+  request<ProjectDetail>(`/api/projects/${id}/prepare`, { method: 'POST' })
 
 export const changePage = (id: string, page: number) =>
   request<ProjectDetail>(`/api/projects/${id}/page`, { method: 'PUT', json: { page } })
@@ -80,7 +118,12 @@ export function createProject(
   )
 }
 
-export function imageUrl(project: ProjectDetail, version: 'original' | 'brightened' = 'original') {
+export function imageUrl(
+  project: ProjectDetail,
+  version: 'original' | 'brightened' = 'original',
+  image = project.images.find((i) => i.selected)?.id,
+) {
   // The page is not read by the server; it makes the browser fetch another page anew.
-  return `/api/projects/${project.id}/image?version=${version}&page=${project.image?.page ?? 1}`
+  const id = image ? `&image_id=${image}` : ''
+  return `/api/projects/${project.id}/image?version=${version}&page=${project.image?.page ?? 1}${id}`
 }

@@ -9,13 +9,14 @@ test('a wrong file type shows the message of the server and keeps what was typed
   await page.goto('/projects')
   await expect(page.getByText('Measure your first roof')).toBeVisible()
   await page.getByRole('main').getByRole('link', { name: 'New project' }).click()
+  await page.getByRole('radio', { name: 'Upload a photo or drawing' }).check()
 
   await page.getByRole('button', { name: 'Create project' }).click()
   await expect(page.getByRole('alert')).toHaveText('Give the project a name.')
   await page.getByLabel('Name').fill('Miller house')
-  await page.getByLabel('Address').fill('18 Alder Lane')
+  await page.getByLabel('Address', { exact: false }).and(page.getByRole('textbox')).fill('18 Alder Lane')
   await page.getByLabel('Units').selectOption('m')
-  await page.getByRole('radio', { name: 'Drawing' }).check()
+  await page.getByRole('radio', { name: 'Drawing', exact: true }).check()
   await page.getByRole('button', { name: 'Create project' }).click()
   await expect(page.getByRole('alert')).toHaveText('Choose a photo or a drawing first.')
 
@@ -25,12 +26,12 @@ test('a wrong file type shows the message of the server and keeps what was typed
   await page.getByRole('button', { name: 'Create project' }).click()
   await expect(page.getByRole('alert')).toContainText('not a PDF, PNG, JPEG, WebP or TIFF')
   await expect(page.getByLabel('Name')).toHaveValue('Miller house')
-  await expect(page.getByLabel('Address')).toHaveValue('18 Alder Lane')
+  await expect(page.getByLabel('Address', { exact: false }).and(page.getByRole('textbox'))).toHaveValue('18 Alder Lane')
   await expect(page.getByLabel('Units')).toHaveValue('m')
-  await expect(page.getByRole('radio', { name: 'Drawing' })).toBeChecked()
+  await expect(page.getByRole('radio', { name: 'Drawing', exact: true })).toBeChecked()
   await expect(page.getByText('roof.jpg')).toBeVisible()
 
-  await page.getByRole('radio', { name: 'Photo' }).check()
+  await page.getByRole('radio', { name: 'Photo', exact: true }).check()
   await expect(page.getByText('A bright, cloudy day gives the clearest borders.')).toBeVisible()
   await file.setInputFiles({ name: 'miller.png', mimeType: 'image/png', buffer: photo })
   await expect(page.getByText('800 × 600 pixels')).toBeVisible()
@@ -80,6 +81,7 @@ test('a dropped PDF with several pages: choose the page, and upload progress is 
   page, account: _,
 }) => {
   await page.goto('/projects/new')
+  await page.getByRole('radio', { name: 'Upload a photo or drawing' }).check()
   await page.getByLabel('Name').fill('Plans')
   const bytes = pdf([[300, 300], [600, 300], [300, 600]]).toString('base64')
   const data = await page.evaluateHandle((b64) => {
@@ -90,7 +92,7 @@ test('a dropped PDF with several pages: choose the page, and upload progress is 
   }, bytes)
   await page.locator('.file-picker').dispatchEvent('drop', { dataTransfer: data })
   await expect(page.getByText('plans.pdf')).toBeVisible()
-  await expect(page.getByRole('radio', { name: 'Drawing' })).toBeChecked()
+  await expect(page.getByRole('radio', { name: 'Drawing', exact: true })).toBeChecked()
 
   let go = () => {}
   const held = new Promise<void>((resolve) => (go = resolve))

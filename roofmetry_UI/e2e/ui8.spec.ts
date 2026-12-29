@@ -14,6 +14,7 @@ test('the whole way: upload, lengths, drawing, pitch, hidden edges, confirm', as
 }) => {
   // Upload a photo whose lower right corner lies in the dark.
   await page.goto('/projects/new')
+  await page.getByRole('radio', { name: 'Upload a photo or drawing' }).check()
   await page.getByLabel('Name').fill('Whole way')
   await page.getByLabel('Units').selectOption('m')
   await page.locator('input[type=file]').setInputFiles({

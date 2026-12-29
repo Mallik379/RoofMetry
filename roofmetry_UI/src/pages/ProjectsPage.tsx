@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { listProjects, type ProjectSummary } from '../api/projects.ts'
 import { useLoad } from '../api/useLoad.ts'
@@ -9,6 +9,17 @@ import { formatChange } from '../dates.ts'
 import { DeleteDialog } from '../projects/DeleteDialog.tsx'
 import { formatArea } from '../units.ts'
 
+const PREPARING_EVERY_MS = 5000
+
+const isPreparing = (p: ProjectSummary) =>
+  p.prep_status === 'queued' || p.prep_status === 'running'
+
+function statusOf(p: ProjectSummary): string {
+  if (isPreparing(p)) return 'Preparing'
+  if (p.prep_status === 'failed' && p.revision === 0) return 'Not prepared'
+  return p.status === 'confirmed' ? 'Confirmed' : 'Draft'
+}
+
 type Show = 'all' | ProjectSummary['status']
 
 function FirstProject() {
@@ -17,8 +28,8 @@ function FirstProject() {
       <div>
         <h2>Measure your first roof</h2>
         <p>
-          Upload a photo taken from straight above, or a drawing. Then you set the scale and draw
-          the roof on it.
+          Type its address, or upload a photo taken from straight above or a drawing. Then you check
+          the borders and get the measurements.
         </p>
         <Link to="/projects/new" className="button dark">
           <Icon name="plus" />
@@ -53,7 +64,7 @@ function Row({ project, onDelete }: { project: ProjectSummary; onDelete: () => v
       </td>
       <td>
         <span className={`badge ${project.status}`}>
-          {project.status === 'confirmed' ? 'Confirmed' : 'Draft'}
+          {statusOf(project)}
         </span>
       </td>
       <td className="right strong">
@@ -78,13 +89,19 @@ function Row({ project, onDelete }: { project: ProjectSummary; onDelete: () => v
 }
 
 export function ProjectsPage() {
-  const { data, error, reload } = useLoad(listProjects)
+  const { data, error, loading, reload } = useLoad(listProjects)
+  const waiting = data?.some(isPreparing) ?? false
+  useEffect(() => {
+    if (!waiting || loading) return
+    const timer = setTimeout(reload, PREPARING_EVERY_MS)
+    return () => clearTimeout(timer)
+  }, [waiting, loading, reload])
   const [search, setSearch] = useState('')
   const [show, setShow] = useState<Show>('all')
   const [deleting, setDeleting] = useState<ProjectSummary | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
 
-  if (error) return <ProblemPage error={error} onRetry={reload} />
+  if (error && !data) return <ProblemPage error={error} onRetry={reload} />
   const words = search.toLowerCase().split(/\s+/).filter(Boolean)
   const found = data?.filter(
     (p) =>

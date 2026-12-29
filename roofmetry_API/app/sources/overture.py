@@ -59,6 +59,7 @@ class Building:
     geometry: dict[str, Any]  # GeoJSON in lon/lat
     corners: list[tuple[float, float]]  # pixels of the grid it was looked up with
     contains_point: bool
+    distance_m: float = 0.0  # from the place to the nearest side; 0 inside
 
 
 @dataclass(frozen=True)
@@ -147,10 +148,9 @@ class Overture:
             corners = [(float(x), float(y)) for x, y in largest.exterior.coords[:-1]]
             geometry = json.loads(shapely.to_geojson(shape))
             found.append(
-                (distance, Building(row["id"], geometry, corners, bool(drawn.covers(here))))
+                Building(row["id"], geometry, corners, bool(drawn.covers(here)), float(distance))
             )
-        found.sort(key=lambda item: (item[0], item[1].id))
-        return [building for _, building in found]
+        return sorted(found, key=lambda building: (building.distance_m, building.id))
 
     @property
     def release(self) -> str:

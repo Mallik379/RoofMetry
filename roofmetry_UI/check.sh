@@ -10,7 +10,7 @@ failed=0
 for part in types unit browser; do
   code=$(cat "$out/$part.code")
   echo "== $part: exit $code"
-  tail -n 70 "$out/$part"
+  tail -n 400 "$out/$part"
   [ "$code" = 0 ] || failed=1
 done
 rm -rf "$out"

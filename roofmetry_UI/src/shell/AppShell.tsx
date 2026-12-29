@@ -24,7 +24,8 @@ export function AppShell() {
 
   const project = useMatch('/projects/:id')
   // In the editor the menu is a narrow bar with icons, so the photo keeps its room.
-  const narrow = project !== null && project.params.id !== 'new'
+  const picking = useMatch('/projects/new/building') !== null
+  const narrow = picking || (project !== null && project.params.id !== 'new')
   return (
     <div className={narrow ? 'shell narrow' : 'shell'}>
       <a className="skip" href="#main">

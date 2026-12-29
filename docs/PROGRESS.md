@@ -311,6 +311,16 @@
 - The print view (`/projects/:id/print`) has the diagram, the numbers, and a note about estimated edges. A project that is not confirmed prints as "Draft, not confirmed". Only the latest state can be printed; the API gives no full copy of older versions.
 - Done when: one browser test runs upload, two known lengths, drawing a gable, pitches, resolving the edges and confirming, and the area is within 1% of the known 89.44 m² - yes. 94 unit and 25 browser tests pass in all.
 
+### UI-10: Start from an address
+- "New project" starts with "Find by address"; the form of UI-2 is the second choice. Name, address and units are kept when switching.
+- The building at an exact address is preselected and must still be confirmed. A rough match preselects nothing. "My building has no outline" lets the person click its middle.
+- While a project is prepared, its page asks the server every two seconds; the list says "Preparing" and looks again every five. After a failure: "Try again", and once photos are there "Go on and draw it yourself".
+- "Open in Google Maps" is an ordinary link (`src/components/MapsLink.tsx`). A test checks that no page asks any address outside this computer.
+- Three small additions to the API, with tests: `prep_status` in the project list, `distance_m` for each building, `lon` and `lat` in `location`.
+- Browser tests use saved map answers (`e2e/saved_maps.py`) with the real preparation steps. Real addresses were not tried here.
+- An address project needs the worker: `uv run python -m app.worker` in `roofmetry_API`.
+- Done when: tests cover the normal way, a rough match, a place without photos and a source that is down; leaving and coming back shows the right state; the Google Maps link has latitude first - yes. 95 unit and 29 browser tests pass; one of them (the first of the run) only when repeated, because the computer was very busy.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

@@ -43,19 +43,25 @@ def main() -> None:
         config = Config(str(API_DIR / "alembic.ini"))
         config.attributes["database_url"] = url
         command.upgrade(config, "head")
-        serve(port)
+        serve(port, Path(folder))
     finally:
         with admin.connect() as conn:
             conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def serve(port: int) -> None:
+def serve(port: int, folder: Path) -> None:
     import uvicorn
 
+    import saved_maps
     from app.main import create_app
 
-    app = create_app()
+    app = create_app(address_finder=saved_maps.finder(folder))
+
+    @app.post("/test/prepare/{project_id}")
+    def prepare(project_id: uuid.UUID, plan: dict) -> None:
+        saved_maps.prepare(app, project_id, plan)
+
     # Every test makes its own company, all from one address.
     app.state.guard.sign_ups.limit = 100_000
     second_servers(app)

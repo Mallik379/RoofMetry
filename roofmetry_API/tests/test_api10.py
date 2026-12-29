@@ -307,6 +307,7 @@ def test_buildings_within_60_m_nearest_first(client_for):
     body = near(client_for()).json()
     assert [b["id"] for b in body["buildings"]] == ["home", "next-door", "edge-55m"]
     assert [b["contains_point"] for b in body["buildings"]] == [True, False, False]
+    assert [b["distance_m"] for b in body["buildings"]] == pytest.approx([0, 23, 55], abs=0.3)
     assert body["attribution"] == "© OpenStreetMap contributors, Overture Maps Foundation"
 
 
@@ -425,10 +426,14 @@ def test_create_from_a_building(client_for, engine):
     assert body["location"] == {
         "label": "12 E Sample St, Lexington, KY 40507",
         "match": "exact",
+        "lon": LON,
+        "lat": LAT,
         "prep": {"status": "queued", "step": "", "error": None},
         "heights": None,
     }
     assert client.get(f"/api/projects/{body['id']}").json() == body
+    [listed] = client.get("/api/projects").json()
+    assert listed["prep_status"] == "queued"  # so the list can say "Preparing"
     with Session(engine) as s:
         row = s.execute(select(Location)).scalar_one()
         assert row.building_id == "home" and row.geocoder == "overture"
@@ -481,8 +486,10 @@ def test_source_down_while_creating(client_for, engine, tmp_path):
 
 
 def test_upload_project_has_no_location_and_one_image(client_for):
-    body = upload(client_for(), files.picture("PNG")).json()
+    client = client_for()
+    body = upload(client, files.picture("PNG")).json()
     assert body["location"] is None
+    assert client.get("/api/projects").json()[0]["prep_status"] is None
     [image] = body["images"]
     assert image["selected"] is True and image["provider"] is None and image["rating"] == {}
 

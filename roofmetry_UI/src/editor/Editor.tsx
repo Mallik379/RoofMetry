@@ -26,11 +26,12 @@ const STEPS: { id: StepId; Panel: () => React.ReactNode }[] = [
   { id: 'results', Panel: ResultsStep },
 ]
 
-function isDone(step: StepId, { outline, result, status, save }: StoreState): boolean {
+function isDone(step: StepId, { outline, result, status, save }: StoreState, onMap: boolean): boolean {
   if (step === 'results') return status === 'confirmed' && save === 'saved'
-  if (step === 'scale') return outline.references.length >= 2
+  if (step === 'scale') return onMap || outline.references.length >= 2
   const drawn = outline.sections.length > 0
-  if (step === 'draw') return drawn
+  // An automatic drawing is done only when a person has checked it.
+  if (step === 'draw') return drawn && outline.draft !== 'unchecked'
   if (step === 'check') return drawn && result !== null && openEdges(outline, result).length === 0
   return drawn && outline.sections.every((s) => s.pitch12 !== null && hasDirection(s))
 }
@@ -38,12 +39,14 @@ function isDone(step: StepId, { outline, result, status, save }: StoreState): bo
 export function Editor({ project, image }: { project: ProjectDetail; image: ProjectImage }) {
   const viewer = useViewer(image.width_px, image.height_px)
   const { store, state } = useStore(project)
+  // The photos of an address project bring their scale with them.
+  const onMap = project.location !== null
   const [layer, setLayer] = useState<SVGGElement | null>(null)
   const [tools, setTools] = useState<HTMLElement | null>(null)
   const [magnify, setMagnify] = useState<Point | null>(null)
   const [tool, setTool] = useState<Tool | null>(null)
   const [query, setQuery] = useSearchParams()
-  const [first] = useState<StepId>(STEPS.find((s) => !isDone(s.id, state))?.id ?? STEPS.at(-1)!.id)
+  const [first] = useState<StepId>(STEPS.find((s) => !isDone(s.id, state, onMap))?.id ?? STEPS.at(-1)!.id)
   const wanted = query.get('step')
   const step = STEPS.find((s) => s.id === wanted) ?? STEPS.find((s) => s.id === first)!
 
@@ -85,7 +88,7 @@ export function Editor({ project, image }: { project: ProjectDetail; image: Proj
                 aria-current={s === step ? 'step' : undefined}
                 onClick={() => goTo(s.id)}
               >
-                {isDone(s.id, state) && s !== step && <Icon name="check" size={16} />}
+                {isDone(s.id, state, onMap) && s !== step && <Icon name="check" size={16} />}
                 {STEP_NAMES[s.id]}
               </button>
             ))}
