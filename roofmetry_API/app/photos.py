@@ -11,7 +11,7 @@ import cv2
 
 from app.grid import Grid, draw_on_grid
 from app.imaging import rate_quality
-from app.sources import PhotoFound, PhotoSource, SourceDown
+from app.sources import NoPhotoHere, PhotoFound, PhotoSource, SourceDown
 
 log = logging.getLogger(__name__)
 
@@ -72,11 +72,12 @@ def collect(
             continue
         try:
             listed = with_tries(lambda s=source: s.list_photos(lon, lat, grid), waits)
-        except SourceDown:
+        except SourceDown as down:
             log.warning("photo source %s did not answer", source.name)
             out.down.append(source.name)
-            continue
+            listed = down.found  # what the working part of the source has
         found += [(source, f) for f in listed]
+        on_progress()
     found.sort(key=lambda sf: (sf[1].captured_to, sf[1].captured_from), reverse=True)
 
     for source, item in found:
@@ -84,6 +85,8 @@ def collect(
             break
         try:
             geo = with_tries(lambda s=source, f=item: s.fetch(f, grid), waits)
+        except NoPhotoHere:
+            continue
         except SourceDown:
             log.warning("photo source %s did not answer for one photo", source.name)
             out.down.append(source.name)

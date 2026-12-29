@@ -10,6 +10,13 @@ The backend: FastAPI and PostgreSQL. The plan is in `../docs/prompts/`.
 
 Then open http://localhost:8000/docs. Tests: `uv run pytest`.
 
+## The photo sources (API-11)
+
+    uv run python -m app.worker                          collects photos for waiting projects
+    uv run python scripts/check_sources.py photos-test   asks the real services, saves pictures
+
+The sources are in `app/sources/states.py`. Automated tests never use the internet.
+
 ## The shadow and hidden-edge check (API-7)
 
 On photos, the server looks along every drawn edge for a visible border:

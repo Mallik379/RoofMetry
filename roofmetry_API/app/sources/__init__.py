@@ -1,17 +1,24 @@
 """Free data sources, one small class each, and one list of them.
 
-API-11 adds the photo side. Adding a state or country means one class, one entry in
-PHOTO_SOURCES and one test.
+API-11 adds the photo side. Adding a state or country means one source (see
+`states.py`), one entry in PHOTO_SOURCES and one test.
 """
 
 from app.sources.base import (
+    NoPhotoHere,
     PhotoFound,
     PhotoSource,
     SourceDown,
 )
+from app.sources.states import FLORIDA, KENTUCKY, MISSOURI, NEW_JERSEY, PALM_BEACH, VERMONT
 
-# The real photo sources (KyFromAbove, New Jersey, Missouri, Vermont, Palm Beach,
-# Florida) are ported from the old code once it is available; see docs/PROGRESS.md.
-PHOTO_SOURCES: list[PhotoSource] = []
+PHOTO_SOURCES: list[PhotoSource] = [
+    KENTUCKY,
+    NEW_JERSEY,
+    MISSOURI,
+    VERMONT,
+    PALM_BEACH,
+    FLORIDA,
+]
 
-__all__ = ["PHOTO_SOURCES", "PhotoFound", "PhotoSource", "SourceDown"]
+__all__ = ["PHOTO_SOURCES", "NoPhotoHere", "PhotoFound", "PhotoSource", "SourceDown"]

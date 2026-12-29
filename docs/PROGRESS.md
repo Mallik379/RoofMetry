@@ -145,23 +145,35 @@
 - Tried by hand with the real server; the test project was deleted again.
 - 375 tests pass in all.
 
-### API-11: Collecting the photos (partly: everything except the real photo sources)
+### API-11: Collecting the photos
 - `python -m app.worker` (`--once` for one project) claims one waiting `locations` row at a time and goes through `photos`, `heights`, `drawing` (the last two do nothing until API-13 and API-14). A row left `running` for 10 minutes is claimed again.
 - Stopping it at any moment is safe: a step's rows are stored in one transaction with the move to the next step; a cut-off step is done again and its half-written files are removed first. A worker whose project was taken over (it was too slow) stores nothing.
 - `photos` step (`app/photos.py`): asks every source that covers the place for every year, keeps up to six, newest first (older ones are never downloaded). A source that is down is tried three times. One source down and another working: continues, and `prep_error` holds a note while the status is `ready`. No photo anywhere: `ready` with no image. Every source down: `failed` with "could not be reached, try again later", never "no photo here".
 - Each photo is an `images` row (`origin = address`) with its dates, source, credit line, both pixel sizes and quality; the newest is selected until API-12 chooses.
 - `app/grid.py`: one grid for every photo of a project. North up, centred on the building, 12 m past it on every side, 0.05 m per pixel or coarser to keep the longer side within 6,000 px. Measured in a transverse Mercator projection centred on the building (true metres, never Web Mercator). Photos in any projection are redrawn on it (pyproj and OpenCV); a 6000 x 6000 grid takes about 1 s. The grid is worked out again from the location's outline whenever it is needed.
-- `app/sources/`: the photo source class (name, what it offers, area, pixel size, licence, credit line, `list_photos`, `fetch`) and the list `PHOTO_SOURCES`, which is **empty**.
+- `app/sources/`: the photo source class (name, what it offers, area, pixel size, licence, credit line, `list_photos`, `fetch`) and the list `PHOTO_SOURCES` (the six real sources, see below).
 - New library: `pyproj`. Alembic no longer switches off the app's loggers when migrations run.
 - Done when: a test building at known positions lands on the right pixels on two photos in different projections (UTM 7.6 cm and Web Mercator 15 cm, straight and turned) - yes, largest error 0.016 px (limit 0.5); stopping the worker in the middle and starting it again finishes once with no duplicate photos - yes (the real worker process is killed during a download, its whole process tree, then started again; each photo once, no leftover files, a third start changes nothing).
 - Found while testing: on Windows the venv's python.exe is a launcher, so killing it left the real worker running. The test now kills the whole tree and checks the worker is gone.
 - The address appears in no log line (tested).
-- 400 tests pass in all.
+- 400 tests passed in all at this point.
+
+**The six photo sources** (written fresh from the services' public pages; the old code was not used)
+- `app/sources/states.py` holds the entries. `arcgis.py` reads any ArcGIS image server, so a new state of that kind is one entry. `new_jersey.py` reads only the needed blocks of New Jersey's public cloud files (its own image server refuses automated requests). `web.py` makes the requests.
+- What they have: Kentucky 2022-2024 (7.6 cm) and 2019-2022 (15 cm, 7.6 cm around Louisville); New Jersey 2025; Missouri 2023-2024 (one photo per place; the service does not say which of the two years); Vermont 2021-2022, 2023 and 2024; Palm Beach 2025 and 2026; Florida one service per year, 2007 to 2021 without 2014.
+- Every year is downloaded pinned to its own tiles, never mixed. A year whose photo is empty at the building is dropped. If only part of a source is down, the rest is kept and `prep_error` has the note.
+- Dates are only as exact as the service: whole years. Florida's photo year starts the autumn before.
+- Longitude and latitude are taken as the same numbers in every US datum, so all sources line up (tested).
+- `uv run python scripts/check_sources.py [folder]` asks the real services. Checked on 2026-12-29: five of six deliver correct pictures. **Florida's server answered "Application Error" (500) for every address**, so its reader is tested only with made-up answers in the documented form.
+- New direct library: `tifffile` (it was already installed through scikit-image).
+- Found on the way: AVG sets `SSLKEYLOGFILE` for every program, which stops Python at its first secure connection ("OPENSSL_Uplink: no OPENSSL_Applink"). `web.py` does not use that file; certificates are still fully checked.
+- 433 tests pass in all.
 
 ## Open
 
-- **API-11 is not complete:** the real photo sources (KyFromAbove, New Jersey, Missouri, Vermont, Palm Beach, Florida) must be ported from the old `stateimagery.py`, `floridaimagery.py` and `kyfromabove.py`, which are not on this computer (`../roof-platform` and `old-code` do not exist). Until then the worker finds no photos.
-- API-10 (address search) waits for the same old code, or a decision to write the readers fresh. Until it exists, nothing creates `locations` rows.
+- **Florida's photo source has never been seen working** (their server was down on 2026-12-29). Run `scripts/check_sources.py` again later.
+- Palm Beach County and Florida do not state their terms. Ask both before selling reports made with their photos.
+- API-10 (address search) is written fresh too, without the old code. Until it exists, nothing creates `locations` rows.
 - Next modules: API-9 (accounts), API-10, API-12 (picking the best photo).
 - `measurements.source` stays `{}` until the address modules fill it (API-12).
 - The API-7 limits have only been tried on made-up pictures. Run `scripts/edge_check.py` on real photos and tune them.

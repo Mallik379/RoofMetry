@@ -5,6 +5,11 @@ true metres: a transverse Mercator projection centred on the building, never Web
 Mercator (which stretches lengths by about 27% at Kentucky's latitude). The same
 pixel is the same place on every photo, so switching photos never moves the drawing.
 
+Longitude and latitude are taken as the same numbers in every US datum (WGS 84, NAD83 and
+its later versions, which differ by up to about 2 m). The grid's projection names no
+datum, so pyproj adds no shift. That keeps the photos of all sources in line with each
+other; API-12 finds the remaining shift between the outline and the photo.
+
 Pixel convention: pixel (i, j) covers x in [i, i + 1) and y in [j, j + 1); its centre
 is at (i + 0.5, j + 0.5). Corners in an outline use the same continuous positions.
 """
