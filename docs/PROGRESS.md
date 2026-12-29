@@ -59,8 +59,18 @@
 - Tables moved from `public` to the schema `roof`. The main database was empty apart from the default company, so its tables were removed from `public` and created again in `roof`.
 - Tests prove every table and the trigger function are in `roof` and nothing is in `public`; a schema name that is not a plain name is refused. 132 tests pass in all.
 
+### API-1: App skeleton
+- FastAPI app in `app/main.py` (`create_app()`); start with `uv run uvicorn app.main:app --reload` in `roofmetry_API/`. The `/docs` title is `PRODUCT_NAME` + " API".
+- One database session per request (`app/deps.py`, `get_db`), closed afterwards.
+- Shared error shape `{"code", "message"}` for everything (`app/errors.py`): `invalid_request` (422), `not_found` (404), `method_not_allowed` (405), `database_down` (503), `internal_error` (500, no details shown). `ApiError(status, code, message)` for later modules.
+- `GET /api/health`: `200 {"status": "ok", "database": "up"}`, or `503 database_down`.
+- Done when: health 200 with the database up - yes; 503 with it down - yes; an invalid request returns `{code, message}` - yes (wrong type, missing field, broken JSON). All tested.
+- Also tested: 404, 405, crash without details, docs title from the setting, one closed session per request. Tried by hand against `roofmetry` with the real server.
+- 145 tests pass in all.
+
 ## Open
 
-- Next module: API-1 (the backend starts and answers), in `02-backend-api.md`.
+- Next module: API-2 (projects and upload).
+- On GitHub both `main` and `develop` exist. Make `main` the default branch there, then delete `develop`.
 - The plan file `docs/prompts/01-database.md` was changed (not committed) to describe separate projects `roofmetry-backend` and `roofmetry-frontend`, `docs/BUILD-ORDER.md` and `old-code`. None of these exist yet; the code is still in `roofmetry_API/`. Decide whether to move it.
 - `save_outline` does not touch `projects.updated_at`; decide in API-6 whether saving should move a project to the top of the list.
