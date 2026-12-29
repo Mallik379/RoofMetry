@@ -1,5 +1,6 @@
 """Settings, read from environment variables and the file `.env`."""
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote, unquote
@@ -36,11 +37,23 @@ class Settings(BaseSettings):
 
     PRODUCT_NAME: str = "Roofmetry"
     DATABASE_URL: str
+    # All tables live in this schema, not in `public`.
+    DB_SCHEMA: str = "roof"
 
     @field_validator("DATABASE_URL")
     @classmethod
     def _normalize(cls, value: str) -> str:
         return normalize_database_url(value)
+
+    @field_validator("DB_SCHEMA")
+    @classmethod
+    def _plain_name(cls, value: str) -> str:
+        if not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", value):
+            raise ValueError(
+                "DB_SCHEMA must be a plain name: small letters, digits and _ only, "
+                "starting with a letter or _."
+            )
+        return value
 
 
 @lru_cache

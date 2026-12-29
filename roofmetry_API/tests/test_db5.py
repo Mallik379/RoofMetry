@@ -248,7 +248,9 @@ def test_downgrade_brings_back_the_strict_trigger(engine, migrated_url):
     try:
         with Session(engine) as s:
             tables = (
-                s.execute(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'"))
+                s.execute(
+                    text("SELECT tablename FROM pg_tables WHERE schemaname = current_schema()")
+                )
                 .scalars()
                 .all()
             )

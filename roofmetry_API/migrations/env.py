@@ -3,6 +3,7 @@
 from logging.config import fileConfig
 
 from alembic import context
+from sqlalchemy import text
 
 from app.db import DatabaseUnavailable, check_connection, make_engine
 from app.models import Base
@@ -19,6 +20,7 @@ def run_migrations_offline() -> None:
     context.configure(
         url=get_settings().DATABASE_URL,
         target_metadata=target_metadata,
+        version_table_schema=get_settings().DB_SCHEMA,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -34,8 +36,16 @@ def run_migrations_online() -> None:
         check_connection(engine)
     except DatabaseUnavailable as error:
         raise SystemExit(f"ERROR: {error}") from None
+    schema = get_settings().DB_SCHEMA
     with engine.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        # The schema must exist before Alembic writes its version table there.
+        connection.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{schema}"'))
+        connection.commit()
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            version_table_schema=schema,
+        )
         with context.begin_transaction():
             context.run_migrations()
     engine.dispose()

@@ -49,11 +49,20 @@ def explain_connection_error(url: str, error: Exception) -> str:
     return f"Cannot connect to PostgreSQL at {where}: {raw.strip()}"
 
 
-def make_engine(url: str | None = None) -> Engine:
+def make_engine(url: str | None = None, schema: str | None = None) -> Engine:
+    """An engine whose connections see only the app schema (DB_SCHEMA, `roof`).
+
+    Unqualified table names resolve there, so tables are created and read in that
+    schema and never in `public`. PostgreSQL's built-in functions stay available.
+    """
+    settings = get_settings()
     return create_engine(
-        url or get_settings().DATABASE_URL,
+        url or settings.DATABASE_URL,
         pool_pre_ping=True,
-        connect_args={"connect_timeout": 5},
+        connect_args={
+            "connect_timeout": 5,
+            "options": f"-c search_path={schema or settings.DB_SCHEMA}",
+        },
     )
 
 

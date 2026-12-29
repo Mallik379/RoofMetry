@@ -4,6 +4,7 @@
 
 - Backend code: `roofmetry_API/` (the plan calls this `backend/`). Its `.env` holds `DATABASE_URL`; `.env.example` shows the shape without the password.
 - Database: `roofmetry` (the plan says `roof`; `.env` points to `roofmetry`). User `roof`. PostgreSQL 18.6 on this computer.
+- Schema: all tables, the trigger function and Alembic's `alembic_version` live in the schema **`roof`** (setting `DB_SCHEMA`, default `roof`), not in `public`. Every connection sets `search_path` to it; `alembic upgrade` creates the schema if needed. `public` is empty.
 - Migrations: `roofmetry_API/migrations/` (Alembic). Models: `roofmetry_API/app/models.py`.
 - `roofmetry_db/` and `roofmetry_UI/` are empty for now.
 - If `uv` cannot download packages ("invalid peer certificate"), add `--system-certs`, e.g. `uv sync --system-certs`.
@@ -53,6 +54,10 @@
 - Also tested: the trigger still refuses every other change (null plus another column, another user, adding a user later), wrong role, login sessions end with their user, only the hash is stored, deleting a company, going down.
 - Everything still belongs to the default company until API-9 uses these tables.
 - 122 tests pass in all. Phase 1 (database) is complete.
+
+### Schema `roof` (asked for after DB-5)
+- Tables moved from `public` to the schema `roof`. The main database was empty apart from the default company, so its tables were removed from `public` and created again in `roof`.
+- Tests prove every table and the trigger function are in `roof` and nothing is in `public`; a schema name that is not a plain name is refused. 132 tests pass in all.
 
 ## Open
 
