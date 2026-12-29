@@ -39,7 +39,15 @@
 - Confirming itself (next version, same revision twice) comes in API-8.
 - 72 tests pass in all.
 
+### DB-6: Address, building and photos to choose from
+- Migration `0005`: table `locations` (place, building as GeoJSON, heights, automatic drawing, preparation job) with index `locations_waiting`; `images` allows several photos per project with exactly one `selected` (`images_one_selected`), plus origin, pixel sizes, provider, credit line, dates and rating; `measurements.source`. Going down deletes the photos that are not selected first, then brings back the one-image rule.
+- `app/preparation.py`: `claim_next_location` takes the oldest waiting project in one `UPDATE ... (SELECT ... FOR UPDATE SKIP LOCKED)`, sets it to `running` and counts the attempt. A row stuck in `running` for 10 minutes is taken again.
+- Done when: two selected photos refused - yes (tested); address photo without its pixel size refused - yes (tested, also for the other required facts); projects made before the migration still open with their one image selected - yes (tested); two workers started together never prepare the same project - yes (tested step by step, and with two threads racing over 30 projects: each took 15, none shared).
+- The DB-2 test "one image per project" now checks the DB-6 rule "one selected image per project".
+- 98 tests pass in all.
+
 ## Open
 
-- Next module: DB-6 (address and several photos). The build order puts DB-6 before DB-5.
+- Next module: DB-5 (accounts).
+- The plan file `docs/prompts/01-database.md` was changed (not committed) to describe separate projects `roofmetry-backend` and `roofmetry-frontend`, `docs/BUILD-ORDER.md` and `old-code`. None of these exist yet; the code is still in `roofmetry_API/`. Decide whether to move it.
 - `save_outline` does not touch `projects.updated_at`; decide in API-6 whether saving should move a project to the top of the list.

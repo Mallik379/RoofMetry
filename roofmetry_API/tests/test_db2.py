@@ -115,10 +115,12 @@ def test_project_needs_an_existing_company(session):
         session.flush()
 
 
-def test_one_image_per_project(session):
+def test_one_selected_image_per_project(session):
+    """DB-2 allowed one image per project. From DB-6 on, a project may have several
+    photos, but still only one selected image is measured."""
     project = make_project(session)
     make_image(session, project)
-    with pytest.raises(IntegrityError, match="images_project_id_key"):
+    with pytest.raises(IntegrityError, match="images_one_selected"):
         make_image(session, project)
 
 
