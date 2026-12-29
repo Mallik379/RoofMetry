@@ -334,6 +334,11 @@
 - Going down keeps the buildings as ordinary projects and deletes the reports of groups, because the older table cannot hold them.
 - Deleting a group in the database leaves the files of its buildings on disk. API-23 has to delete those.
 
+### DB-10: Customer requests, websites and prices
+- Migration `0010`: tables `customer_prices`, `websites`, `requests` (model `CustomerRequest`); switches on the company; `projects.customer_user_id`; `measurements.automatic` for results no person confirmed.
+- Done when: a domain can be verified by only one company at a time - yes, also when two try at the same moment; a request keeps its price after the price list changes - yes.
+- A request stays when its project, website or customer account is deleted.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

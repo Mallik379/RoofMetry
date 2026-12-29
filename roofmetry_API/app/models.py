@@ -19,7 +19,14 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import BYTEA, DOUBLE_PRECISION, JSONB, TIMESTAMP, UUID
+from sqlalchemy.dialects.postgresql import (
+    ARRAY,
+    BYTEA,
+    DOUBLE_PRECISION,
+    JSONB,
+    TIMESTAMP,
+    UUID,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 DEFAULT_COMPANY_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
@@ -90,6 +97,11 @@ class Company(Base):
     brand_colour: Mapped[str] = _words("#1b1d1a")
     contact: Mapped[str] = _words()
     logo_key: Mapped[str | None] = mapped_column(Text)
+    # Requests from customers (DB-10): who is told, and what happens by itself.
+    notify_email: Mapped[str] = _words()
+    customer_reports: Mapped[bool] = _flag()
+    customer_payment: Mapped[bool] = _flag()
+    auto_confirm: Mapped[bool] = _flag()
 
 
 class Project(Base):
@@ -108,6 +120,11 @@ class Project(Base):
             "group_label",
             unique=True,
             postgresql_where=text("group_id IS NOT NULL"),
+        ),
+        Index(
+            "projects_customer",
+            "customer_user_id",
+            postgresql_where=text("customer_user_id IS NOT NULL"),
         ),
         Index("projects_company", "company_id", text("updated_at DESC")),
     )
@@ -137,6 +154,8 @@ class Project(Base):
     # One building of a group (DB-9), with its label there, such as "Building B".
     group_id: Mapped[uuid.UUID | None] = _ref("building_groups.id")
     group_label: Mapped[str] = _words()
+    # The customer who asked for it and may see it (DB-10).
+    customer_user_id: Mapped[uuid.UUID | None] = _ref("users.id", "SET NULL")
 
 
 class Image(Base):
@@ -286,6 +305,8 @@ class Measurement(Base):
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")
     )
+    # True when no person confirmed it (API-27).
+    automatic: Mapped[bool] = _flag()
 
 
 class Location(Base):
@@ -499,4 +520,107 @@ class BuildingGroup(Base):
     name: Mapped[str] = mapped_column(Text, nullable=False)
     address: Mapped[str] = _words()
     customer_name: Mapped[str] = _words()
+    created_at: Mapped[datetime] = _now()
+
+
+# --- DB-10: customer requests, websites and prices ----------------------------------------
+
+
+class CustomerPrice(Base):
+    """What a company asks its own customers for a product, in the smallest unit of money."""
+
+    __tablename__ = "customer_prices"
+    __table_args__ = (
+        CheckConstraint(
+            "product IN ('roof', 'commercial', 'gutter', 'fascia', 'siding', 'drawing')",
+            name="customer_prices_product_check",
+        ),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'", name="customer_prices_currency_check"),
+        CheckConstraint("amount_minor > 0", name="customer_prices_amount_minor_check"),
+    )
+
+    company_id: Mapped[uuid.UUID] = _ref("companies.id", primary_key=True)
+    product: Mapped[str] = mapped_column(Text, primary_key=True)
+    currency: Mapped[str] = mapped_column(Text, nullable=False)
+    amount_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class Website(Base):
+    """Where customers send requests: a form on the company's own site, or a page here."""
+
+    __tablename__ = "websites"
+    __table_args__ = (
+        UniqueConstraint("company_id", "domain"),
+        CheckConstraint("kind IN ('site', 'page')", name="websites_kind_check"),
+        CheckConstraint("domain = lower(domain)", name="websites_domain_check"),
+        CheckConstraint("slug ~ '^[a-z0-9][a-z0-9-]{2,59}$'", name="websites_slug_check"),
+        CheckConstraint(
+            "(kind = 'site') = (domain IS NOT NULL) AND (kind = 'page') = (slug IS NOT NULL)",
+            name="websites_check",
+        ),
+        # A domain is verified for one company at a time.
+        Index(
+            "websites_one_owner",
+            "domain",
+            unique=True,
+            postgresql_where=text("verified_at IS NOT NULL AND NOT disabled"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    company_id: Mapped[uuid.UUID] = _ref("companies.id", nullable=False)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    domain: Mapped[str | None] = mapped_column(Text)
+    slug: Mapped[str | None] = mapped_column(Text, unique=True)
+    # Stands openly in the page of the website, so it is not a secret.
+    public_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    verify_token: Mapped[str] = mapped_column(Text, nullable=False)
+    verified_at: Mapped[datetime | None] = _time()
+    checked_at: Mapped[datetime | None] = _time()
+    failed_checks: Mapped[int] = _count()
+    products: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default=text("'{roof}'")
+    )
+    auto_prepare: Mapped[bool] = _flag()
+    disabled: Mapped[bool] = _flag()
+    created_at: Mapped[datetime] = _now()
+
+
+class CustomerRequest(Base):
+    """A customer asks for a measurement. The price is fixed when it is sent."""
+
+    __tablename__ = "requests"
+    __table_args__ = (
+        CheckConstraint("cardinality(products) >= 1", name="requests_products_check"),
+        CheckConstraint("lon BETWEEN -180 AND 180", name="requests_lon_check"),
+        CheckConstraint("lat BETWEEN -85 AND 85", name="requests_lat_check"),
+        CheckConstraint("length(note) <= 1000", name="requests_note_check"),
+        CheckConstraint("amount_minor > 0", name="requests_amount_minor_check"),
+        CheckConstraint("(currency IS NULL) = (amount_minor IS NULL)", name="requests_check"),
+        Index("requests_company", "company_id", text("created_at DESC")),
+        Index("requests_project", "project_id", postgresql_where=text("project_id IS NOT NULL")),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    company_id: Mapped[uuid.UUID] = _ref("companies.id", nullable=False)
+    website_id: Mapped[uuid.UUID | None] = _ref("websites.id", "SET NULL")
+    customer_user_id: Mapped[uuid.UUID | None] = _ref("users.id", "SET NULL")
+    products: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    address: Mapped[str] = mapped_column(Text, nullable=False)
+    lon: Mapped[float | None] = mapped_column(DOUBLE_PRECISION)
+    lat: Mapped[float | None] = mapped_column(DOUBLE_PRECISION)
+    building: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    building_id: Mapped[str | None] = mapped_column(Text)
+    upload_key: Mapped[str | None] = mapped_column(Text)
+    upload_name: Mapped[str | None] = mapped_column(Text)
+    note: Mapped[str] = _words()
+    contact_name: Mapped[str] = mapped_column(Text, nullable=False)
+    contact_email: Mapped[str] = mapped_column(Text, nullable=False)
+    contact_phone: Mapped[str] = _words()
+    consent_at: Mapped[datetime] = _time(nullable=False)
+    currency: Mapped[str | None] = mapped_column(Text)
+    amount_minor: Mapped[int | None] = mapped_column(Integer)
+    paid_at: Mapped[datetime | None] = _time()
+    project_id: Mapped[uuid.UUID | None] = _ref("projects.id", "SET NULL")
+    erased_at: Mapped[datetime | None] = _time()
     created_at: Mapped[datetime] = _now()
