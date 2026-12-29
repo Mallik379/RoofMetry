@@ -1155,6 +1155,8 @@ progress {
 
 .letter circle {
   fill: var(--ink);
+  stroke: #fff;
+  stroke-width: 1.5;
 }
 
 .letter text {
@@ -1486,4 +1488,253 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+/* --- results --- */
+
+.panel h2.small {
+  font-size: 18px;
+}
+
+.big-area {
+  font-size: 52px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.big-area span {
+  font-size: 24px;
+}
+
+.stacked,
+.figures dd {
+  display: flex;
+  flex-direction: column;
+}
+
+.outdated .big-area,
+.outdated .figures {
+  opacity: 0.45;
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 12px;
+  margin: 16px 0 0;
+}
+
+.figures dt {
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.figures dd {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 500;
+}
+
+.figures small {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.waste {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.waste label {
+  flex: 1;
+}
+
+.waste input {
+  width: 80px;
+  text-align: right;
+}
+
+.advice.good {
+  display: flex;
+  gap: 14px;
+  color: #0b4a29;
+}
+
+.issues,
+.versions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.issues li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 14px;
+  border-left: 5px solid var(--yellow);
+  border-radius: var(--radius);
+  background: var(--grey);
+}
+
+.issues li.blocker {
+  border-color: var(--red);
+}
+
+.issues button {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.issues button:hover,
+.issues .go {
+  text-decoration: underline;
+}
+
+.issues .go {
+  font-weight: 600;
+}
+
+.versions li {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-top: 1px solid #d5d6d1;
+}
+
+.versions small {
+  display: block;
+  font-size: 15px;
+}
+
+.numbers {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.numbers th,
+.numbers td {
+  padding: 10px 0;
+  border-bottom: 1px solid #d5d6d1;
+  font-weight: 400;
+  text-align: right;
+}
+
+.numbers th:first-child {
+  text-align: left;
+}
+
+.numbers thead th {
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.numbers td.strong {
+  font-weight: 600;
+}
+
+.line-sample {
+  margin-right: 6px;
+}
+
+/* --- print view --- */
+
+.print {
+  min-height: 100vh;
+  padding: 24px;
+  background: var(--grey);
+}
+
+.print-bar {
+  display: flex;
+  justify-content: space-between;
+  max-width: 816px;
+  margin: 0 auto 20px;
+}
+
+.sheet {
+  max-width: 816px;
+  margin: 0 auto;
+  padding: 40px;
+  background: #fff;
+}
+
+.sheet header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 16px;
+  border-bottom: 3px solid var(--ink);
+}
+
+.sheet header > div:last-child {
+  text-align: right;
+}
+
+.sheet .figures {
+  grid-template-columns: repeat(4, auto);
+  margin-bottom: 20px;
+}
+
+.sheet .big-area {
+  font-size: 32px;
+}
+
+.diagram {
+  display: block;
+  width: 100%;
+}
+
+.diagram .section {
+  fill: #f1f1ed;
+}
+
+.tables {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 48px;
+  align-items: start;
+  margin-bottom: 28px;
+}
+
+@page {
+  margin: 12mm;
+}
+
+@media print {
+  .print-bar {
+    display: none;
+  }
+
+  .print,
+  .sheet {
+    min-height: 0;
+    max-width: none;
+    padding: 0;
+    background: none;
+  }
+
+  .sheet {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .sheet .figures,
+  .numbers tr,
+  .diagram {
+    break-inside: avoid;
+  }
+}
+
+.panel .numbers tbody tr:last-child > * {
+  border-bottom: 0;
 }

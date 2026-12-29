@@ -5,26 +5,29 @@ import { Icon } from '../components/Icon.tsx'
 import { ImageViewer } from '../viewer/ImageViewer.tsx'
 import type { Point } from '../viewer/view.ts'
 import { useViewer } from '../viewer/useViewer.ts'
-import { EditorContext, useKeys, type EditorParts, type StepId, type Tool } from './context.ts'
+import { EditorContext, STEP_NAMES, useKeys, type EditorParts, type StepId, type Tool } from './context.ts'
 import { CheckStep } from './CheckStep.tsx'
 import { DrawStep } from './DrawStep.tsx'
 import { openEdges } from './hidden.ts'
 import { edgesOf } from './outline.ts'
 import { PitchStep } from './PitchStep.tsx'
+import { ResultsStep } from './ResultsStep.tsx'
 import { SaveLine } from './SaveLine.tsx'
 import { ScaleStep } from './ScaleStep.tsx'
 import type { StoreState } from './store.ts'
 import { hasDirection } from './slopes.ts'
 import { useStore } from './useStore.ts'
 
-const STEPS: { id: StepId; name: string; Panel: () => React.ReactNode }[] = [
-  { id: 'scale', name: 'Scale', Panel: ScaleStep },
-  { id: 'draw', name: 'Draw', Panel: DrawStep },
-  { id: 'pitch', name: 'Pitch', Panel: PitchStep },
-  { id: 'check', name: 'Check edges', Panel: CheckStep },
+const STEPS: { id: StepId; Panel: () => React.ReactNode }[] = [
+  { id: 'scale', Panel: ScaleStep },
+  { id: 'draw', Panel: DrawStep },
+  { id: 'pitch', Panel: PitchStep },
+  { id: 'check', Panel: CheckStep },
+  { id: 'results', Panel: ResultsStep },
 ]
 
-function isDone(step: StepId, { outline, result }: StoreState): boolean {
+function isDone(step: StepId, { outline, result, status, save }: StoreState): boolean {
+  if (step === 'results') return status === 'confirmed' && save === 'saved'
   if (step === 'scale') return outline.references.length >= 2
   const drawn = outline.sections.length > 0
   if (step === 'draw') return drawn
@@ -83,7 +86,7 @@ export function Editor({ project, image }: { project: ProjectDetail; image: Proj
                 onClick={() => goTo(s.id)}
               >
                 {isDone(s.id, state) && s !== step && <Icon name="check" size={16} />}
-                {s.name}
+                {STEP_NAMES[s.id]}
               </button>
             ))}
           </nav>
@@ -107,7 +110,7 @@ export function Editor({ project, image }: { project: ProjectDetail; image: Proj
         >
           <g ref={setLayer} />
         </ImageViewer>
-        <aside className="panel" aria-label={step.name} key={step.id}>
+        <aside className="panel" aria-label={STEP_NAMES[step.id]} key={step.id}>
           {image.page_count > 1 && state.revision === 0 && state.save === 'saved' && (
             <p className="soft">
               Page {image.page} of {image.page_count}.{' '}

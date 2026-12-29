@@ -1,11 +1,14 @@
 /** The drawn roof over the image. */
 import type { Viewer } from '../viewer/useViewer.ts'
-import { toScreen, type Point } from '../viewer/view.ts'
+import type { Point } from '../viewer/view.ts'
 import { formatLength, type Units } from '../units.ts'
 import { Label, Line, middle } from './marks.tsx'
 import { contains, distance, middleOf, pointsOf, type Edge } from './outline.ts'
 import { downhillOf, TYPE_NAMES } from './slopes.ts'
 import type { EdgeResult, Outline, Result, Section } from './types.ts'
+
+/** Where to draw: the viewer, or the sheet of the print view. */
+export type Canvas = Pick<Viewer, 'view' | 'toScreen'>
 
 /** What the server measured for an edge; null when the edge has been moved since. */
 export function resultOf(edge: Edge, result: Result | null): EdgeResult | null {
@@ -31,12 +34,12 @@ export function labelAway(outline: Outline, edge: Edge, text: string): Point {
 }
 
 export function SectionShape({ viewer, outline, section, selected }: {
-  viewer: Viewer
+  viewer: Canvas
   outline: Outline
   section: Section
   selected?: boolean
 }) {
-  const points = pointsOf(outline, section).map((p) => toScreen(viewer.view, p))
+  const points = pointsOf(outline, section).map(viewer.toScreen)
   return (
     <polygon
       className={selected ? 'section selected' : 'section'}
@@ -46,11 +49,11 @@ export function SectionShape({ viewer, outline, section, selected }: {
 }
 
 export function SectionLetter({ viewer, outline, section }: {
-  viewer: Viewer
+  viewer: Canvas
   outline: Outline
   section: Section
 }) {
-  const p = toScreen(viewer.view, middleOf(pointsOf(outline, section)))
+  const p = viewer.toScreen(middleOf(pointsOf(outline, section)))
   return (
     <g className="letter" transform={`translate(${p.x} ${p.y})`}>
       <circle r="16" />
@@ -63,7 +66,7 @@ export function SectionLetter({ viewer, outline, section }: {
 
 /** Black lines with their flat lengths, for the step Draw. */
 export function PlainEdges({ viewer, outline, edges, result, units, labels }: {
-  viewer: Viewer
+  viewer: Canvas
   outline: Outline
   edges: Edge[]
   result: Result | null
@@ -87,13 +90,15 @@ export function PlainEdges({ viewer, outline, edges, result, units, labels }: {
 }
 
 /** Lines in the colour and pattern of their type, with type and length. */
-export function TypedEdges({ viewer, outline, edges, result, units, chosen }: {
-  viewer: Viewer
+export function TypedEdges({ viewer, outline, edges, result, units, chosen, short }: {
+  viewer: Canvas
   outline: Outline
   edges: Edge[]
   result: Result | null
   units: Units
   chosen?: string | null
+  /** Only the lengths, but all of them, for the print view. */
+  short?: boolean
 }) {
   const all = edges.map((e) => ({ edge: e, found: resultOf(e, result) }))
   return (
@@ -116,10 +121,10 @@ export function TypedEdges({ viewer, outline, edges, result, units, chosen }: {
         )
       })}
       {all.map(({ edge, found }) => {
-        const text = found && edgeLabel(found, outline, units)
+        const text = found && edgeLabel(found, outline, units, short)
         if (!text) return null
         const room = distance(edge.a, edge.b) * viewer.view.scale
-        if (room < labelWidth(text) * 0.6 && chosen !== edge.key) return null
+        if (!short && room < labelWidth(text) * 0.6 && chosen !== edge.key) return null
         return (
           <Label
             key={edge.key}
@@ -135,11 +140,11 @@ export function TypedEdges({ viewer, outline, edges, result, units, chosen }: {
   )
 }
 
-function edgeLabel(found: EdgeResult, outline: Outline, units: Units): string | null {
+function edgeLabel(found: EdgeResult, outline: Outline, units: Units, short = false): string | null {
   // Without a pitch only the flat length is known.
   const length = found.length_m ?? found.plan_length_m
   const parts = [
-    found.type && TYPE_NAMES[found.type],
+    !short && found.type && TYPE_NAMES[found.type],
     length !== null && formatLength(length, units),
     outline.edge_notes[found.key]?.review === 'estimated' && 'est.',
   ].filter(Boolean)
@@ -150,7 +155,7 @@ const ARROW_PX = 58
 const ARROW_ASIDE_PX = 36
 
 /** Where the arrow of a section starts and ends, in screen pixels. */
-export function arrowOf(viewer: Viewer, outline: Outline, section: Section) {
+export function arrowOf(viewer: Canvas, outline: Outline, section: Section) {
   const d = downhillOf(outline, section)
   if (!d || section.pitch12 === 0) return null
   const m = viewer.toScreen(middleOf(pointsOf(outline, section)))
@@ -160,7 +165,7 @@ export function arrowOf(viewer: Viewer, outline: Outline, section: Section) {
 
 /** The way water runs. */
 export function Arrow({ viewer, outline, section }: {
-  viewer: Viewer
+  viewer: Canvas
   outline: Outline
   section: Section
 }) {

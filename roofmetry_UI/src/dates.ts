@@ -1,3 +1,7 @@
+/** "December 28, 2026" */
+export const formatDay = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
+
 /** "Today, 10:42", "Yesterday", "Dec 23" or "Dec 23, 2024", in the person's own time zone. */
 export function formatChange(iso: string, now = new Date()): string {
   const then = new Date(iso)

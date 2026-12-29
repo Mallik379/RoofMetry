@@ -39,7 +39,7 @@ export const test = base.extend<{ account: Account }>({
 export async function makeProject(
   request: APIRequestContext,
   file: Buffer,
-  fields: { name?: string; source_kind?: 'photo' | 'drawing'; display_units?: 'ft' | 'm' } = {},
+  fields: { name?: string; address?: string; source_kind?: 'photo' | 'drawing'; display_units?: 'ft' | 'm' } = {},
 ): Promise<string> {
   const answer = await request.post(`${process.env.UI_URL}/api/projects`, {
     multipart: {

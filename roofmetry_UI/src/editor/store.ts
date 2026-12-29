@@ -201,6 +201,24 @@ export class EditorStore {
     this.replace(await this.backend.load())
   }
 
+  /** Confirms exactly what is on the screen. Null when that is not possible now; the state
+   * then says why. */
+  async confirm<T>(send: (revision: number) => Promise<T>): Promise<T | null> {
+    await this.saveNow()
+    if (this.unsaved || this.current.save !== 'saved') return null
+    const { revision } = this.current
+    const same = () => this.current.revision === revision && !this.unsaved
+    try {
+      const answer = await send(revision)
+      if (same()) this.set({ status: 'confirmed' })
+      return answer
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== 'revision_conflict' || !same()) throw error
+      this.set({ save: 'conflict', message: error.message })
+      return null
+    }
+  }
+
   /** The person chose to give up what is not saved. */
   close(): void {
     this.closed = true

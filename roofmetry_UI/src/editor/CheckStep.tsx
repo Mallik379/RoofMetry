@@ -313,6 +313,9 @@ export function CheckStep() {
         </button>
       </section>
       {estimated > 0 && <p>Estimated so far: {formatLength(estimated, units)}</p>}
+      <button type="button" className="button dark wide" onClick={() => goTo('results')}>
+        Next, see the results
+      </button>
     </>
   )
 }

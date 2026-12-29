@@ -28,7 +28,7 @@ export async function getProject(page: Page, id: string) {
   return answer.json()
 }
 
-/** The gable of the API-5 table, 10 × 8 m at 40 pixels per metre, with two known lengths.
+/** The gable of the API-5 table, 10 Ã— 8 m at 40 pixels per metre, with two known lengths.
  * Its upper left corner is at 200, 200. */
 export const GABLE = {
   references: [

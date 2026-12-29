@@ -5,7 +5,15 @@ import type { Viewer } from '../viewer/useViewer.ts'
 import type { Point } from '../viewer/view.ts'
 import type { EditorStore, StoreState } from './store.ts'
 
-export type StepId = 'scale' | 'draw' | 'pitch' | 'check'
+export const STEP_NAMES: Record<StepId, string> = {
+  scale: 'Scale',
+  draw: 'Draw',
+  pitch: 'Pitch',
+  check: 'Check edges',
+  results: 'Results',
+}
+
+export type StepId = 'scale' | 'draw' | 'pitch' | 'check' | 'results'
 
 export interface Tool extends ToolEvents {
   cursor?: string

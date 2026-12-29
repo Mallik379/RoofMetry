@@ -1,5 +1,6 @@
 /** Things drawn over the image, in screen pixels. */
 import { useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import type { Canvas } from './RoofLines.tsx'
 import type { Viewer } from '../viewer/useViewer.ts'
 import { toImage, toScreen, type Point } from '../viewer/view.ts'
 
@@ -73,7 +74,7 @@ export function Handle(props: HandleProps) {
       transform={`translate(${p.x} ${p.y})`}
       onPointerDown={(event) => {
         if (event.button !== 0) return
-            event.currentTarget.setPointerCapture(event.pointerId)
+        event.currentTarget.setPointerCapture(event.pointerId)
         const from = viewer.at(event)
         drag.current = { from, grab: { x: from.x - p.x, y: from.y - p.y }, moved: false }
       }}
@@ -91,13 +92,13 @@ export function Handle(props: HandleProps) {
 
 /** A line between two image points, on a white base so it shows on any photo. */
 export function Line({ viewer, a, b, className = '' }: {
-  viewer: Viewer
+  viewer: Canvas
   a: Point
   b: Point
   className?: string
 }) {
-  const from = toScreen(viewer.view, a)
-  const to = toScreen(viewer.view, b)
+  const from = viewer.toScreen(a)
+  const to = viewer.toScreen(b)
   const place = { x1: from.x, y1: from.y, x2: to.x, y2: to.y }
   return (
     <g className={`line ${className}`}>
@@ -109,13 +110,13 @@ export function Line({ viewer, a, b, className = '' }: {
 
 /** A small sign. `away` moves it from its place, in screen pixels. */
 export function Label({ viewer, at, text, away = { x: 0, y: 0 }, className = '' }: {
-  viewer: Viewer
+  viewer: Canvas
   at: Point
   text: string
   away?: Point
   className?: string
 }) {
-  const p = toScreen(viewer.view, at)
+  const p = viewer.toScreen(at)
   const width = text.length * 7.7 + 20
   return (
     <g className={`label ${className}`} transform={`translate(${p.x + away.x} ${p.y + away.y})`}>

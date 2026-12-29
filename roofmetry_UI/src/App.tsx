@@ -4,6 +4,7 @@ import { AuthProvider } from './auth/AuthProvider.tsx'
 import { ChoosePagePage } from './pages/ChoosePagePage.tsx'
 import { NewProjectPage } from './pages/NewProjectPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
+import { PrintPage } from './pages/PrintPage.tsx'
 import { ProjectPage } from './pages/ProjectPage.tsx'
 import { ProjectsPage } from './pages/ProjectsPage.tsx'
 import { StatusPage } from './pages/StatusPage.tsx'
@@ -17,6 +18,7 @@ export function App() {
         <Route path="sign-in" element={<SignInPage />} />
         <Route path="sign-up" element={<SignUpPage />} />
         <Route element={<SignedInOnly />}>
+          <Route path="projects/:id/print" element={<PrintPage />} />
           <Route element={<AppShell />}>
             <Route index element={<Navigate to="/projects" replace />} />
             <Route path="projects" element={<ProjectsPage />} />

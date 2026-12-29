@@ -137,3 +137,39 @@ test('the stored form may lack notes of edges that are gone, nothing else', () =
   expect(isStoredForm(EMPTY_OUTLINE, sent)).toBe(false)
   expect(isStoredForm(sent, { ...EMPTY_OUTLINE, waste_pct: 11 })).toBe(false)
 })
+
+test('confirming saves first, confirms that revision, and any change is a draft again', async () => {
+  const { store } = setUp()
+  store.change(waste(11))
+  const send = vi.fn(async (revision: number) => revision)
+  expect(await store.confirm(send)).toBe(1)
+  expect(store.get().status).toBe('confirmed')
+  store.change(waste(12))
+  await vi.advanceTimersByTimeAsync(600)
+  expect(store.get()).toMatchObject({ status: 'draft', revision: 2 })
+})
+
+test('a change made while confirming is not called confirmed', async () => {
+  const { store } = setUp()
+  await store.confirm(async () => store.change(waste(12)))
+  expect(store.get().status).toBe('draft')
+})
+
+test('confirming a drawing that changed elsewhere asks the person', async () => {
+  const { store } = setUp()
+  const refuse = async () => {
+    throw new ApiError(409, 'revision_conflict', 'Changed.')
+  }
+  expect(await store.confirm(refuse)).toBeNull()
+  expect(store.get().save).toBe('conflict')
+})
+
+test('nothing is confirmed while the last change cannot be saved', async () => {
+  const { store, save } = setUp()
+  save.mockRejectedValue(unreachable())
+  store.change(waste(11))
+  const send = vi.fn(async () => 1)
+  expect(await store.confirm(send)).toBeNull()
+  expect(send).not.toHaveBeenCalled()
+  store.close()
+})

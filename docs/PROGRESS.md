@@ -304,6 +304,13 @@
 - Estimated edges are hollow lines with "est." on the label.
 - Done when: a browser test uploads a photo with a blacked-out corner, sees the two edges flagged, resolves them and finds the estimated 10.00 m in the totals - yes. 86 unit and 22 browser tests pass in all.
 
+### UI-8: Results and confirming
+- The step "Results" shows roof area first, then flat area, squares, area with waste, lengths by type (with the estimated part beside each), and area by pitch. A missing number says "Not available yet" and why, never 0. While a change is being saved the old numbers are dimmed.
+- "Left to do" and "Please check" list the server's items in plain words (`src/editor/issues.ts`), without ids of edges. An item zooms to its place, and "Go to ..." opens the step where it can be settled.
+- Confirming saves first and confirms exactly the revision on the screen (`EditorStore.confirm`). Afterwards version and date are shown. Any change starts a new draft and says so.
+- The print view (`/projects/:id/print`) has the diagram, the numbers, and a note about estimated edges. A project that is not confirmed prints as "Draft, not confirmed". Only the latest state can be printed; the API gives no full copy of older versions.
+- Done when: one browser test runs upload, two known lengths, drawing a gable, pitches, resolving the edges and confirming, and the area is within 1% of the known 89.44 m² - yes. 94 unit and 25 browser tests pass in all.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.
