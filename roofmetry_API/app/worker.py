@@ -4,7 +4,7 @@
     python -m app.worker --once     # prepares at most one project, then ends
 
 It claims one waiting `locations` row at a time and goes through the steps
-`photos`, `heights` and `drawing` (API-13 and API-14 fill in the last two).
+`photos`, `heights` and `drawing` (API-14 fills in the last one).
 A project left `running` for 10 minutes is claimed again (app/preparation.py).
 
 Stopping it at any moment is safe: a step's results are stored in one transaction
@@ -28,8 +28,10 @@ from app.grid import grid_for
 from app.models import Image, Location
 from app.photos import WAITS_S, collect, png_quality
 from app.preparation import claim_next_location
+from app.roof_heights import find_roof
 from app.settings import get_settings
 from app.sources import PHOTO_SOURCES, PhotoSource
+from app.sources.lidar import HeightSource, height_sources, official_elevation
 from app.storage import LocalStorage
 
 log = logging.getLogger("app.worker")
@@ -54,12 +56,16 @@ class Worker:
         sources: list[PhotoSource],
         waits: tuple[float, ...] = WAITS_S,
         today: Callable[[], date] = date.today,
+        height_sources: list[HeightSource] | None = None,
+        elevation: Callable[[float, float], float | None] = official_elevation,
     ) -> None:
         self.sessions = sessions
         self.storage = storage
         self.sources = sources
         self.waits = waits
         self.today = today  # a photo's age counts in its rating
+        self.height_sources = height_sources  # None: the heights step is left out
+        self.elevation = elevation
 
     # --- the loop -----------------------------------------------------------------------
 
@@ -93,7 +99,7 @@ class Worker:
                 project_id,
                 attempt,
                 "failed",
-                "Something went wrong while collecting the photos. Try again.",
+                "Something went wrong while preparing this project. Try again.",
             )
         return True
 
@@ -101,9 +107,9 @@ class Worker:
 
     def prepare(self, project_id: uuid.UUID, attempt: int) -> None:
         with self.sessions() as s:
-            done_before = s.get(Location, project_id).prep_step
+            location = s.get(Location, project_id)
+            done_before, note = location.prep_step, location.prep_error
         start = STEPS.index(done_before) if done_before in STEPS else 0
-        note = None
         for i in range(start, len(STEPS)):
             step = STEPS[i]
             with self.sessions() as s:
@@ -116,7 +122,9 @@ class Worker:
                 s.commit()
             if step == "photos":
                 note = self._photos(project_id, attempt, next_step=STEPS[i + 1])
-            # "heights" (API-13) and "drawing" (API-14) have nothing to do yet.
+            elif step == "heights" and self.height_sources is not None:
+                note = self._heights(project_id, attempt, next_step=STEPS[i + 1])
+            # "drawing" (API-14) has nothing to do yet.
         self._finish(project_id, attempt, "ready", note)
 
     def _photos(self, project_id: uuid.UUID, attempt: int, next_step: str) -> str | None:
@@ -173,9 +181,41 @@ class Worker:
                         captured_to=photo.found.captured_to,
                     )
                 )
-            s.get(Location, project_id).prep_step = next_step
+            note = collected.note() or had_note
+            location = s.get(Location, project_id)
+            location.prep_step, location.prep_error = next_step, note
             s.commit()
-        return collected.note() or had_note
+        return note
+
+    def _heights(self, project_id: uuid.UUID, attempt: int, next_step: str) -> str | None:
+        with self.sessions() as s:
+            location = s.get(Location, project_id)
+            lon, lat, building = location.lon, location.lat, location.building
+            had_note = location.prep_error
+        found = find_roof(
+            lon,
+            lat,
+            grid_for(lon, lat, building),
+            building,
+            self.height_sources,
+            self.waits,
+            on_progress=lambda: self._heartbeat(project_id, attempt),
+            today=self.today(),
+            elevation=self.elevation,
+        )
+        if not found.roof and found.down:
+            # Never report a source that is down as "no heights here". The photos stay.
+            raise StepFailed(
+                "The photos are ready, but the roof heights could not be read right now. "
+                "Try again later, or enter the pitches yourself."
+            )
+        note = " ".join(n for n in (had_note, found.note()) if n) or None
+        with self.sessions() as s:
+            location = self._mine(s, project_id, attempt)
+            location.heights = found.as_json()
+            location.prep_step, location.prep_error = next_step, note
+            s.commit()
+        return note
 
     # --- helpers ------------------------------------------------------------------------
 
@@ -213,10 +253,8 @@ class Worker:
         log.info("project %s is %s", project_id, status)
 
 
-def load_sources(path: str | None) -> list[PhotoSource]:
-    """PHOTO_SOURCES, or another list given as "module:name" (used by tests)."""
-    if not path:
-        return PHOTO_SOURCES
+def load_sources(path: str) -> list:
+    """A list of sources given as "module:name" (used by tests)."""
     module, _, name = path.partition(":")
     return getattr(importlib.import_module(module), name)
 
@@ -226,14 +264,15 @@ def main(argv: list[str] | None = None) -> None:
         prog="python -m app.worker", description=__doc__.split("\n")[0]
     )
     parser.add_argument("--once", action="store_true", help="prepare at most one project")
-    parser.add_argument("--sources", help='another source list, as "module:name"')
+    parser.add_argument("--sources", help='other photo sources, as "module:name"; no heights')
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     settings = get_settings()
     worker = Worker(
         sessionmaker(get_engine(), expire_on_commit=False),
         LocalStorage(settings.STORAGE_DIR),
-        load_sources(args.sources),
+        load_sources(args.sources) if args.sources else PHOTO_SOURCES,
+        height_sources=None if args.sources else height_sources(settings.STORAGE_DIR),
     )
     log.info("worker started with %d photo sources", len(worker.sources))
     try:

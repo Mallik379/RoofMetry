@@ -201,7 +201,25 @@
 - Tried with the real server and worker on a Lexington address (25 s, 3 photos); the test project was deleted again. The script was tried on five real addresses.
 - 526 tests pass in all (run in four groups at once, the two speed tests alone).
 
+### API-13: Roof heights and pitch
+- Written fresh: the old code is not on this computer. So "the ported tests pass" does not apply; `tests/test_api13.py` has 60 new tests instead. The pass rates of the old engine in the plan say nothing about this one.
+- `app/sources/lidar.py`: Kentucky's own surveys (phase 3 and 2, found through the state's tile index) and USGS 3DEP (the public Entwine files). Only the blocks around the building are read, 5 to 15 s. The list of USGS areas (9 MB) is kept for 30 days in `data/usgs3dep/`. Kentucky's phase 1 (2010) is left out: too few points.
+- `app/heights/`: plain functions. `planes.py` finds flat faces, `shapes.py` cuts the building outline where faces meet, `engine.py` has `roof_from_heights`. Each face has corners in metres on the project's grid, pitch, downhill direction (0 is north, 90 east, `null` when flat), its number of points, and its plane (API-14 needs that to see steps).
+- Points can lie up to 2 m beside the map outline; they are moved onto it, so the photo's shift from API-12 fits the faces.
+- Height units: a file that names its unit is believed (Kentucky phase 3). Otherwise the ground is compared with the official USGS elevation. **Kentucky's 2019 files are in feet and do not say so**; read as metres, a real 4/12 roof became 13/12. When the unit cannot be told, there are no faces.
+- Flight dates come from the laser points' own clock. Files that only hold seconds of the week give the year of the index (Kentucky), or no date.
+- Newest flight first, an older one only when the newer is too thin or shows no clear faces. When the newest shows no roof, no older one is used: the roof may be gone.
+- No faces is a normal result: the project is `ready`, `heights` is `null`, and `prep.error` says why and asks for the pitch by hand. When a height source is down, the step is `failed`, the photos stay, and `POST .../prepare` tries only the heights again.
+- `location.heights` answers `provider`, `captured`, `captured_from`, `captured_to`, `attribution`. `captured` is `null` when no single day is known. The faces stay in `locations.heights` for API-14.
+- `scripts/check_heights.py` prints the faces for a list of addresses and draws them on the newest photo.
+- New libraries: `laspy` (BSD) and `lazrs` (MIT).
+- Done when: a made-up 6/12 gable gives two opposite faces of 6 within 0.1 - yes (also turned by 17, 45 and 90 degrees); no heights or too thin gives a reason and no pitch - yes; the ported tests - not possible, see above.
+- Tried on real addresses. On a Lexington house the faces came out at about 4/12 in three surveys from different flights. Louisville and Springfield gave faces; Trenton was refused as too thin (about 2 points per square metre). With the real server and worker: ready in 35 s. The test project was deleted again.
+- 586 tests pass in all (five groups at once, the two speed tests alone).
+
 ## Open
+
+- The height limits (`planes.py`, `shapes.py`, `engine.py`) are starting values, tried on seven addresses. Tall buildings, row houses and roofs under trees give untidy faces. Compare more houses with `scripts/check_heights.py`.
 
 - **The photo pick and the line-up need a check by eye.** On five real addresses: Trenton and Springfield looked right. Lexington (a tall building that leans in the photo) picks 2019, although 2024 looks better. In Burlington the 2024 line-up is on the wrong lines, although its `match` is 1.81, so 1.3 may be too low. Run `scripts/rate_photos.py` on more ordinary houses before changing limits.
 
@@ -210,7 +228,7 @@
 - Terms to check before selling reports: Palm Beach County and Florida state none. Missouri's CC BY 4.0 comes from the plan; the service itself shows no licence.
 - The credit line and terms of KyFromAbove come from the plan; its own website showed no terms when checked. Overture's US addresses carry source-by-source terms (National Address Database). Check both before selling reports.
 - Overture's index has to be built every month (see API-10).
-- Next modules: API-9 (accounts), API-13 (roof heights and pitch).
+- Next modules: API-9 (accounts), API-14 (the automatic drawing).
 - `measurements.source` stays `{}` until API-14 fills it when confirming.
 - The API-7 limits have only been tried on made-up pictures. Run `scripts/edge_check.py` on real photos and tune them.
 - On GitHub both `main` and `develop` exist. Make `main` the default branch there, then delete `develop`.

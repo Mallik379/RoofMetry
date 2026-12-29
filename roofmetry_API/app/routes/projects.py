@@ -184,6 +184,10 @@ def _selected_image(db: Session, project_id: uuid.UUID) -> Image | None:
     ).scalar_one_or_none()
 
 
+# The faces themselves stay in the database: the automatic drawing (API-14) uses them.
+HEIGHT_FACTS = ("provider", "captured", "captured_from", "captured_to", "attribution")
+
+
 def _location_out(location: Location | None) -> LocationOut | None:
     if location is None:
         return None
@@ -193,7 +197,7 @@ def _location_out(location: Location | None) -> LocationOut | None:
         prep=PrepOut(
             status=location.prep_status, step=location.prep_step, error=location.prep_error
         ),
-        heights=location.heights or None,
+        heights={k: location.heights.get(k) for k in HEIGHT_FACTS} if location.heights else None,
     )
 
 
@@ -637,7 +641,7 @@ def confirm(
 @router.post(
     "/{project_id}/prepare",
     status_code=202,
-    summary="Collect the photos of an address project again, after a failure",
+    summary="Prepare an address project again, after a failure",
 )
 def prepare_again(project_id: uuid.UUID, db: Db, company_id: CompanyId) -> ProjectDetail:
     project = get_project(db, company_id, project_id, for_update=True)

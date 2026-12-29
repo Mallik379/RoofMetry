@@ -61,3 +61,10 @@ pick with your own eyes:
     uv run python scripts/rate_photos.py "200 E Main St, Lexington, KY" --save photos/
 
 In the saved pictures yellow is the map outline, and red the outline lined up with the photo.
+
+## Roof heights and pitch (API-13)
+
+The worker reads free laser heights and suggests roof faces with their pitch. It is a
+suggestion for a person to check. To see it for an address:
+
+    uv run python scripts/check_heights.py "3308 Nantucket Dr, Lexington, KY" --save photos/

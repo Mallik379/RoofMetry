@@ -1,0 +1,204 @@
+"""Roof faces from laser heights (API-13).
+
+    roof_from_heights(points, building, place) -> Roof with faces, or with a reason
+
+Plain functions: no web, files or database, and the same input always gives the same
+answer. Positions are metres east and north on the project's grid (app/grid.py). The
+result is a suggestion for a person to check on the photo, never a measurement.
+"""
+
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+from scipy.spatial import cKDTree
+from shapely import contains_xy
+from shapely.geometry import MultiPolygon, Polygon
+
+from app.heights.planes import Plane, find_planes, local_slopes
+from app.heights.shapes import MIN_FACE_M2, fill, polygons, trace
+
+# --- limits. Starting values, tried on few real roofs. ------------------------------------
+GROUND, NOISE, WATER = 2, (7, 18), 9
+PLANTS = (3, 4, 5)
+ABOVE_GROUND_M = 2.0  # a roof is at least this high
+GROUND_WITHIN_M = 15.0
+MIN_PER_M2 = 2.0  # fewer points than this cannot show a pitch
+MIN_SEEN = 0.60  # share of the outline that must lie on a face that was found
+MAX_OFF_M = 2.0  # how far the map outline may be beside the laser points
+MAX_PITCH12 = 24.0
+FLAT_PITCH12 = 0.25  # flatter than this has no downhill direction
+MOST_POINTS = 250_000
+
+NO_GROUND = "no_ground"
+NO_ROOF = "no_roof_points"
+TOO_THIN = "too_thin"
+NO_FACES = "no_clear_faces"
+
+
+@dataclass(frozen=True)
+class Points:
+    """Laser points near the building: metres east, north and up."""
+
+    xyz: np.ndarray
+    kind: np.ndarray  # the survey's own class: 2 ground, 6 building, ...
+    last: np.ndarray  # the last echo of its pulse (earlier ones are often leaves)
+
+
+@dataclass(frozen=True)
+class Face:
+    corners: list[tuple[float, float]]  # metres east and north
+    pitch12: float
+    downhill_deg: float | None  # 0 is north, 90 is east; None when flat
+    points: int  # laser points behind it
+    plane: Plane
+
+    def as_json(self) -> dict:
+        return {
+            "corners": [[round(x, 3), round(y, 3)] for x, y in self.corners],
+            "pitch12": self.pitch12,
+            "downhill_deg": self.downhill_deg,
+            "points": self.points,
+            "plane": [round(v, 6) for v in (self.plane.a, self.plane.b, self.plane.c)],
+        }
+
+
+@dataclass(frozen=True)
+class Roof:
+    faces: list[Face] = field(default_factory=list)
+    reason: str | None = None  # why there are no faces
+    traced: bool = False  # the outline came from the points, not from the map
+    off_m: tuple[float, float] = (0.0, 0.0)  # how far the points were beside the map outline
+
+
+def ground_height(points: Points, building, place: tuple[float, float]) -> float | None:
+    """Height of the ground around the building, in the units of the points."""
+    ground = points.xyz[points.kind == GROUND]
+    if building is not None and len(ground):
+        near = contains_xy(building.buffer(GROUND_WITHIN_M), ground[:, 0], ground[:, 1])
+    else:
+        near = np.hypot(ground[:, 0] - place[0], ground[:, 1] - place[1]) < 2 * GROUND_WITHIN_M
+    return float(np.median(ground[near, 2])) if np.count_nonzero(near) >= 5 else None
+
+
+def roof_from_heights(
+    points: Points,
+    building: Polygon | MultiPolygon | None,
+    place: tuple[float, float] = (0.0, 0.0),
+) -> Roof:
+    ground = ground_height(points, building, place)
+    if ground is None:
+        return Roof(reason=NO_GROUND)
+    use = points.last & (points.xyz[:, 2] > ground + ABOVE_GROUND_M)
+    use &= ~np.isin(points.kind, (GROUND, WATER, *NOISE, *PLANTS))
+    if building is not None:
+        around = building.buffer(MAX_OFF_M + 2)
+        use &= contains_xy(around, points.xyz[:, 0], points.xyz[:, 1])
+    high = points.xyz[use]
+    if len(high) < 12:
+        return Roof(reason=NO_ROOF)
+    high = high[:: math.ceil(len(high) / MOST_POINTS)]
+    middle = np.array([*high[:, :2].mean(axis=0), ground])  # small numbers are exact numbers
+    _, rough = local_slopes(high - middle)
+    flat = rough < 0.10
+
+    off = (0.0, 0.0)
+    traced = building is None
+    if traced:
+        building = trace(high[flat, :2], place)
+        if building is None:
+            return Roof(reason=NO_ROOF)
+    else:
+        off = _beside(high[flat, :2], building)
+    # From here on the points lie on the map outline, as the photo's shift expects.
+    moved = high - np.array([off[0], off[1], 0.0])
+    inside = contains_xy(building.buffer(0.3), moved[:, 0], moved[:, 1])
+    roof = moved[inside]
+    if len(roof) < 12:
+        return Roof(reason=NO_ROOF, off_m=off)
+    if len(roof) / building.area < MIN_PER_M2:
+        # Few points because they are few everywhere, or because nothing stands here?
+        every = contains_xy(building, points.xyz[:, 0] - off[0], points.xyz[:, 1] - off[1])
+        thin = np.count_nonzero(every & points.last) / building.area < MIN_PER_M2
+        return Roof(reason=TOO_THIN if thin else NO_ROOF, off_m=off)
+
+    planes, label = find_planes(roof - middle)
+    keep = [i for i, p in enumerate(planes) if 12 * math.hypot(p.a, p.b) <= MAX_PITCH12]
+    label = np.where(np.isin(label, keep), label, -1)
+    if not keep or _seen(roof[:, :2], label, building) < MIN_SEEN:
+        return Roof(reason=NO_FACES, traced=traced, off_m=off)
+
+    x0, y0, z0 = middle
+    planes = [Plane(p.a, p.b, float(p.c + z0 - p.a * x0 - p.b * y0)) for p in planes]
+    shapes = fill(roof[:, :2], label, planes, building)
+    faces = []
+    for i, parts in shapes.items():
+        plane = planes[i]
+        mine = roof[label == i]
+        for shape in parts:
+            behind = np.count_nonzero(contains_xy(shape.buffer(0.05), mine[:, 0], mine[:, 1]))
+            if behind < 3:
+                continue
+            pitch = 12 * math.hypot(plane.a, plane.b)
+            downhill = math.degrees(math.atan2(-plane.a, -plane.b)) % 360
+            faces.append(
+                Face(
+                    corners=[(float(x), float(y)) for x, y in shape.exterior.coords[:-1]],
+                    pitch12=round(pitch, 2),
+                    downhill_deg=round(downhill, 1) if pitch >= FLAT_PITCH12 else None,
+                    points=int(behind),
+                    plane=plane,
+                )
+            )
+    if not faces:
+        return Roof(reason=NO_FACES, traced=traced, off_m=off)
+    faces.sort(key=lambda f: -f.points)
+    return Roof(faces=faces, traced=traced, off_m=off)
+
+
+def _seen(xy: np.ndarray, label: np.ndarray, building) -> float:
+    """Share of the outline that lies within 0.75 m of a point on a face."""
+    west, south, east, north = building.bounds
+    step = max(0.5, math.sqrt(building.area) / 60)
+    gx, gy = np.meshgrid(np.arange(west, east, step), np.arange(south, north, step))
+    grid = np.column_stack([gx.ravel(), gy.ravel()])
+    grid = grid[contains_xy(building.buffer(-0.5), grid[:, 0], grid[:, 1])]
+    if len(grid) == 0 or not (label >= 0).any():
+        return 0.0
+    return float(np.mean(cKDTree(xy[label >= 0]).query(grid)[0] < 0.75))
+
+
+def _beside(xy: np.ndarray, building) -> tuple[float, float]:
+    """How far the points lie beside the map outline: the move that puts most of them
+    inside it and fewest just outside. A tie goes to the middle, and nothing is gained by
+    moving when the points do not say so."""
+    step = 0.25
+    count = round(MAX_OFF_M / step)
+    moves = np.arange(-count, count + 1) * step
+    core, band = building, building.buffer(1.0)
+    if len(xy) < 12:
+        return 0.0, 0.0
+    some = xy[:: max(1, len(xy) // 5000)]
+    score = np.empty((len(moves), len(moves)))
+    for i, dx in enumerate(moves):
+        for j, dy in enumerate(moves):
+            x, y = some[:, 0] - dx, some[:, 1] - dy
+            within = np.count_nonzero(contains_xy(core, x, y))
+            near = np.count_nonzero(contains_xy(band, x, y))
+            score[i, j] = 2 * within - near  # inside, less those just outside
+    score /= len(some)
+    here = score[count, count]
+    if score.max() - here < 0.02:
+        return 0.0, 0.0
+    best = np.argwhere(score >= score.max() - 0.005)
+    dx, dy = moves[best].mean(axis=0)
+    return float(round(dx, 2)), float(round(dy, 2))
+
+
+def outline_of(rings: list[np.ndarray]) -> Polygon | MultiPolygon | None:
+    """A building outline from its rings (metres)."""
+    parts = [q for r in rings for q in polygons(Polygon(r).buffer(0))]
+    parts = [p for p in parts if p.area >= MIN_FACE_M2]
+    if not parts:
+        return None
+    return parts[0] if len(parts) == 1 else MultiPolygon(parts)
