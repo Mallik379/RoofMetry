@@ -101,6 +101,14 @@ class Project(Base):
         CheckConstraint("display_units IN ('ft', 'm')", name="projects_display_units_check"),
         CheckConstraint("status IN ('draft', 'confirmed')", name="projects_status_check"),
         CheckConstraint("length(customer_name) <= 200", name="projects_customer_name_check"),
+        CheckConstraint("length(group_label) <= 80", name="projects_group_label_check"),
+        Index(
+            "projects_group_label",
+            "group_id",
+            "group_label",
+            unique=True,
+            postgresql_where=text("group_id IS NOT NULL"),
+        ),
         Index("projects_company", "company_id", text("updated_at DESC")),
     )
 
@@ -126,6 +134,9 @@ class Project(Base):
         onupdate=func.now(),
     )
     customer_name: Mapped[str] = _words()
+    # One building of a group (DB-9), with its label there, such as "Building B".
+    group_id: Mapped[uuid.UUID | None] = _ref("building_groups.id")
+    group_label: Mapped[str] = _words()
 
 
 class Image(Base):
@@ -375,11 +386,17 @@ class LoginSession(Base):
 
 
 class Report(Base):
-    """A finished PDF. It always belongs to a confirmed measurement."""
+    """A finished PDF: of one confirmed measurement, or of a whole group of buildings."""
 
     __tablename__ = "reports"
     __table_args__ = (
         UniqueConstraint("project_id", "product", "version"),
+        UniqueConstraint("group_id", "product", "version", name="reports_group_version"),
+        CheckConstraint(
+            "(project_id IS NOT NULL AND measurement_id IS NOT NULL AND group_id IS NULL)"
+            " OR (project_id IS NULL AND measurement_id IS NULL AND group_id IS NOT NULL)",
+            name="reports_one_owner",
+        ),
         CheckConstraint(
             "product IN ('roof', 'gutter', 'fascia', 'siding', 'commercial')",
             name="reports_product_check",
@@ -389,8 +406,9 @@ class Report(Base):
     )
 
     id: Mapped[uuid.UUID] = _id()
-    project_id: Mapped[uuid.UUID] = _ref("projects.id", nullable=False)
-    measurement_id: Mapped[uuid.UUID] = _ref("measurements.id", nullable=False)
+    project_id: Mapped[uuid.UUID | None] = _ref("projects.id")
+    measurement_id: Mapped[uuid.UUID | None] = _ref("measurements.id")
+    group_id: Mapped[uuid.UUID | None] = _ref("building_groups.id")
     product: Mapped[str] = mapped_column(Text, nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     storage_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
@@ -438,4 +456,47 @@ class CheckedValue(Base):
     unit: Mapped[str] = mapped_column(Text, nullable=False)
     note: Mapped[str] = mapped_column(Text, nullable=False)
     checked_by: Mapped[uuid.UUID | None] = _ref("users.id", "SET NULL")
+    created_at: Mapped[datetime] = _now()
+
+
+# --- DB-9: other products, and groups of buildings ----------------------------------------
+
+
+class Takeoff(Base):
+    """Gutters, fascia, siding or a commercial roof, worked out from one confirmed roof. So
+    all products of a building use the same borders."""
+
+    __tablename__ = "takeoffs"
+    __table_args__ = (
+        UniqueConstraint("measurement_id", "product"),
+        CheckConstraint(
+            "product IN ('gutter', 'fascia', 'siding', 'commercial')",
+            name="takeoffs_product_check",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    measurement_id: Mapped[uuid.UUID] = _ref("measurements.id", nullable=False)
+    product: Mapped[str] = mapped_column(Text, nullable=False)
+    options: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'")
+    )
+    result: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    updated_at: Mapped[datetime] = _now()
+
+
+class BuildingGroup(Base):
+    """Several buildings of one customer. Each building is an ordinary project."""
+
+    __tablename__ = "building_groups"
+    __table_args__ = (
+        CheckConstraint("length(name) BETWEEN 1 AND 200", name="building_groups_name_check"),
+        Index("building_groups_company", "company_id", text("created_at DESC")),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    company_id: Mapped[uuid.UUID] = _ref("companies.id", nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    address: Mapped[str] = _words()
+    customer_name: Mapped[str] = _words()
     created_at: Mapped[datetime] = _now()

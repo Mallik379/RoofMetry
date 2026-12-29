@@ -328,6 +328,12 @@
 - Done when: a second photo of the same side replaces the first - yes, also when several arrive at once; no report without a confirmed measurement - yes.
 - The database does not check that a report's measurement belongs to the same project. API-18 has to.
 
+### DB-9: Gutters, fascia, siding, commercial and several buildings
+- Migration `0009`: tables `takeoffs` (one per product of a confirmed roof) and `building_groups`; a project can be one building of a group, with a label; a report belongs to one measurement or to one group, never both.
+- Done when: two buildings with the same label in one group are refused - yes; deleting a group deletes its buildings - yes.
+- Going down keeps the buildings as ordinary projects and deletes the reports of groups, because the older table cannot hold them.
+- Deleting a group in the database leaves the files of its buildings on disk. API-23 has to delete those.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.
