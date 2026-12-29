@@ -1974,3 +1974,30 @@ button.link {
 .editor-bar nav button:disabled {
   opacity: 0.45;
 }
+
+/* --- checking the automatic drawing --- */
+
+.estimate {
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  background: var(--yellow);
+}
+
+.estimate .big-area {
+  font-size: 42px;
+}
+
+.roof-grip polygon {
+  fill: rgb(255 225 0 / 30%);
+  stroke: transparent;
+  stroke-width: 24;
+}
+
+.roof-grip:focus-visible polygon {
+  stroke: rgb(20 99 216 / 45%);
+}
+
+.button.plain[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}

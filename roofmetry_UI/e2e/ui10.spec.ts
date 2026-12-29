@@ -73,7 +73,7 @@ test('the normal way: address, building, leaving during the preparation, first d
   await row.getByRole('link').click()
   await expect(page.locator('li[aria-current=step]')).toContainText('Reading roof heights')
   await prepare(id)
-  await expect(page.getByRole('heading', { name: 'Draw each roof section' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Drawn by the app' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'A 4 corners' })).toBeVisible()
   await page.goto('/projects')
   await expect(row).toContainText('Draft')

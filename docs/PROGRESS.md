@@ -330,6 +330,14 @@
 - API tests must run one at a time: each run first removes the test databases of other runs.
 - Done when: a test looks at a second photo, goes back, then uses it, and every corner is at the same position - yes. 98 unit and 32 browser tests passed. The API tests for API-2 and API-9 to API-14 pass; one worker test ran out of its 60 seconds while the computer was busy and passed when repeated alone.
 
+### UI-12: Checking the automatic drawing
+- The Draw step opens with the automatic drawing, the area under "First estimate, not checked yet" and the button "The borders are right". Confirm stays closed until that is pressed; Results shows the same label.
+- "Move the roof" (drag, arrow keys, Shift for 10 pixels) and "Split a section" (two places on its border) also work for uploads. Moving the roof clears decisions about edges, because they were made at the old place.
+- "Go back to the automatic drawing" asks first. It cannot be undone; confirmed versions stay.
+- The Pitch step shows "From roof heights, 2024" or "Entered by you". Date warnings are in plain words; when photo and heights are from the same year, it says which one is later.
+- Done when: a test starts from an address, sees the first estimate, moves one corner, says the borders are right, decides the unclear edges and confirms; the corner is exactly where it was put - yes. 103 unit and 36 browser tests pass. In the last full run 35 of the 36 passed; the other one still expected the old heading of the Draw step, and passed after that was corrected.
+- Not tried: real addresses with real photos and heights. All tests use saved, made-up answers.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

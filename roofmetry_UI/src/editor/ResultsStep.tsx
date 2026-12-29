@@ -164,6 +164,9 @@ export function ResultsStep() {
         </p>
       )}
       <div className={current ? '' : 'outdated'} aria-busy={!current}>
+        {outline.draft === 'unchecked' && (
+          <p className="badge yellow">First estimate, not checked yet</p>
+        )}
         <h2 className="small">Roof area</h2>
         {whyArea ? <p className="stacked"><Missing why={whyArea} /></p> : <BigArea m2={totals!.area_m2!} units={units} />}
         {!current && <p className="soft">Calculating…</p>}

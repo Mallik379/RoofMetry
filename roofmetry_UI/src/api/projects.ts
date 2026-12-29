@@ -83,6 +83,10 @@ export const prepareAgain = (id: string) =>
 export const pickPhoto = (id: string, image_id: string, revision: number) =>
   request<ProjectDetail>(`/api/projects/${id}/image`, { method: 'PUT', json: { image_id, revision } })
 
+/** Draws the roof automatically again, in place of what is drawn. */
+export const goBackToDraft = (id: string, revision: number) =>
+  request<ProjectDetail>(`/api/projects/${id}/draft`, { method: 'POST', json: { revision } })
+
 export const changePage = (id: string, page: number) =>
   request<ProjectDetail>(`/api/projects/${id}/page`, { method: 'PUT', json: { page } })
 

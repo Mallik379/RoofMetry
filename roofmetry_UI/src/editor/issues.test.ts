@@ -56,3 +56,13 @@ test('reads the waste allowance', () => {
   expect(['10', '12.5 %', '0', '100'].map(readWaste)).toEqual([10, 12.5, 0, 100])
   expect(['', '-1', '101', 'ten'].map(readWaste)).toEqual([null, null, null, null])
 })
+
+test('different dates of photo and heights, whichever is newer', () => {
+  const text = (code: string, message: string) => textOf(issue(code, message), outline, null)
+  expect(text('photo_newer_than_heights', 'The photo (2024) is newer than the roof heights (2018). Check'))
+    .toBe('The roof heights are from 2018 and the photo is from 2024. Check that the roof was not changed in between.')
+  expect(text('heights_newer_than_photo', 'The roof heights (2025) are newer than the photo (2021). Check'))
+    .toContain('The roof heights are from 2025 and the photo is from 2021.')
+  expect(text('photo_newer_than_heights', 'The photo (2025) is newer than the roof heights (2025). Check'))
+    .toContain('The photo is from later in 2025 than the roof heights.')
+})
