@@ -1,0 +1,14 @@
+import { defineConfig } from '@playwright/test'
+
+export default defineConfig({
+  testDir: 'e2e',
+  outputDir: 'test-results',
+  globalSetup: './e2e/global-setup.ts',
+  fullyParallel: true,
+  workers: 4,
+  retries: 0,
+  forbidOnly: true,
+  timeout: 45_000,
+  reporter: 'list',
+  use: { channel: 'chrome', viewport: { width: 1440, height: 900 }, trace: 'retain-on-failure' },
+})

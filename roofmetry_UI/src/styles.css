@@ -1,0 +1,235 @@
+:root {
+  --ink: #1b1d1a;
+  --ink-soft: #5d605a;
+  --paper: #ffffff;
+  --grey: #ecece8;
+  --line: #a9aba5;
+  --yellow: #ffe100;
+  --red: #b3141c;
+  --focus: #1463d8;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 14px;
+  --space-4: 24px;
+  --space-5: 40px;
+  --space-6: 56px;
+
+  --radius: 6px;
+  --radius-big: 12px;
+  --menu-width: 232px;
+  --font: 'Hanken Grotesk Variable', system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 16px/1.5 var(--font);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: 40px;
+}
+
+h2 {
+  font-size: 30px;
+}
+
+h3 {
+  font-size: 18px;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+/* Two rings, so the focus shows on light, dark and yellow alike. */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--paper);
+}
+
+main:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.icon {
+  flex: none;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 19px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--grey);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button.dark {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.button.yellow {
+  background: var(--yellow);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* --- shell --- */
+
+.shell {
+  display: grid;
+  grid-template-columns: var(--menu-width) minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.skip {
+  position: absolute;
+  left: -9999px;
+}
+
+.skip:focus {
+  left: var(--space-3);
+  top: var(--space-3);
+  z-index: 10;
+  padding: var(--space-2) var(--space-3);
+  background: var(--paper);
+}
+
+.menu {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 26px var(--space-3) var(--space-3);
+  overflow-y: auto;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  margin-bottom: 26px;
+  font-size: 18px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.brand svg {
+  flex: none;
+}
+
+.menu-group {
+  padding: 0 12px;
+  margin-bottom: var(--space-1);
+  color: #b9bbb5;
+  font-size: 14px;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--paper);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.menu-item:hover {
+  background: #343632;
+}
+
+.menu-item.active {
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: 46px var(--space-6) var(--space-6);
+}
+
+.problem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 18px;
+  width: min(100% - 2 * var(--space-4), 608px);
+  min-height: 90vh;
+  margin: 0 auto;
+  font-size: 18px;
+}
+
+.state.bad {
+  color: var(--red);
+}
+
+@media (max-width: 700px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .menu {
+    position: static;
+    height: auto;
+  }
+
+  .page {
+    padding: var(--space-4) var(--space-3);
+  }
+}

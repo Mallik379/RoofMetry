@@ -6,7 +6,7 @@
 - Database: `roofmetry` (the plan says `roof`; `.env` points to `roofmetry`). User `roof`. PostgreSQL 18.6 on this computer.
 - Schema: all tables, the trigger function and Alembic's `alembic_version` live in the schema **`roof`** (setting `DB_SCHEMA`, default `roof`), not in `public`. Every connection sets `search_path` to it; `alembic upgrade` creates the schema if needed. `public` is empty.
 - Table scripts (Alembic migrations): `roofmetry_db/migrations/`. `roofmetry_API/alembic.ini` points there, so `uv run alembic ...` is still run from `roofmetry_API/`. Models: `roofmetry_API/app/models.py`.
-- `roofmetry_UI/` is empty for now.
+- UI code: `roofmetry_UI/` (the plan calls this `frontend/`). `npm run dev` opens it on http://localhost:5173 and passes `/api` on to the backend on port 8000 (or `API_URL`).
 - If `uv` cannot download packages ("invalid peer certificate"), add `--system-certs`, e.g. `uv sync --system-certs`.
 
 ## Done
@@ -246,6 +246,13 @@
 - The older API tests now sign in first; their checks are unchanged.
 - Tried with the real server on a temporary database, removed again: sign-up, me, another site, 10 wrong tries, sign-out. No email or password in the log.
 - 711 tests pass in all (six groups at once, the two speed tests alone). Phase 2 is complete.
+
+### UI-1: Skeleton
+- React 19, strict TypeScript, Vite, React Router. The menu holds only Projects. Colours and spacing are CSS variables in `src/styles.css`.
+- `src/api/client.ts` is the one API client: every failure becomes an `ApiError` with `code` and `message`. A 5xx without our error shape means the backend cannot be reached.
+- `/status` says whether the server and its database can be reached, and looks again every 5 seconds.
+- Browser tests (`npm run e2e`) use the installed Chrome and the real backend on a temporary database `<name>_e2e_<random>`, removed afterwards (`e2e/server.py`). They never touch the main database.
+- Done when: stopping the backend shows a clear message instead of a blank page - yes, tested by really stopping a backend and starting it again. 4 unit and 2 browser tests pass.
 
 ## Open
 
