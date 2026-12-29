@@ -1,0 +1,153 @@
+"""The shapes the UI and the backend share ("Shared contract" in 02-backend-api.md).
+
+Lengths are metres, areas square metres, pitch is rise per 12. Corner positions are
+pixels of the working image, x to the right and y down.
+"""
+
+from dataclasses import dataclass
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+EdgeType = Literal[
+    "ridge",
+    "hip",
+    "valley",
+    "eave",
+    "rake",
+    "high_edge",
+    "flat_edge",
+    "pitch_break",
+    "wall_flashing",
+    "step_flashing",
+]
+
+
+class _Shape(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# --- Outline (sent by the UI) -----------------------------------------------------
+
+
+class Point(_Shape):
+    x: float
+    y: float
+
+
+class Reference(_Shape):
+    """A level line whose real length is known."""
+
+    id: str
+    a: Point
+    b: Point
+    length_m: float = Field(gt=0)
+
+
+class Section(_Shape):
+    id: str
+    label: str = ""
+    corners: list[str]
+    pitch12: float | None = Field(default=None, ge=0)
+    low_edge: list[str] | None = Field(default=None, min_length=2, max_length=2)
+    downhill_deg: float | None = None
+    pitch_source: Literal["person", "heights"] | None = None
+
+
+class EdgeNote(_Shape):
+    type: EdgeType | None = None
+    review: Literal["confirmed", "estimated"] | None = None
+
+
+class Outline(_Shape):
+    references: list[Reference] = []
+    corners: dict[str, Point] = {}
+    sections: list[Section] = []
+    edge_notes: dict[str, EdgeNote] = {}
+    waste_pct: float = Field(default=0, ge=0, le=100)
+    draft: Literal["unchecked", "checked"] | None = None
+
+
+@dataclass(frozen=True)
+class PhotoScale:
+    """The scale of an aerial photo (API-12). `source_m_per_px` is the original photo's
+    pixel, which limits the detail; the working image may be finer."""
+
+    m_per_px: float
+    source_m_per_px: float | None = None
+
+
+# --- Result (sent by the server) --------------------------------------------------
+
+
+class ReferenceResult(_Shape):
+    id: str
+    given_m: float
+    measured_m: float | None
+    error_pct: float | None
+
+
+class Scale(_Shape):
+    source: Literal["lengths", "map"] | None
+    m_per_px: float | None
+    references: list[ReferenceResult]
+
+
+class SectionResult(_Shape):
+    id: str
+    label: str
+    pitch12: float | None
+    plan_area_m2: float | None
+    area_m2: float | None
+
+
+class EdgeResult(_Shape):
+    key: str
+    a: Point
+    b: Point
+    sections: list[str]
+    type: EdgeType | None
+    suggested_type: EdgeType | None
+    plan_length_m: float | None
+    length_m: float | None
+    unclear: Literal["shadow", "no_clear_line"] | None = None
+    review: Literal["confirmed", "estimated"] | None = None
+
+
+class LengthTotal(_Shape):
+    count: int
+    length_m: float
+    estimated_m: float
+
+
+class PitchArea(_Shape):
+    pitch12: float
+    area_m2: float
+
+
+class Totals(_Shape):
+    plan_area_m2: float | None
+    area_m2: float | None
+    waste_pct: float
+    area_with_waste_m2: float | None
+    lengths: dict[str, LengthTotal]
+    by_pitch: list[PitchArea]
+    estimated_share: float | None
+
+
+class Issue(_Shape):
+    level: Literal["blocker", "warning"]
+    code: str
+    message: str
+    section_id: str | None = None
+    edge_key: str | None = None
+
+
+class Result(_Shape):
+    engine_version: str
+    scale: Scale
+    sections: list[SectionResult]
+    edges: list[EdgeResult]
+    totals: Totals
+    issues: list[Issue]
+    can_confirm: bool

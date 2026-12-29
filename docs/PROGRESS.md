@@ -89,9 +89,19 @@
 - Tried by hand with the real server; the test project was deleted again.
 - 214 tests pass in all.
 
+### API-4: Engine part 1, scale and areas
+- `app/engine/` (plain functions, no database, web or files): `contract.py` holds the `Outline` and `Result` shapes; `measure.py` has `measure(outline, photo_scale=None) -> Result`. Engine version `0.4.0`.
+- Scale by least squares over all references, each with its measured length and error. `photo_scale` (a `PhotoScale` with `m_per_px` and the original photo's `source_m_per_px`) gives `source: "map"`; references then only check.
+- Plan area, roof area (× sqrt(1 + (pitch/12)²)), waste, totals by pitch. One section without pitch makes the total roof area `null`, never a partial sum.
+- Issues: `no_scale`, `one_reference`, `references_same_direction`, `references_disagree` (warning > 1.5 %, blocker > 5 %), `coarse_image`, `no_sections`, `bad_shape`, `overlap` (warning > 0.2 %, blocker > 2 %), `no_pitch`, `steep_pitch`. All limits are at the top of `measure.py`. `shapely` is used for crossing and overlap checks.
+- Not yet: `edges` is `[]`, `totals.lengths` is `{}` and `estimated_share` is `null` until API-5.
+- Done when: the area rows of the API-5 table pass (gable 80 / 89.44, hip 96 / 107.33, gable with wing 112 / 125.22, within 0.1 %; also turned 17°, mirrored and in opposite corner order) - yes; one test for each issue code - yes (both levels where there are two).
+- Test roofs are in `tests/roofs.py`, ready for API-5.
+- 256 tests pass in all.
+
 ## Open
 
-- Next module: API-4 (engine part 1: scale and areas).
+- Next module: API-5 (engine part 2: edges).
 - On GitHub both `main` and `develop` exist. Make `main` the default branch there, then delete `develop`.
 - The plan file `docs/prompts/01-database.md` was changed (not committed) to describe separate projects `roofmetry-backend` and `roofmetry-frontend`, `docs/BUILD-ORDER.md` and `old-code`. None of these exist yet; the code is still in `roofmetry_API/`. Decide whether to move it.
 - `save_outline` does not touch `projects.updated_at`; decide in API-6 whether saving should move a project to the top of the list.

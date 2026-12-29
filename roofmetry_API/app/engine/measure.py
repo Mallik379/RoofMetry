@@ -1,0 +1,317 @@
+"""measure(outline) -> Result. Part 1 (API-4): scale, section areas and totals.
+
+Edges and their lengths are added in API-5.
+"""
+
+import math
+from itertools import combinations
+
+from shapely.geometry import Polygon
+
+from app.engine.contract import (
+    Issue,
+    Outline,
+    PhotoScale,
+    PitchArea,
+    ReferenceResult,
+    Result,
+    Scale,
+    SectionResult,
+    Totals,
+)
+
+ENGINE_VERSION = "0.4.0"
+
+# Limits. Keep them all here.
+REFERENCE_WARN_PCT = 1.5
+REFERENCE_BLOCK_PCT = 5.0
+REFERENCES_MIN_ANGLE_DEG = 45.0
+COARSE_M_PER_PX = 0.10
+COARSE_SOURCE_M_PER_PX = 0.20
+OVERLAP_WARN_SHARE = 0.002
+OVERLAP_BLOCK_SHARE = 0.02
+STEEP_PITCH12 = 24.0
+MIN_AREA_PX = 1e-6
+
+
+def _name(section) -> str:
+    return f"Section {section.label or section.id}"
+
+
+def _pitch_factor(pitch12: float) -> float:
+    return math.sqrt(1 + (pitch12 / 12) ** 2)
+
+
+def _round(value: float | None, digits: int) -> float | None:
+    return None if value is None else round(value, digits)
+
+
+# --- scale --------------------------------------------------------------------------
+
+
+def _line_angle_deg(ref) -> float:
+    return math.degrees(math.atan2(ref.b.y - ref.a.y, ref.b.x - ref.a.x)) % 180
+
+
+def _scale(outline: Outline, photo: PhotoScale | None, issues: list[Issue]) -> Scale:
+    refs = outline.references
+    pixels = [math.hypot(r.b.x - r.a.x, r.b.y - r.a.y) for r in refs]
+
+    if photo is not None:
+        source, m_per_px = "map", photo.m_per_px
+    else:
+        source, m_per_px = "lengths", None
+        denominator = sum(p * p for p in pixels)
+        if not refs or denominator == 0:
+            issues.append(
+                Issue(
+                    level="blocker",
+                    code="no_scale",
+                    message="Mark a known length on the image, such as a wall or an eave.",
+                )
+            )
+            source = None
+        else:
+            # One factor for all references, by least squares.
+            m_per_px = sum(p * r.length_m for p, r in zip(pixels, refs, strict=True)) / denominator
+            if len(refs) == 1:
+                issues.append(
+                    Issue(
+                        level="blocker",
+                        code="one_reference",
+                        message="Mark a second known length in another direction.",
+                    )
+                )
+            else:
+                angles = [_line_angle_deg(r) for r, p in zip(refs, pixels, strict=True) if p > 0]
+                apart = any(
+                    min(abs(a - b), 180 - abs(a - b)) >= REFERENCES_MIN_ANGLE_DEG
+                    for a, b in combinations(angles, 2)
+                )
+                if not apart:
+                    issues.append(
+                        Issue(
+                            level="blocker",
+                            code="references_same_direction",
+                            message="The known lengths all run the same way. Mark one at "
+                            "an angle of at least 45° to the others.",
+                        )
+                    )
+
+    results = []
+    worst: tuple[float, str] | None = None
+    for p, ref in zip(pixels, refs, strict=True):
+        if m_per_px is None:
+            results.append(
+                ReferenceResult(id=ref.id, given_m=ref.length_m, measured_m=None, error_pct=None)
+            )
+            continue
+        measured = p * m_per_px
+        error = (measured - ref.length_m) / ref.length_m * 100
+        results.append(
+            ReferenceResult(
+                id=ref.id,
+                given_m=ref.length_m,
+                measured_m=round(measured, 3),
+                error_pct=round(error, 2),
+            )
+        )
+        if worst is None or abs(error) > abs(worst[0]):
+            worst = (error, ref.id)
+
+    if worst is not None and abs(worst[0]) > REFERENCE_WARN_PCT:
+        level = "blocker" if abs(worst[0]) > REFERENCE_BLOCK_PCT else "warning"
+        issues.append(
+            Issue(
+                level=level,
+                code="references_disagree",
+                message=f"The known lengths do not agree: one is {abs(worst[0]):.1f}% off. "
+                "Check the lengths you typed and where their ends are.",
+            )
+        )
+
+    if m_per_px is not None and m_per_px > COARSE_M_PER_PX:
+        issues.append(
+            Issue(
+                level="warning",
+                code="coarse_image",
+                message=f"One pixel is {m_per_px * 100:.0f} cm. Corners cannot be placed "
+                "precisely. Use a sharper image if you have one.",
+            )
+        )
+    elif photo is not None and (photo.source_m_per_px or 0) > COARSE_SOURCE_M_PER_PX:
+        issues.append(
+            Issue(
+                level="warning",
+                code="coarse_image",
+                message=f"One pixel of the original photo is "
+                f"{photo.source_m_per_px * 100:.0f} cm. Corners cannot be placed precisely.",
+            )
+        )
+
+    return Scale(
+        source=source,
+        m_per_px=None if m_per_px is None else round(m_per_px, 8),
+        references=results,
+    )
+
+
+# --- sections -----------------------------------------------------------------------
+
+
+def _shape(outline: Outline, section, issues: list[Issue]) -> Polygon | None:
+    """The section's polygon in pixels, or None with a bad_shape issue."""
+
+    def bad(why: str) -> None:
+        issues.append(
+            Issue(
+                level="blocker",
+                code="bad_shape",
+                message=f"{_name(section)} {why}",
+                section_id=section.id,
+            )
+        )
+
+    missing = [c for c in section.corners if c not in outline.corners]
+    if missing:
+        bad("uses a corner that is not in the drawing. Draw it again.")
+        return None
+    if len(section.corners) < 3:
+        bad("needs at least 3 corners.")
+        return None
+    if len(set(section.corners)) != len(section.corners):
+        bad("goes through the same corner twice. Draw it as two sections.")
+        return None
+    polygon = Polygon([(outline.corners[c].x, outline.corners[c].y) for c in section.corners])
+    if polygon.area <= MIN_AREA_PX:
+        bad("has no area. Move its corners apart.")
+        return None
+    if not polygon.is_valid:
+        bad("crosses itself. Move its corners so the border does not cross.")
+        return None
+    return polygon
+
+
+def _overlap(outline: Outline, shapes: dict[str, Polygon], issues: list[Issue]) -> None:
+    total = sum(p.area for p in shapes.values())
+    if total <= 0:
+        return
+    labels = {s.id: s for s in outline.sections}
+    overlapping = []
+    overlap = 0.0
+    for (a, pa), (b, pb) in combinations(shapes.items(), 2):
+        shared = pa.intersection(pb).area
+        if shared > MIN_AREA_PX:
+            overlap += shared
+            overlapping.append((a, b))
+    share = overlap / total
+    if share > OVERLAP_WARN_SHARE:
+        a, b = overlapping[0]
+        level = "blocker" if share > OVERLAP_BLOCK_SHARE else "warning"
+        issues.append(
+            Issue(
+                level=level,
+                code="overlap",
+                message=f"{_name(labels[a])} and section {labels[b].label or b} overlap "
+                f"({share * 100:.1f}% of the roof). Make them share their corners instead.",
+                section_id=a,
+            )
+        )
+
+
+# --- measure ------------------------------------------------------------------------
+
+
+def measure(outline: Outline | dict, photo_scale: PhotoScale | None = None) -> Result:
+    """Scale, section areas and totals for an outline.
+
+    `photo_scale` is the aerial photo's own scale in an address project (API-12).
+    For uploads it is None and the scale comes from the known lengths.
+    """
+    if not isinstance(outline, Outline):
+        outline = Outline.model_validate(outline)
+    issues: list[Issue] = []
+
+    scale = _scale(outline, photo_scale, issues)
+    m = scale.m_per_px
+
+    if not outline.sections:
+        issues.append(
+            Issue(
+                level="blocker",
+                code="no_sections",
+                message="Nothing is drawn yet. Draw the roof's sections on the image.",
+            )
+        )
+
+    shapes: dict[str, Polygon] = {}
+    sections: list[SectionResult] = []
+    plan_total: float | None = 0.0 if outline.sections and m is not None else None
+    area_total: float | None = plan_total
+    by_pitch: dict[float, float] = {}
+
+    for section in outline.sections:
+        polygon = _shape(outline, section, issues)
+        if section.pitch12 is None:
+            issues.append(
+                Issue(
+                    level="blocker",
+                    code="no_pitch",
+                    message=f"{_name(section)} has no pitch. Enter its pitch.",
+                    section_id=section.id,
+                )
+            )
+        elif section.pitch12 > STEEP_PITCH12:
+            issues.append(
+                Issue(
+                    level="warning",
+                    code="steep_pitch",
+                    message=f"{_name(section)} has a pitch of {section.pitch12:g}/12. "
+                    "Check that it is right.",
+                    section_id=section.id,
+                )
+            )
+
+        plan = area = None
+        if polygon is not None:
+            shapes[section.id] = polygon
+            if m is not None:
+                plan = polygon.area * m * m
+                if section.pitch12 is not None:
+                    area = plan * _pitch_factor(section.pitch12)
+                    by_pitch[section.pitch12] = by_pitch.get(section.pitch12, 0.0) + area
+
+        # Never a partial sum: one unknown section makes the total unknown.
+        plan_total = None if plan_total is None or plan is None else plan_total + plan
+        area_total = None if area_total is None or area is None else area_total + area
+        sections.append(
+            SectionResult(
+                id=section.id,
+                label=section.label,
+                pitch12=section.pitch12,
+                plan_area_m2=_round(plan, 2),
+                area_m2=_round(area, 2),
+            )
+        )
+
+    _overlap(outline, shapes, issues)
+
+    with_waste = None if area_total is None else area_total * (1 + outline.waste_pct / 100)
+    totals = Totals(
+        plan_area_m2=_round(plan_total, 2),
+        area_m2=_round(area_total, 2),
+        waste_pct=outline.waste_pct,
+        area_with_waste_m2=_round(with_waste, 2),
+        lengths={},  # API-5
+        by_pitch=[PitchArea(pitch12=p, area_m2=round(a, 2)) for p, a in sorted(by_pitch.items())],
+        estimated_share=None,  # needs the edges (API-5)
+    )
+    return Result(
+        engine_version=ENGINE_VERSION,
+        scale=scale,
+        sections=sections,
+        edges=[],
+        totals=totals,
+        issues=issues,
+        can_confirm=not any(i.level == "blocker" for i in issues),
+    )
