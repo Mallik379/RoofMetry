@@ -148,7 +148,7 @@
 ### API-10: Address search and buildings
 - Written fresh from the public documentation of the services; the old code is not used.
 - `GET /api/address/search?q=`: the US Census service reads the typed text and gives a position along the street; Overture is then searched within 500 m for the same number and street. Found there: `exact`. Otherwise the Census position, `approximate`. Answer: `{"matches": [{label, match, lon, lat, attribution}], "note"}`. All matches are returned; with more than 5 none is looked up in Overture and `note` asks for the city or ZIP. **Different from the plan:** Census is asked first, because Overture's Kentucky addresses often have no ZIP or city. So only US addresses can be searched, and nothing can while Census is down.
-- `GET /api/address/buildings`: Overture outlines within 60 m, nearest first, in pixels of a 1200 x 1200 photo of 160 x 160 m. `GET /api/address/photo` gives that photo. **Quick photo: Kentucky only** (KyFromAbove Phase 3); everywhere else `photo` is `null`. Add other states to `QUICK_PHOTO_SOURCES` in `app/sources/quick.py`.
+- `GET /api/address/buildings`: Overture outlines within 60 m, nearest first, in pixels of a 1200 x 1200 photo of 160 x 160 m. `GET /api/address/photo` gives that photo. The quick photo is the newest one of the API-11 sources; elsewhere `photo` is `null`.
 - `POST /api/projects/from-address` looks the building up again and stores project, empty outline and `locations` row; answers `202`. Without an outline, the clicked `x`, `y` becomes the place.
 - Project answers now have `location` and `images` (shared contract).
 - Errors: `no_house_number` (422), `address_not_found`, `no_photo_here`, `building_not_found` (404), `source_down` (503). When only Overture is down, a search still answers with approximate positions and says so in `note`.
@@ -160,25 +160,37 @@
 - Tried with the real server and one Lexington address: search, buildings, photo, create, delete. A search took 4 to 5 s, buildings and photo 3 to 11 s. The Trenton, New Jersey address was found, with its building and no photo.
 - 450 tests pass in all. The API-7 speed test failed once while other tests ran at the same time (419 ms); alone it takes about 150 ms.
 
-### API-11: Collecting the photos (partly: everything except the real photo sources)
+### API-11: Collecting the photos
 - `python -m app.worker` (`--once` for one project) claims one waiting `locations` row at a time and goes through `photos`, `heights`, `drawing` (the last two do nothing until API-13 and API-14). A row left `running` for 10 minutes is claimed again.
 - Stopping it at any moment is safe: a step's rows are stored in one transaction with the move to the next step; a cut-off step is done again and its half-written files are removed first. A worker whose project was taken over (it was too slow) stores nothing.
 - `photos` step (`app/photos.py`): asks every source that covers the place for every year, keeps up to six, newest first (older ones are never downloaded). A source that is down is tried three times. One source down and another working: continues, and `prep_error` holds a note while the status is `ready`. No photo anywhere: `ready` with no image. Every source down: `failed` with "could not be reached, try again later", never "no photo here".
 - Each photo is an `images` row (`origin = address`) with its dates, source, credit line, both pixel sizes and quality; the newest is selected until API-12 chooses.
 - `app/grid.py`: one grid for every photo of a project. North up, centred on the building, 12 m past it on every side, 0.05 m per pixel or coarser to keep the longer side within 6,000 px. Measured in a transverse Mercator projection centred on the building (true metres, never Web Mercator). Photos in any projection are redrawn on it (pyproj and OpenCV); a 6000 x 6000 grid takes about 1 s. The grid is worked out again from the location's outline whenever it is needed.
-- `app/sources/`: the photo source class (name, what it offers, area, pixel size, licence, credit line, `list_photos`, `fetch`) and the list `PHOTO_SOURCES`, which is **empty**.
+- `app/sources/`: the photo source class (name, what it offers, area, pixel size, licence, credit line, `list_photos`, `fetch`) and the list `PHOTO_SOURCES`.
 - New library: `pyproj`. Alembic no longer switches off the app's loggers when migrations run.
 - Done when: a test building at known positions lands on the right pixels on two photos in different projections (UTM 7.6 cm and Web Mercator 15 cm, straight and turned) - yes, largest error 0.016 px (limit 0.5); stopping the worker in the middle and starting it again finishes once with no duplicate photos - yes (the real worker process is killed during a download, its whole process tree, then started again; each photo once, no leftover files, a third start changes nothing).
 - Found while testing: on Windows the venv's python.exe is a launcher, so killing it left the real worker running. The test now kills the whole tree and checks the worker is gone.
 - The address appears in no log line (tested).
 - 400 tests pass in all.
+- **The real photo sources (added later, written fresh from public documentation):** Kentucky 2024 and 2019 (the year differs by place), 2014, 2013, 2012; New Jersey 2025, 2020, 2015, 2012, 2007; Missouri 2023-2024; Vermont 2016 to 2024; Palm Beach County 2017 to 2026; Florida 2008 to 2020. List: `app/sources/states.py`.
+- `app/sources/arcgis.py` reads every state that runs an ArcGIS ImageServer: a new state is one entry and one test. `app/sources/newjersey.py` reads parts of large tile files (`rasterio`) and joins tiles.
+- Photos are asked for no finer than they were taken. Dates come from the service's catalogue or description where it has them, otherwise whole years. Missouri does not say whether a place was flown in 2023 or 2024, so both years are given.
+- An empty (see-through or black) picture means no photo; an error means the source is down. After two failed photos the rest of that source is skipped.
+- The quick photo of API-10 now uses the same list, so it works in every state above.
+- `POST /api/projects/{id}/prepare` collects again after a failure or when no photo was found. Refused with `already_preparing`, `already_prepared` or `not_an_address_project` (409).
+- `scripts/check_photos.py` asks the live sources. On 2026-12-29 all answered except **Florida, whose server was out of order (error 500)**: that source is written from its published description and has never been seen working.
+- Every layer of every ImageServer state, and New Jersey across two tiles, puts a test building on the right pixels within 0.5 px (tested with made-up pictures in each state's projection).
+- Tried with the real server and worker: a Lexington address gave 3 photos in 14 s, a Trenton address 5 photos in 68 s. The test projects were deleted again.
+- 481 tests pass in all. Run in four groups at once, two `test_db1.py` tests failed because Windows could not start a helper program (0xC0000142); alone they pass.
 
 ## Open
 
-- **API-11 is not complete:** the real photo sources (KyFromAbove, New Jersey, Missouri, Vermont, Palm Beach, Florida) are still to be written fresh from public documentation. Until then the worker finds no photos, so an address project ends `ready` without an image.
+- Florida's photo source is not checked live yet. Run `uv run python scripts/check_photos.py --only florida` when the state's server works again. Until then a Florida address outside Palm Beach County answers `source_down`.
+- The quick photo takes about 20 s in New Jersey (about 5 s in Kentucky): the 2025 files have no small versions for zooming out.
+- Terms to check before selling reports: Palm Beach County and Florida state none. Missouri's CC BY 4.0 comes from the plan; the service itself shows no licence.
 - The credit line and terms of KyFromAbove come from the plan; its own website showed no terms when checked. Overture's US addresses carry source-by-source terms (National Address Database). Check both before selling reports.
 - Overture's index has to be built every month (see API-10).
-- Next modules: the photo sources of API-11, API-9 (accounts), API-12 (picking the best photo).
+- Next modules: API-9 (accounts), API-12 (picking the best photo).
 - `measurements.source` stays `{}` until the address modules fill it (API-12).
 - The API-7 limits have only been tried on made-up pictures. Run `scripts/edge_check.py` on real photos and tune them.
 - On GitHub both `main` and `develop` exist. Make `main` the default branch there, then delete `develop`.

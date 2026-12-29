@@ -41,3 +41,13 @@ Build it once, then **every month**, because Overture removes old releases:
 To see whether the live map services answer (the automated tests never use the internet):
 
     uv run python scripts/check_sources.py "200 E Main St, Lexington, KY"
+
+## Aerial photos (API-11)
+
+The worker collects the photos of address projects. Keep it running next to the server:
+
+    uv run python -m app.worker
+
+To see whether the live photo sources answer, and save what they send:
+
+    uv run python scripts/check_photos.py --save photos/
