@@ -6,7 +6,9 @@ import { ImageViewer } from '../viewer/ImageViewer.tsx'
 import type { Point } from '../viewer/view.ts'
 import { useViewer } from '../viewer/useViewer.ts'
 import { EditorContext, useKeys, type EditorParts, type StepId, type Tool } from './context.ts'
+import { CheckStep } from './CheckStep.tsx'
 import { DrawStep } from './DrawStep.tsx'
+import { openEdges } from './hidden.ts'
 import { edgesOf } from './outline.ts'
 import { PitchStep } from './PitchStep.tsx'
 import { SaveLine } from './SaveLine.tsx'
@@ -19,12 +21,14 @@ const STEPS: { id: StepId; name: string; Panel: () => React.ReactNode }[] = [
   { id: 'scale', name: 'Scale', Panel: ScaleStep },
   { id: 'draw', name: 'Draw', Panel: DrawStep },
   { id: 'pitch', name: 'Pitch', Panel: PitchStep },
+  { id: 'check', name: 'Check edges', Panel: CheckStep },
 ]
 
-function isDone(step: StepId, { outline }: StoreState): boolean {
+function isDone(step: StepId, { outline, result }: StoreState): boolean {
   if (step === 'scale') return outline.references.length >= 2
   const drawn = outline.sections.length > 0
   if (step === 'draw') return drawn
+  if (step === 'check') return drawn && result !== null && openEdges(outline, result).length === 0
   return drawn && outline.sections.every((s) => s.pitch12 !== null && hasDirection(s))
 }
 

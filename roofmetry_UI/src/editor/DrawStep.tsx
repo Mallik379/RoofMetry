@@ -5,13 +5,13 @@ import type { ClickMods } from '../viewer/ImageViewer.tsx'
 import type { Point } from '../viewer/view.ts'
 import { useEditor, useKeys, useTool } from './context.ts'
 import { Handle, Label, Line } from './marks.tsx'
+import { SNAP_PX, useCornerDrag } from './useCornerDrag.ts'
 import {
-  addSection, deleteCorner, deleteSection, distance, dropCorner, edgesOf, findSnap, moveCorner,
-  sectionAt, splitSide, straighten, type NewCorner, type Snap,
+  addSection, deleteCorner, deleteSection, distance, edgesOf, findSnap, sectionAt,
+  splitSide, straighten, type NewCorner, type Snap,
 } from './outline.ts'
 import { PlainEdges, SectionLetter, SectionShape } from './RoofLines.tsx'
 
-const SNAP_PX = 10
 /** With Shift the angle matters more, so only a corner right there is joined. */
 const SNAP_SHIFT_PX = 3
 
@@ -38,21 +38,17 @@ function hintOf({ snap, closes }: { snap: Snap | null; closes?: boolean }): stri
 }
 
 export function DrawStep() {
-  const { image, project, store, state, viewer, layer, tools, setMagnify, goTo } = useEditor()
+  const { project, store, state, viewer, layer, tools, setMagnify, goTo } = useEditor()
   const { outline, result } = state
   const [drawing, setDrawing] = useState(outline.sections.length === 0)
   const [drawn, setDrawn] = useState<NewCorner[]>([])
   const [hover, setHover] = useState<Hover | null>(null)
   const [selected, setSelected] = useState<Selected>(null)
-  const [moving, setMoving] = useState<{ id: string; snap: Snap | null } | null>(null)
+  const corners = useCornerDrag(() => setHover(null))
+  const { moving, inside } = corners
   const [said, setSaid] = useState('')
   const edges = useMemo(() => edgesOf(outline), [outline])
   const { scale } = viewer.view
-
-  const inside = (p: Point): Point => ({
-    x: Math.min(Math.max(p.x, 0), image.width_px),
-    y: Math.min(Math.max(p.y, 0), image.height_px),
-  })
 
   /** Where a click would put the next corner, and what it would join. */
   function aim(raw: Point, mods: ClickMods): Hover {
@@ -145,8 +141,7 @@ export function DrawStep() {
   })
 
   // The magnifier follows what is being placed or dragged.
-  const movingAt = moving && outline.corners[moving.id]
-  const magnified = movingAt ?? (drawing ? hover?.at : null) ?? null
+  const magnified = corners.at ?? (drawing ? hover?.at : null) ?? null
   useEffect(() => setMagnify(magnified), [magnified, setMagnify])
   useEffect(() => () => setMagnify(null), [setMagnify])
 
@@ -184,33 +179,15 @@ export function DrawStep() {
             {outline.sections.map((s) => (
               <SectionLetter key={s.id} viewer={viewer} outline={outline} section={s} />
             ))}
-            {[...new Set(outline.sections.flatMap((s) => s.corners))].map((id) => (
+            {corners.ids.map((id) => (
               <Handle
                 key={id}
-                viewer={viewer}
-                at={outline.corners[id]!}
-                name={`Corner ${id.slice(1)}`}
+                {...corners.handle(id)}
                 selected={chosen('corner', id)}
                 passive={drawn.length > 0}
                 onSelect={() => !drawing && setSelected({ kind: 'corner', id })}
                 onPress={() => {
                   if (drawing) place({ at: outline.corners[id]!, snap: { kind: 'corner', id, at: outline.corners[id]! }, closes: false })
-                }}
-                onMove={(to, mods, how) => {
-                  const p = inside(to)
-                  if (how === 'keys') return store.change((o) => moveCorner(o, id, p), `keys ${id}`)
-                  const snap = mods.alt ? null : findSnap(outline, p, SNAP_PX / scale, id)
-                  setMoving({ id, snap })
-                  setHover(null)
-                  store.change((o) => moveCorner(o, id, snap?.at ?? p), `corner ${id}`)
-                }}
-                onDrop={() => {
-                  if (moving?.snap) {
-                    const { snap } = moving
-                    store.change((o) => dropCorner(o, id, snap), `corner ${id}`)
-                  }
-                  store.endMerge()
-                  setMoving(null)
                 }}
               />
             ))}

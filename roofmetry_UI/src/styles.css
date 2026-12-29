@@ -1404,3 +1404,86 @@ kbd {
   background: var(--ink);
   color: var(--paper);
 }
+
+/* --- check edges --- */
+
+.picked line {
+  stroke: var(--yellow);
+  stroke-linecap: round;
+  stroke-width: 11;
+  opacity: 0.75;
+}
+
+.picked path {
+  fill: none;
+  stroke: #fff;
+  stroke-dasharray: 5 7;
+  stroke-width: 4;
+}
+
+.picked {
+  pointer-events: none;
+}
+
+.picks {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.picks li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.edge-card {
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  background: var(--grey);
+}
+
+.edge-card.open {
+  background: var(--yellow);
+}
+
+.decisions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.decisions button {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  text-align: left;
+  cursor: pointer;
+}
+
+.decisions button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.decisions svg {
+  flex: none;
+}
+
+.decisions small {
+  display: block;
+  font-size: 15px;
+}
+
+.next-edge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}

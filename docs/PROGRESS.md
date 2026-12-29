@@ -297,6 +297,13 @@
 - Fixed on the way: a click on a drawn line took the keyboard away from the image.
 - Done when: completing the gable roof shows 1 ridge, 2 eaves and 4 rakes with the right lengths - yes (10.00, 10.00 and 4.47 m). 82 unit and 20 browser tests pass in all.
 
+### UI-7: Unclear and hidden edges
+- The step "Check edges" lists the edges the server flagged, longest first, and zooms to each one. The two choices are "I can see it, the line is right" and "It is hidden, this is my best estimate". A decision can be taken back. Corners can be dragged there too.
+- Any edge can be marked, also one the check did not list. For drawings (not photos) the panel says that lines are not checked.
+- Hidden corner tool (`src/editor/hidden.ts`): two visible edges are extended until they meet. The two ends beside the hidden part become one corner there, or a corner that the person clicked moves there. All edges at that corner are marked as estimated. Lines under 10°, a crossing outside the image, and edges that meet already are explained and change nothing.
+- Estimated edges are hollow lines with "est." on the label.
+- Done when: a browser test uploads a photo with a blacked-out corner, sees the two edges flagged, resolves them and finds the estimated 10.00 m in the totals - yes. 86 unit and 22 browser tests pass in all.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

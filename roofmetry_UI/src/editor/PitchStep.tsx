@@ -285,6 +285,9 @@ export function PitchStep() {
           </div>
         )}
       </section>
+      <button type="button" className="button dark wide" onClick={() => goTo('check')}>
+        Next, check the edges
+      </button>
     </>
   )
 }
