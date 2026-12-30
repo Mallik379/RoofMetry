@@ -21,6 +21,7 @@ from app.routes import (
     groups,
     health,
     projects,
+    proposals,
     reports,
     side_photos,
     takeoffs,
@@ -72,6 +73,7 @@ def create_app(
     app.include_router(checked_values.router, dependencies=team_only)
     app.include_router(takeoffs.router, dependencies=team_only)
     app.include_router(groups.router, dependencies=team_only)
+    app.include_router(proposals.router, dependencies=team_only)
     return app
 
 

@@ -87,6 +87,7 @@ RULES = {
     "POST /api/groups/{group_id}/buildings": TEAM,
     "DELETE /api/groups/{group_id}/buildings/{project_id}": TEAM,
     "POST /api/groups/{group_id}/reports": TEAM,
+    "GET /api/projects/{project_id}/proposals": TEAM,
     "GET /api/projects/{project_id}/side-photos": TEAM,
     "GET /api/projects/{project_id}/side-photos/{side}": TEAM,
     "PUT /api/projects/{project_id}/side-photos/{side}": TEAM,

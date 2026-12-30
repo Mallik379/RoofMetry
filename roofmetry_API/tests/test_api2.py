@@ -179,7 +179,7 @@ def test_damaged_file_is_refused(client, engine, storage, data, file_name):
 @pytest.mark.parametrize("file_name", ["notes.png", "notes.pdf", "notes.jpg"])
 def test_renamed_text_file_is_refused(client, engine, storage, file_name):
     response = upload(client, b"Just some text, not a picture.\n" * 20, file_name)
-    assert "PDF, PNG, JPEG, WebP or TIFF" in assert_refused(response, 415, "unsupported_file")
+    assert "PDF, PNG, JPEG, WebP, TIFF or DXF" in assert_refused(response, 415, "unsupported_file")
     assert nothing_stored(engine, storage)
 
 

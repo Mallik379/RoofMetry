@@ -14,6 +14,8 @@ from datetime import date, datetime
 import pypdfium2 as pdfium
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from app.drawings.process import CannotRead, draw_dxf
+
 MAX_BYTES = 40 * 1024 * 1024
 MAX_PIXELS = 100_000_000
 MIN_SHORT_SIDE = 400
@@ -31,7 +33,7 @@ Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 _PDFIUM_LOCK = threading.Lock()
 _PDFIUM_PASSWORD_ERROR = 4
 
-KINDS = ("pdf", "png", "jpeg", "webp", "tiff")
+KINDS = ("pdf", "png", "jpeg", "webp", "tiff", "dxf")
 
 
 class UploadRefused(Exception):
@@ -63,6 +65,14 @@ def detect_kind(data: bytes) -> str | None:
         return "webp"
     if data[:4] in (b"II*\x00", b"MM\x00*"):
         return "tiff"
+    if data.startswith(b"AutoCAD Binary DXF\r\n\x1a\x00"):
+        return "dxf"
+    # A DXF in text begins with the group code 0 and the word SECTION, maybe after comments.
+    start = data[:4000].lstrip(b"\xef\xbb\xbf").split()
+    while start[:1] == [b"999"]:
+        start = start[start.index(b"0", 1) :] if b"0" in start[1:] else []
+    if start[:2] == [b"0", b"SECTION"]:
+        return "dxf"
     return None
 
 
@@ -70,11 +80,20 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _refuse_dwg() -> UploadRefused:
+    return UploadRefused(
+        415,
+        "dwg_file",
+        "This is a DWG file, which cannot be read here. Save it as DXF or as PDF in your "
+        "drawing program and upload that.",
+    )
+
+
 def _refuse_unsupported() -> UploadRefused:
     return UploadRefused(
         415,
         "unsupported_file",
-        "This file is not a PDF, PNG, JPEG, WebP or TIFF. Upload a drawing or a photo "
+        "This file is not a PDF, PNG, JPEG, WebP, TIFF or DXF. Upload a drawing or a photo "
         "in one of these formats.",
     )
 
@@ -187,6 +206,23 @@ def _from_pdf(data: bytes, page: int) -> WorkingImage:
     return _finish(picture, page=page, page_count=page_count)
 
 
+def _from_dxf(data: bytes, page: int) -> WorkingImage:
+    if page != 1:
+        raise _no_page(page, 1)
+    try:
+        png = draw_dxf(data)
+    except CannotRead as error:
+        if error.code == "busy":
+            raise UploadRefused(503, error.code, error.message) from None
+        if error.code == "damaged_file":
+            raise _damaged() from None
+        message = "This drawing is too large to be read. Upload it as a PDF instead."
+        raise UploadRefused(422, error.code, message) from None
+    if not png:
+        raise UploadRefused(422, "empty_drawing", "There are no lines in this drawing.")
+    return _from_picture(png, 1)
+
+
 def make_working_image(data: bytes, page: int = 1) -> tuple[str, WorkingImage]:
     """Check an upload and make its working image. Returns (kind, working image)."""
     if len(data) > MAX_BYTES:
@@ -198,6 +234,8 @@ def make_working_image(data: bytes, page: int = 1) -> tuple[str, WorkingImage]:
         )
     if len(data) == 0:
         raise UploadRefused(422, "empty_file", "This file is empty. Choose another file.")
+    if data[:4] == b"AC10":
+        raise _refuse_dwg()
     kind = detect_kind(data)
     if kind is None:
         raise _refuse_unsupported()
@@ -205,6 +243,8 @@ def make_working_image(data: bytes, page: int = 1) -> tuple[str, WorkingImage]:
         raise UploadRefused(422, "page_not_found", "Page numbers start at 1.")
     if kind == "pdf":
         return kind, _from_pdf(data, page)
+    if kind == "dxf":
+        return kind, _from_dxf(data, page)
     return kind, _from_picture(data, page)
 
 

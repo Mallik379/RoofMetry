@@ -529,6 +529,13 @@
 - `app/making_reports.py` now makes every report, so that background work can use it too.
 - Done when: three buildings with one unconfirmed give a report with two and name the third - yes.
 
+### API-24: reading drawings
+- `GET /api/projects/{id}/proposals`: `corners`, `faces` (with `group`; 1 is the largest set of faces that touch, the others are often the title block), `pitch12` with `pitch_from` (`face` or `note`), `scale` with the words it came from and two ready `references` a person adds by confirming, `dimensions` found and agreeing, `warnings`. `status` is `nothing` for scans and photos, `failed` with a message for files that cannot be read. Nothing is drawn by itself.
+- DXF files can be uploaded like drawings; their picture is drawn from their lines. DWG is refused with advice to save as DXF or PDF. **The file picker of the UI does not offer .dxf yet (UI-20).**
+- `app/drawings/child.py` reads a file in its own process: 25 seconds, 700 MB, two at a time, no settings or keys of the server. The answer is kept beside the image. `pdfplumber` is new.
+- Done when: a damaged or hostile file ends in a clear message - yes (a PDF that unpacks to very much, blocks in blocks, cut and broken files, a reader that hangs).
+- **Open: "the same faces, scale and pitches as the old reader" cannot be checked, because the old code and its test drawings are not on this computer.** Instead 4 roofs were drawn as PDF and DXF with known right answers: turned, with gaps in the lines, turned pages, other units. Please try it with some real plans.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

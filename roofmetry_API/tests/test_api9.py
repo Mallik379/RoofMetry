@@ -87,6 +87,7 @@ def project_calls(project_id, image_id):
         ),
         ("get", "/takeoffs/{product}"): lambda c: c.get(f"{root}/takeoffs/gutter"),
         ("put", "/takeoffs/{product}"): lambda c: c.put(f"{root}/takeoffs/gutter", json={}),
+        ("get", "/proposals"): lambda c: c.get(f"{root}/proposals"),
         ("get", "/side-photos"): lambda c: c.get(f"{root}/side-photos"),
         ("get", "/side-photos/{side}"): lambda c: c.get(f"{root}/side-photos/north"),
         ("delete", "/side-photos/{side}"): lambda c: c.delete(f"{root}/side-photos/north"),

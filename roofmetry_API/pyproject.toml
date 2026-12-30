@@ -11,6 +11,7 @@ dependencies = [
     "laspy>=2.7",
     "lazrs>=0.9",
     "opencv-python-headless>=5.1.0.95",
+    "pdfplumber>=0.11",
     "pillow>=13.0.0",
     "psycopg[binary]>=3",
     "pyarrow>=27.0.0",
