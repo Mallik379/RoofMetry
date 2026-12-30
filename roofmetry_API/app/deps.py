@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.accounts import COOKIE, TEAM, SignedIn, who_is
 from app.errors import ApiError
+from app.scanner import Scan
 from app.storage import LocalStorage
 
 
@@ -23,6 +24,10 @@ Db = Annotated[Session, Depends(get_db)]
 
 def get_storage(request: Request) -> LocalStorage:
     return request.app.state.storage
+
+
+def get_scan(request: Request) -> Scan:
+    return request.app.state.scan
 
 
 def current_user(request: Request) -> SignedIn:

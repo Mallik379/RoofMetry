@@ -9,10 +9,11 @@ from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from app.deps import Db, current_company_id, get_storage
+from app.deps import Db, current_company_id, get_scan, get_storage
 from app.errors import ApiError
 from app.models import SidePhoto
 from app.projects import get_project
+from app.scanner import Scan, read_upload
 from app.side_photos import save_side_photo
 from app.storage import LocalStorage
 from app.uploads import MAX_SIDE_BYTES, UploadRefused, clean_photo
@@ -61,12 +62,13 @@ def put_side(
     db: Db,
     storage: Storage,
     company_id: CompanyId,
+    scan: Annotated[Scan, Depends(get_scan)],
     file: Annotated[UploadFile, File()],
     taken_on: Annotated[date | None, Form()] = None,
 ) -> SidePhotoOut:
     project = get_project(db, company_id, project_id)
     try:
-        photo, day = clean_photo(file.file.read(MAX_SIDE_BYTES + 1))
+        photo, day = clean_photo(read_upload(file, MAX_SIDE_BYTES, scan))
     except UploadRefused as error:
         raise ApiError(error.status, error.code, error.message) from None
     key = f"{project.id}/sides/{uuid.uuid4()}.jpg"

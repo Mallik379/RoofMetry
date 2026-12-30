@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.audit import log as log_action
-from app.deps import CurrentUser, Db, current_company_id, get_storage
+from app.deps import CurrentUser, Db, current_company_id, get_scan, get_storage
 from app.engine import Outline as OutlineShape
 from app.engine.edges import edge_keys
 from app.engine.validate import outline_problems
@@ -31,6 +31,7 @@ from app.measuring import (
 from app.models import Image, Location, Measurement, Outline, Project
 from app.photos import NO_BETTER, ROUGH
 from app.projects import create_project, get_project, save_outline
+from app.scanner import Scan, read_upload
 from app.storage import LocalStorage
 from app.uploads import MAX_BYTES, UploadRefused, detect_kind, make_working_image, sha256
 
@@ -277,12 +278,12 @@ def create(
     name: Annotated[str, Form(min_length=1, max_length=200)],
     source_kind: Annotated[Literal["drawing", "photo"], Form()],
     file: Annotated[UploadFile, File()],
+    scan: Annotated[Scan, Depends(get_scan)],
     address: Annotated[str, Form(max_length=500)] = "",
     display_units: Annotated[Literal["ft", "m"], Form()] = "ft",
     page: Annotated[int, Form(ge=1)] = 1,
 ) -> ProjectDetail:
-    # Read at most one byte past the limit, so a huge upload is never held in memory.
-    data = file.file.read(MAX_BYTES + 1)
+    data = read_upload(file, MAX_BYTES, scan)
     try:
         _, working = make_working_image(data, page)  # every check, before anything is stored
     except UploadRefused as error:

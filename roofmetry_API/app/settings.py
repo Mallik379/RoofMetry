@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     # The sender, such as hello@example.com.
     SMTP_FROM: str = ""
 
+    # The virus scanner ClamAV (clamd). Without a host, uploads are not scanned.
+    CLAMAV_HOST: str = ""
+    CLAMAV_PORT: int = 3310
+
     @field_validator("SECRET_KEY")
     @classmethod
     def _long_enough(cls, value: SecretStr | None) -> SecretStr | None:

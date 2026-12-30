@@ -12,7 +12,8 @@ from app.errors import install_error_handlers
 from app.other_sites import RefuseOtherSites
 from app.overture_index import index_path
 from app.privacy import hide_addresses_in_access_log
-from app.routes import account, address, auth, health, projects, reports, side_photos, team
+from app.routes import account, address, auth, company, health, projects, reports, side_photos, team
+from app.scanner import Scan, scanner_from
 from app.settings import get_settings
 from app.sources import PHOTO_SOURCES, ROUGH_PHOTOS
 from app.sources.census import CensusGeocoder
@@ -24,6 +25,7 @@ def create_app(
     engine: Engine | None = None,
     storage: LocalStorage | None = None,
     address_finder: AddressFinder | None = None,
+    scan: Scan | None = None,
 ) -> FastAPI:
     """Build the app. Tests pass their own engine, storage and address finder; otherwise
     the settings DATABASE_URL and STORAGE_DIR and the live map services are used."""
@@ -39,6 +41,7 @@ def create_app(
         rough=ROUGH_PHOTOS,
     )
     app.state.guard = Guard()
+    app.state.scan = scan or scanner_from(settings)
     app.state.secure_cookies = settings.ENVIRONMENT != "development"
     app.add_middleware(RefuseOtherSites)
     install_error_handlers(app)
@@ -47,6 +50,7 @@ def create_app(
     app.include_router(auth.router)
     app.include_router(account.router)
     app.include_router(team.router)
+    app.include_router(company.router)
     team_only = [Depends(require(*TEAM))]
     app.include_router(address.router, dependencies=team_only)
     app.include_router(projects.router, dependencies=team_only)

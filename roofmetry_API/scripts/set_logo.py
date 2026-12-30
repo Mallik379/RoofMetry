@@ -1,4 +1,5 @@
-"""Puts a logo on the reports of a company, until the app has its own page for it (UI-16).
+"""Puts a logo on the reports of a company, until the app has its own page for it (UI-16). The API
+has it already: PUT /api/company/logo.
 
     uv run python scripts/set_logo.py --test            a drawing that says TEST LOGO
     uv run python scripts/set_logo.py my-logo.png       your own logo
@@ -10,7 +11,6 @@ With more than one company, name it: --company "Alder Roofing".
 import argparse
 import io
 import sys
-import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -19,11 +19,12 @@ from PIL import Image, ImageDraw, ImageFont
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.company import set_logo
 from app.db import make_engine
 from app.models import Company
 from app.settings import get_settings
 from app.storage import LocalStorage
-from app.uploads import UploadRefused, clean_logo
+from app.uploads import UploadRefused
 
 
 def test_logo() -> bytes:
@@ -39,19 +40,6 @@ def test_logo() -> bytes:
     out = io.BytesIO()
     image.save(out, "PNG")
     return out.getvalue()
-
-
-def set_logo(session: Session, storage: LocalStorage, company: Company, data: bytes | None) -> None:
-    """Stores the logo, or removes it. Reports made before keep the logo they have."""
-    before = company.logo_key
-    key = None
-    if data is not None:
-        key = f"companies/{company.id}/logo-{uuid.uuid4()}.png"
-        storage.put(key, clean_logo(data))
-    company.logo_key = key
-    session.commit()
-    if before:
-        storage.delete(before)
 
 
 def main(argv: list[str] | None = None) -> int:

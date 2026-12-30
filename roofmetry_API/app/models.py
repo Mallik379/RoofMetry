@@ -103,6 +103,10 @@ class Company(Base):
     brand_colour: Mapped[str] = _words("#1b1d1a")
     contact: Mapped[str] = _words()
     logo_key: Mapped[str | None] = mapped_column(Text)
+    # Its own material settings (API-17); see app/materials.py for the usual ones.
+    materials: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'")
+    )
     # Requests from customers (DB-10): who is told, and what happens by itself.
     notify_email: Mapped[str] = _words()
     customer_reports: Mapped[bool] = _flag()

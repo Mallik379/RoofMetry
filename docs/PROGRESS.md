@@ -479,6 +479,13 @@
 - The antivirus of this computer crashes Python's default encryption setup (`SSLKEYLOGFILE`), so SMTP uses `secure()` like the map services.
 - Done when: the same code or recovery code twice is refused - yes, also at the same moment; a password reset does not switch the second step off - yes.
 
+### API-17: Branding and safe uploads
+- `GET` and `PUT /api/company` (name, colour, contact line, material settings), `GET`, `PUT` and `DELETE /api/company/logo`. Everybody of a company may read them, because its customers see its name and logo; owners and managers change them. Migration `0016` adds `companies.materials`, which holds only the values a company changed.
+- The logo is decoded and saved again as PNG, so nothing else in the file survives. `scripts/set_logo.py` uses the same code.
+- `read_upload` in `app/scanner.py` is the one way to read an uploaded file. A test compares the list of uploads with the routes of the app, so a new upload without the scanner fails.
+- ClamAV is off until `CLAMAV_HOST` is set. When it is set and does not answer clearly, uploads are refused (`503 scanner_down`). clamd needs `StreamMaxLength 50M`, because drawings may have 40 MB.
+- Done when: the EICAR test file is refused with a clear message - yes, at every upload, against a stand-in that speaks clamd's language. **Not tried with a real ClamAV**: it is not installed on this computer.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

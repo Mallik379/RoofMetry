@@ -85,6 +85,12 @@ RULES = {
     "POST /api/team/invites": MANAGERS,
     "DELETE /api/team/invites/{invite_id}": MANAGERS,
     "GET /api/audit": OWNER,
+    # Customers see the name and logo of the company too.
+    "GET /api/company": EVERYBODY,
+    "GET /api/company/logo": EVERYBODY,
+    "PUT /api/company": MANAGERS,
+    "PUT /api/company/logo": MANAGERS,
+    "DELETE /api/company/logo": MANAGERS,
 }
 
 
