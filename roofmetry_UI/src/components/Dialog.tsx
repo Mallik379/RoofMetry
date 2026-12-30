@@ -5,10 +5,11 @@ interface Props {
   children: ReactNode
   /** Escape. Without it the dialog stays until it is answered. */
   onCancel?: () => void
+  wide?: boolean
 }
 
 /** A modal dialog. The browser keeps the focus inside and gives it back afterwards. */
-export function Dialog({ title, children, onCancel }: Props) {
+export function Dialog({ title, children, onCancel, wide }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   useEffect(() => {
@@ -21,7 +22,7 @@ export function Dialog({ title, children, onCancel }: Props) {
   return (
     <dialog
       ref={ref}
-      className="dialog"
+      className={wide ? 'dialog wide' : 'dialog'}
       aria-labelledby={id}
       onCancel={(event) => {
         event.preventDefault()

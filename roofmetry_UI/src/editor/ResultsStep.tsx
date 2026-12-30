@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { confirmMeasurement, listMeasurements } from '../api/measurements.ts'
@@ -61,6 +61,7 @@ export function ResultsStep() {
   const [chosen, setChosen] = useState<Issue | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  const leftToDo = useRef<HTMLHeadingElement>(null)
   const edges = useMemo(() => edgesOf(outline), [outline])
   useTool({ cursor: 'default' })
 
@@ -194,7 +195,9 @@ export function ResultsStep() {
       />
       {blockers.length > 0 && (
         <section>
-          <h3>Left to do</h3>
+          <h3 ref={leftToDo} tabIndex={-1}>
+            Left to do
+          </h3>
           {list(blockers)}
         </section>
       )}
@@ -261,7 +264,13 @@ export function ResultsStep() {
             : 'You can confirm once everything under “Left to do” is settled.'}
         </p>
       )}
-      <Reports projectId={project.id} latest={latest?.version ?? null} confirmed={confirmed} />
+      <Reports
+        projectId={project.id}
+        latest={latest?.version ?? null}
+        confirmed={confirmed}
+        open={blockers.length}
+        onShowOpen={() => leftToDo.current?.focus()}
+      />
       {history.error && (
         <p className="advice" role="alert">
           The history could not be loaded.{' '}

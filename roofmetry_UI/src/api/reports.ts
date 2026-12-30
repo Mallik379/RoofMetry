@@ -1,4 +1,4 @@
-import { request } from './client.ts'
+import { request, requestFile } from './client.ts'
 
 /** One finished PDF. It never changes; a new one gets the next version. */
 export interface Report {
@@ -26,6 +26,8 @@ export const makeReport = (project: string, customer: string) =>
   })
 
 export const reportAddress = (id: string) => `/api/reports/${id}/download`
+
+export const getReport = (id: string, signal?: AbortSignal) => requestFile(reportAddress(id), signal)
 
 export const SIDES = ['north', 'south', 'east', 'west'] as const
 export type Side = (typeof SIDES)[number]

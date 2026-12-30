@@ -2,6 +2,12 @@
 export const formatDay = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
 
+/** A day without a time, such as "2026-12-12": "Dec 12, 2026" in every time zone. */
+export const formatDate = (day: string) =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', {
+    year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC',
+  })
+
 /** "Today, 10:42", "Yesterday", "Dec 23" or "Dec 23, 2024", in the person's own time zone. */
 export function formatChange(iso: string, now = new Date()): string {
   const then = new Date(iso)

@@ -1,8 +1,9 @@
 /** The PDF report for the customer: who it is for, make one, and all versions. */
 import { useCallback, useId, useState } from 'react'
-import { listReports, makeReport, reportAddress } from '../api/reports.ts'
+import { listReports, makeReport, reportAddress, type Report } from '../api/reports.ts'
 import { asApiError, useLoad } from '../api/useLoad.ts'
 import { formatChange } from '../dates.ts'
+import { ReportPreview } from './ReportPreview.tsx'
 import { SidePhotos } from './SidePhotos.tsx'
 
 interface Props {
@@ -11,12 +12,16 @@ interface Props {
   latest: number | null
   /** The roof as it is now is confirmed. */
   confirmed: boolean
+  /** How many things are still in the way of confirming. */
+  open: number
+  onShowOpen: () => void
 }
 
-export function Reports({ projectId, latest, confirmed }: Props) {
+export function Reports({ projectId, latest, confirmed, open, onShowOpen }: Props) {
   const list = useLoad(useCallback((s: AbortSignal) => listReports(projectId, s), [projectId]))
   const field = useId()
   const [typed, setTyped] = useState<string | null>(null)
+  const [shown, setShown] = useState<Report | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const reports = list.data?.reports ?? []
@@ -46,6 +51,14 @@ export function Reports({ projectId, latest, confirmed }: Props) {
         </p>
       )}
       {!confirmed && !old && <p className="soft">You can make the report once the roof is confirmed.</p>}
+      {!confirmed && open > 0 && (
+        <p>
+          {open === 1 ? 'One thing is' : `${open} things are`} still missing.{' '}
+          <button type="button" className="link" onClick={onShowOpen}>
+            Show what is missing
+          </button>
+        </p>
+      )}
       {confirmed && list.data && (
         <>
           <div className="field">
@@ -80,15 +93,23 @@ export function Reports({ projectId, latest, confirmed }: Props) {
             <li key={r.id}>
               <span>
                 <span className="strong">Report {r.version}</span>
-                <small className="soft">{formatChange(r.created_at)}</small>
+                <small className="soft">
+                  {formatChange(r.created_at)}, from version {r.measurement_version} of the roof
+                </small>
               </span>
-              <a className="button plain" href={reportAddress(r.id)} download>
-                Download<span className="hidden"> report {r.version}</span>
-              </a>
+              <span className="buttons">
+                <button type="button" className="button plain" onClick={() => setShown(r)}>
+                  Preview<span className="hidden"> report {r.version}</span>
+                </button>
+                <a className="button plain" href={reportAddress(r.id)} download>
+                  Download<span className="hidden"> report {r.version}</span>
+                </a>
+              </span>
             </li>
           ))}
         </ul>
       )}
+      {shown && <ReportPreview report={shown} onClose={() => setShown(null)} />}
     </section>
   )
 }
