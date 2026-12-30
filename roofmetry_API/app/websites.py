@@ -53,7 +53,11 @@ def slug_from(name: str) -> str:
 
 def page_of(db: Session, company: Company) -> Website:
     """The request page; made at the first look. The caller has locked the company."""
-    question = select(Website).where(Website.company_id == company.id, Website.kind == "page")
+    question = (
+        select(Website)
+        .where(Website.company_id == company.id, Website.kind == "page")
+        .order_by(Website.created_at, Website.id)
+    )
     page = db.execute(question).scalars().first()
     first = slug_from(company.name)
     for n in range(20):

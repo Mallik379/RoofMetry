@@ -230,12 +230,31 @@ def page_for(app) -> str:
     return key
 
 
+def as_customer(client, data: bytes):
+    """The same browser, for a moment as a customer of the company."""
+    page_for(client.app)
+    sessions = client.app.state.session_factory
+
+    def role(name):
+        with sessions() as s:
+            s.query(Membership).update({"role": name})
+            s.commit()
+
+    role("customer")
+    try:
+        files = {"file": ("a.png", data)}
+        return client.post("/api/my/requests", data={"data": A_REQUEST}, files=files)
+    finally:
+        role("owner")
+
+
 def uploads(client, data: bytes):
     """Every way to send a file to the app."""
     project = getattr(client, "project", None)
     calls = {
         "POST /api/projects": lambda: upload(client, data),
         "PUT /api/company/logo": lambda: put_logo(client, data),
+        "POST /api/my/requests": lambda: as_customer(client, data),
         "POST /api/public/{public_key}/requests": lambda: client.post(
             f"/api/public/{page_for(client.app)}/requests",
             data={"data": A_REQUEST},

@@ -570,6 +570,14 @@
 - The old checks (`gates.py`, `pipeline.py`) are not on this computer; the limits follow the list in the plan.
 - Done when: each condition has a test that breaks only that one and finds the project waiting - yes.
 
+### API-28: customer accounts and sharing
+- `POST /api/public/follow/account` sends a link to open an account, only to the address of the request. Opening it proves the address; then every request sent with it to this company belongs to the account. The link is an invite with the role `customer` and is used with the existing `/api/invites/accept`.
+- For a customer: `GET` and `POST /api/my/requests`, `GET /api/my/requests/{id}`, `…/report/{product}`, `GET /api/my/projects/{id}/report/{product}`, `GET /api/my/form`. A new request always has the address of the account.
+- For the team: `GET` and `POST /api/customers`, `DELETE /api/customers/{id}`, and `PUT /api/projects/{id}/customer` with `{"customer_id": … or null}`.
+- A shared project shows the reports the team made for the roof as it is confirmed now, never a draft. Reports of a customer's own request also need "customers may download reports".
+- Somebody who works in the team stays in the team; their own requests are not linked.
+- Done when: a customer who changes an id gets `404` for everything that is not theirs - tested with a customer of the same company, one of another company, and the same person signed in to another company.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

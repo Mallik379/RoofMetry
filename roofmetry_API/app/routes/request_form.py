@@ -116,6 +116,10 @@ def form_style() -> FileResponse:
 
 @router.get("/api/public/{public_key}/info", summary="The company, its offers and prices")
 def info(public_key: Key, db: Db) -> FormInfo:
+    return form_info(db, public_key)
+
+
+def form_info(db, public_key: str) -> FormInfo:
     site, company = open_website(db, public_key)
     prices = {
         p.product: p

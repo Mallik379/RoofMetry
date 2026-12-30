@@ -19,6 +19,7 @@ from app.routes import (
     auth,
     checked_values,
     company,
+    customers,
     groups,
     health,
     projects,
@@ -82,6 +83,8 @@ def create_app(
     app.include_router(groups.router, dependencies=team_only)
     app.include_router(proposals.router, dependencies=team_only)
     app.include_router(requests.router, dependencies=team_only)
+    app.include_router(customers.router, dependencies=team_only)
+    app.include_router(customers.own)
     app.include_router(websites.router)
     app.include_router(request_form.router)
     app.include_router(visitors.router)

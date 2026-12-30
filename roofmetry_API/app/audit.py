@@ -36,6 +36,9 @@ Action = Literal[
     "website_changed",
     "website_removed",
     "ordering_changed",
+    "customer_invited",
+    "customer_removed",
+    "project_shared",
 ]
 
 

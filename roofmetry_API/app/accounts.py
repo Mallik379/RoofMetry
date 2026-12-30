@@ -248,6 +248,8 @@ class Guard:
         # Requests from visitors, from one place and to one company.
         self.requests_here = Attempts(10, 60 * 60, clock)
         self.requests_company = Attempts(200, 60 * 60, clock)
+        # Links to open a customer account, for one email address.
+        self.offers = Attempts(5, 60 * 60, clock)
         # Their address searches ask map services, which are not ours.
         self.looks = Attempts(60, 60 * 60, clock)
         self.photos = Attempts(120, 60 * 60, clock)

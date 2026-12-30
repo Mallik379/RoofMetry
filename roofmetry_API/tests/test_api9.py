@@ -88,6 +88,7 @@ def project_calls(project_id, image_id):
         ("get", "/takeoffs/{product}"): lambda c: c.get(f"{root}/takeoffs/gutter"),
         ("put", "/takeoffs/{product}"): lambda c: c.put(f"{root}/takeoffs/gutter", json={}),
         ("get", "/proposals"): lambda c: c.get(f"{root}/proposals"),
+        ("put", "/customer"): lambda c: c.put(f"{root}/customer", json={"customer_id": None}),
         ("get", "/side-photos"): lambda c: c.get(f"{root}/side-photos"),
         ("get", "/side-photos/{side}"): lambda c: c.get(f"{root}/side-photos/north"),
         ("delete", "/side-photos/{side}"): lambda c: c.delete(f"{root}/side-photos/north"),
@@ -175,6 +176,7 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
                 "group_id",
                 "request_id",
                 "website_id",
+                "customer_id",
             ):
                 url = url.replace(f"{{{name}}}", str(uuid.uuid4()))
             url = (
@@ -213,6 +215,7 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
         ("get", "/api/public/{public_key}/address/photo"),
         ("post", "/api/public/follow"),
         ("post", "/api/public/follow/logo"),
+        ("post", "/api/public/follow/account"),
         ("post", "/api/public/follow/report"),
     }
     assert checked > 15

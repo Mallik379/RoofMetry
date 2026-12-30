@@ -24,6 +24,7 @@ from app.accounts import (
     password_fits,
 )
 from app.audit import log
+from app.customers import take_over_requests
 from app.deps import CurrentUser, Db, Manager, Owner
 from app.errors import ApiError
 from app.models import AuditEntry, Company, Invite, LoginSession, Membership, User
@@ -394,6 +395,7 @@ def accept_invite(body: InviteAccept, request: Request, response: Response, db: 
             member.role = found.role  # a customer who now works here
         found.accepted_at = func.now()
         db.flush()
+        take_over_requests(db, member, found.email)
         remember(request, response, db, member, second)
         who = SignedIn(person.id, member.company_id, person.email, member.role)
         log(db, who, "invite_accepted", role=member.role)

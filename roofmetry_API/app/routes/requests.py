@@ -14,7 +14,7 @@ from app.audit import log as log_action
 from app.customer_requests import STATE, STATES, follow_token, follow_url, with_state
 from app.deps import CurrentUser, Db
 from app.errors import ApiError
-from app.models import Company, CustomerRequest, Email, Project, Website
+from app.models import Company, CustomerRequest, Email, Invite, Project, Website
 from app.request_projects import give_to_customer, project_of
 from app.routes.address import Finder, not_stored
 from app.routes.projects import (
@@ -215,6 +215,13 @@ def erase(
         delete(Email).where(
             func.lower(Email.to_email) == row.contact_email.lower(),
             Email.from_name == " ".join(company.name.split()),
+        )
+    )
+    db.execute(
+        delete(Invite).where(
+            Invite.company_id == company_id,
+            Invite.role == "customer",
+            func.lower(Invite.email) == row.contact_email.lower(),
         )
     )
     if row.project_id is not None:

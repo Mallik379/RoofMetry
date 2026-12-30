@@ -105,6 +105,19 @@ def request_done(db: Session, to: str, company: Company, products: str, link: st
     )
 
 
+def customer_account(db: Session, to: str, company: Company, token: str) -> None:
+    _from_company(
+        db,
+        to,
+        company,
+        "open your account",
+        "With an account you see all your requests in one place.",
+        "Open this link to choose a password. It works once, for 7 days:",
+        _link("invite", token),
+        "If you did not ask for this, ignore this email.",
+    )
+
+
 def new_request(db: Session, to: str, name: str, where: str, products: str, link: str) -> None:
     _send(
         db,

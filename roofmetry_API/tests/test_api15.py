@@ -33,6 +33,7 @@ EVERYBODY = set(ROLES)
 TEAM = {"owner", "manager", "staff"}
 MANAGERS = {"owner", "manager"}
 OWNER = {"owner"}
+CUSTOMER = {"customer"}
 OPEN = None  # also without signing in
 
 # "Who may do what" in docs/prompts/05-backend-more.md, for every route of the app.
@@ -108,6 +109,17 @@ RULES = {
     "GET /api/public/{public_key}/address/search": OPEN,
     "GET /api/public/{public_key}/address/buildings": OPEN,
     "GET /api/public/{public_key}/address/photo": OPEN,
+    "POST /api/public/follow/account": OPEN,
+    "GET /api/customers": TEAM,
+    "POST /api/customers": TEAM,
+    "DELETE /api/customers/{customer_id}": TEAM,
+    "PUT /api/projects/{project_id}/customer": TEAM,
+    "GET /api/my/requests": CUSTOMER,
+    "POST /api/my/requests": CUSTOMER,
+    "GET /api/my/requests/{request_id}": CUSTOMER,
+    "GET /api/my/requests/{request_id}/report/{product}": CUSTOMER,
+    "GET /api/my/projects/{project_id}/report/{product}": CUSTOMER,
+    "GET /api/my/form": CUSTOMER,
     "GET /api/websites": MANAGERS,
     "POST /api/websites": MANAGERS,
     "PUT /api/websites/page": MANAGERS,
@@ -228,6 +240,7 @@ def test_every_route_lets_in_who_the_table_says(app, person, route):
         "group_id",
         "request_id",
         "website_id",
+        "customer_id",
     ):
         path = path.replace(f"{{{name}}}", str(uuid.uuid4()))
     path = path.replace("{side}", "north").replace("{kind}", "json").replace("{product}", "gutter")

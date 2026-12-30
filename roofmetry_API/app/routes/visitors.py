@@ -3,7 +3,9 @@
 Nobody is signed in here. Answers hold only what the customer may know: never a draft, a note
 of the company, or a name from its team."""
 
+import json
 import uuid
+from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Depends, File, Form, Request, Response, UploadFile
@@ -23,6 +25,7 @@ from app.customer_requests import (
     tell_received,
     with_state,
 )
+from app.customers import offer_account
 from app.deps import Db, get_scan
 from app.errors import ApiError
 from app.making_reports import add_report, save_report
@@ -145,16 +148,41 @@ def send(
     data: Annotated[str, Form(max_length=20_000, description="NewRequest as JSON")],
     file: Annotated[UploadFile | None, File()] = None,
 ) -> Received:
-    try:
-        wanted = NewRequest.model_validate_json(data)
-    except ValidationError as error:
-        raise RequestValidationError(
-            error.errors(include_url=False, include_input=False, include_context=False)
-        ) from None
-    website, company = open_website(db, public_key)
+    wanted = read_wanted(data)
+    open_website(db, public_key)
     if wanted.fax:
         # Looks as if it worked, so the robot learns nothing.
         return Received(follow_url=follow_url(uuid.uuid4()))
+    request_id = receive(request, db, storage, finder, scan, wanted, file, public_key)
+    return Received(follow_url=follow_url(request_id))
+
+
+def read_wanted(data: str, **certain: str) -> NewRequest:
+    """`certain` values win over what was sent."""
+    try:
+        body = json.loads(data)
+        if certain and isinstance(body, dict):
+            body |= certain
+        return NewRequest.model_validate(body)
+    except ValidationError as error:
+        problems = error.errors(include_url=False, include_input=False, include_context=False)
+        raise RequestValidationError(problems) from None
+    except (ValueError, RecursionError):
+        raise ApiError(422, "invalid_request", "The request is not valid JSON.") from None
+
+
+def receive(
+    request: Request,
+    db: Session,
+    storage: Any,
+    finder: Any,
+    scan: Scan,
+    wanted: NewRequest,
+    file: UploadFile | None,
+    public_key: str,
+    customer_id: uuid.UUID | None = None,
+) -> uuid.UUID:
+    website, company = open_website(db, public_key)
     guard = request.app.state.guard
     wait = guard.requests_here.take(place_in(request))
     wait = wait or guard.requests_company.take(str(company.id))
@@ -169,11 +197,12 @@ def send(
     db.rollback()  # the next steps can take seconds: keep no connection meanwhile
 
     request_id = uuid.uuid4()
-    seal = follow_url(request_id)  # refuses before anything is stored when it is not set up
+    follow_url(request_id)  # refuses before anything is stored when it is not set up
     row = CustomerRequest(
         id=request_id,
         company_id=company_id,
         website_id=website_id,
+        customer_user_id=customer_id,
         products=wanted.products,
         address=wanted.place.label if wanted.place else "",
         note=wanted.note,
@@ -212,7 +241,7 @@ def send(
         storage.delete(f"requests/{request_id}")
         raise
     prepare_by_itself(db, storage, finder, request_id)
-    return Received(follow_url=seal)
+    return request_id
 
 
 # --- following ------------------------------------------------------------------------------
@@ -272,10 +301,26 @@ def _follow(db: Session, token: str) -> tuple[CustomerRequest, Company, str]:
     return found
 
 
+@router.post("/follow/account", status_code=202, summary="Send me a link to open an account")
+def open_account(token: Token, request: Request, db: Db) -> None:
+    """It goes to the address of the request and nowhere else: whoever has the follow link is
+    not surely the person who sent the request."""
+    row, company, _ = _follow(db, token)
+    wait = request.app.state.guard.offers.take(row.contact_email.lower())
+    if wait:
+        raise too_many(wait)
+    offer_account(db, company, row.contact_email)
+    db.commit()
+
+
 # The private part comes in the body, so it stands in no log.
 @router.post("/follow", summary="Where a request stands")
 def follow(token: Token, db: Db) -> Followed:
-    row, company, state = _follow(db, token)
+    return followed(db, *_follow(db, token))
+
+
+def followed(db: Session, row: CustomerRequest, company: Company, state: str) -> Followed:
+    """All that a customer may know about their request."""
     first = row.amount_minor is not None and company.customer_payment
     steps = [Step(name="received", words="Received", done=True)]
     if first:
@@ -326,7 +371,18 @@ def logo_of(company: Company, storage: Any) -> Response:
 def follow_report(
     token: Token, product: Annotated[Product, Body(embed=True)], db: Db, storage: Storage
 ) -> Response:
-    row, company, state = _follow(db, token)
+    return customer_report(db, storage, lambda: _follow(db, token), product, "customer link")
+
+
+def customer_report(
+    db: Session,
+    storage: Any,
+    look: Callable[[], tuple[CustomerRequest, Company, str]],
+    product: str,
+    who: str,
+) -> Response:
+    """The report of a finished request, made now when nobody has made it yet."""
+    row, company, state = look()
     if not company.customer_reports or product not in row.products:
         raise ApiError(403, "no_download", "Ask the company for this report.")
     if state != "done":
@@ -335,7 +391,7 @@ def follow_report(
     project = db.execute(
         select(Project).where(Project.id == row.project_id).with_for_update()
     ).scalar_one_or_none()
-    if project is None or _follow(db, token)[2] != "done":
+    if project is None or look()[2] != "done":
         raise ApiError(409, "not_ready", "The measurement is not ready yet.")
     report = db.execute(
         select(Report)
@@ -349,7 +405,7 @@ def follow_report(
     if report is None:
         report, _ = add_report(db, storage, project, product)
         log_automatic(
-            db, company.id, "customer link", "report_made", project.name,
+            db, company.id, who, "report_made", project.name,
             project_id=project.id, product=product, version=report.version,
         )  # fmt: skip
         save_report(db, storage, report)
