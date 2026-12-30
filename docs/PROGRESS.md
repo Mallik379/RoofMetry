@@ -393,6 +393,12 @@
 - "Look for better photos again" (`POST /prepare`) replaces it, as long as nothing was drawn on it.
 - Tried on a real address in Gainesville: photo in 22 s, roof heights (USGS 2019) in about 2 minutes. The automatic drawing came out badly: 32 jagged sections, because the roof has dormers and many small faces. It needs redrawing by hand.
 
+### After UI-12: a cleaner automatic drawing
+- `app/heights/simplify.py` runs between the faces from the heights and the drawing. Faces under 6 m2 (or 5% of a small roof) and strips under 1 m go to the neighbour they share most border with; borders bend only where they leave a straight line by more than 1.2 m; corners within 0.6 m of a corner of the building end in it. The stored faces are not changed, so "Go back to the automatic drawing" also gives older projects the cleaner drawing.
+- Small dormers are no longer drawn. A person adds them where they matter.
+- Compared on five real roofs. Gainesville: 32 sections and 372 edges became 20 and 68, without overlaps; still needs correcting. Farmington (Louisville): 11 faces became 8, clean, and now has a total area. The three Lexington roofs kept their sections. Total areas changed by at most 0.1%.
+- A larger limit (12 m2) was tried and refused: it removed a real porch roof and a real hip.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

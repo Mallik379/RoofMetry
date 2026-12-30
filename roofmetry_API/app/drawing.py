@@ -15,6 +15,7 @@ from app.engine import Outline, PhotoScale, measure
 from app.engine.edges import FLAT_SLOPE, LEVEL_RATIO
 from app.engine.validate import MAX_CORNERS, MAX_SECTIONS
 from app.grid import Grid, building_rings
+from app.heights.simplify import simplify
 
 JOIN_M = 0.30  # corners closer than this become one shared corner
 STEP_M = 0.30  # two faces further apart in height than this do not meet
@@ -56,7 +57,7 @@ def _from_faces(
         for r in rings
         for x, y in zip(*grid.pixel_to_metres(r[:, 0], r[:, 1]), strict=True)
     ]
-    faces = _without_slivers(faces)
+    faces = _without_slivers(simplify(faces))
     spots, shapes = join_corners([[tuple(c) for c in f["corners"]] for f in faces], fixed)
     names = {n: f"c{i + 1}" for i, n in enumerate(dict.fromkeys(n for s in shapes for n in s))}
     corners = {}
