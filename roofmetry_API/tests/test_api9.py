@@ -88,6 +88,9 @@ def project_calls(project_id, image_id):
         ("get", "/takeoffs/{product}"): lambda c: c.get(f"{root}/takeoffs/gutter"),
         ("put", "/takeoffs/{product}"): lambda c: c.put(f"{root}/takeoffs/gutter", json={}),
         ("get", "/proposals"): lambda c: c.get(f"{root}/proposals"),
+        ("post", "/payment-link"): lambda c: c.post(
+            f"{root}/payment-link", json={"amount_minor": 100, "currency": "USD"}
+        ),
         ("put", "/customer"): lambda c: c.put(f"{root}/customer", json={"customer_id": None}),
         ("get", "/side-photos"): lambda c: c.get(f"{root}/side-photos"),
         ("get", "/side-photos/{side}"): lambda c: c.get(f"{root}/side-photos/north"),
@@ -221,6 +224,9 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
         ("post", "/api/public/follow"),
         ("post", "/api/public/follow/logo"),
         ("post", "/api/public/follow/account"),
+        ("post", "/api/public/follow/pay"),
+        ("post", "/api/public/pay"),
+        ("post", "/api/public/pay/open"),
         # Payment providers; the signature is checked (tests/test_api32.py).
         ("post", "/api/payments/{provider}/events"),
         ("post", "/api/public/follow/report"),

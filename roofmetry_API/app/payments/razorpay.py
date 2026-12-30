@@ -4,6 +4,7 @@ razorpay.com/docs, December 2026."""
 import base64
 import hashlib
 import json
+import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -24,6 +25,7 @@ from app.payments.base import (
 )
 
 API = "https://api.razorpay.com/v1"
+A_DAY = 24 * 60 * 60
 # A plan needs an end here. Ten years; it can be started again.
 CYCLES = {"month": 120, "year": 10}
 PLAN_STATES = {
@@ -46,6 +48,7 @@ def note(thing: Any, name: str) -> Any:
 
 class Razorpay:
     name = "razorpay"
+    can_connect = False
 
     def __init__(
         self,
@@ -86,7 +89,8 @@ class Razorpay:
                 "amount": order.amount_minor,
                 "currency": order.currency,
                 "description": order.what[:2000],
-                "reference_id": ours,
+                "reference_id": order.attempt or ours,
+                "expire_by": int(time.time()) + A_DAY,
                 "notes": {"payment_id": ours},
                 "notify": {"sms": False, "email": False},
                 "reminder_enable": False,

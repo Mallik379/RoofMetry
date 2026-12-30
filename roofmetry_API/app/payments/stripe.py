@@ -1,5 +1,6 @@
 """Stripe, with its hosted Checkout page. Written from docs.stripe.com, December 2026."""
 
+import base64
 import json
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -22,6 +23,7 @@ from app.payments.base import (
 )
 
 API = "https://api.stripe.com/v1"
+CONNECT = "https://connect.stripe.com/oauth"
 VERSION = "2026-12-16.endive"
 TOLERANCE_S = 300
 # Without decimals, but Stripe wants two zeros behind them.
@@ -55,7 +57,6 @@ def when(seconds: Any) -> datetime | None:
 
 class Stripe:
     name = "stripe"
-    for_customers = True
 
     def __init__(
         self,
@@ -63,7 +64,11 @@ class Stripe:
         secrets: Sequence[str],
         asker: Asker,
         clock: Callable[[], float] = time.time,
+        client_id: str = "",
     ) -> None:
+        # Messages about the accounts of companies have a webhook and a secret of their own.
+        self.for_customers = len(secrets) > 1
+        self.client_id, self.can_connect = client_id, bool(client_id and self.for_customers)
         self.key, self.secrets, self.asker, self.clock = key, secrets, asker, clock
 
     def _ask(
@@ -107,7 +112,7 @@ class Stripe:
                 "success_url": order.return_url,
                 "cancel_url": order.return_url,
             },
-            once=f"payment-{ours}",
+            once=f"payment-{ours}-{order.attempt}",
             account=order.account,
         )
         return Started(answer["id"], answer["url"])
@@ -138,6 +143,41 @@ class Stripe:
     def refund(self, ref: str, amount_minor: int, key: str, account: str | None) -> None:
         fields = {"payment_intent": ref, "amount": amount_minor}
         self._ask("POST", "/refunds", fields, once=key, account=account)
+
+    # --- the accounts of companies ------------------------------------------------------------
+
+    def connect_url(self, state: str, back: str) -> str:
+        asked = {
+            "response_type": "code",
+            "client_id": self.client_id,
+            "scope": "read_write",
+            "redirect_uri": back,
+            "state": state,
+        }
+        return f"{CONNECT}/authorize?{urlencode(asked)}"
+
+    def _connect(self, path: str, fields: dict[str, str]) -> Any:
+        token = base64.b64encode(f"{self.key}:".encode()).decode()
+        headers = {
+            "Authorization": f"Basic {token}",
+            "Content-Type": "application/x-www-form-urlencoded",
+        }
+        url = f"{CONNECT}/{path}"
+        status, answer = self.asker("POST", url, headers, urlencode(fields).encode())
+        if status != 200:
+            raise ProviderDown(f"stripe connect {status} {part(answer, 'error') or ''}".strip())
+        return answer
+
+    def connected(self, code: str) -> str:
+        """Asked once only: a code used twice ends the connection."""
+        answer = self._connect("token", {"grant_type": "authorization_code", "code": code})
+        ref = answer.get("stripe_user_id")
+        if not isinstance(ref, str) or not ref:
+            raise ProviderDown("stripe connect: no account in the answer")
+        return ref
+
+    def disconnect(self, account: str) -> None:
+        self._connect("deauthorize", {"client_id": self.client_id, "stripe_user_id": account})
 
     # --- messages ---------------------------------------------------------------------------
 
@@ -180,6 +220,8 @@ class Stripe:
             )
         if kind == "refund.failed":
             return Happened("refund_failed", **about, ref=thing.get("payment_intent"))
+        if kind == "account.application.deauthorized" and about["account"]:
+            return Happened("gone", **about)
         return Happened("nothing", **about)
 
     def _checkout(self, kind: str, thing: dict, about: dict) -> Happened:

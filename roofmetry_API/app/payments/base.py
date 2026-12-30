@@ -55,6 +55,8 @@ class Order:
     amount_minor: int
     return_url: str
     account: str | None = None
+    # Another one asks for a new payment page for the same payment.
+    attempt: str = ""
 
 
 @dataclass(frozen=True)
@@ -75,7 +77,7 @@ class Started:
 class Happened:
     """A message of a provider in our words. Ids that are not ours are left empty."""
 
-    kind: Literal["paid", "failed", "renewal", "plan", "refund", "refund_failed", "nothing"]
+    kind: Literal["paid", "failed", "renewal", "plan", "refund", "refund_failed", "gone", "nothing"]
     event_id: str
     type: str  # as the provider calls it
     account: str | None = None  # None: our own account
@@ -102,6 +104,7 @@ class Happened:
 class PaymentProvider(Protocol):
     name: str
     for_customers: bool  # can it send money to the account of a company?
+    can_connect: bool  # can a company connect its account by itself?
 
     def start_payment(self, order: Order) -> Started: ...
 

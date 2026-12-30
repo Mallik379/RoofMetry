@@ -46,6 +46,7 @@ Action = Literal[
     "webhook_removed",
     "payment_started",
     "plan_ended",
+    "payment_asked",
     # By the operator (app/operator.py).
     "credits_granted",
     "credits_returned",

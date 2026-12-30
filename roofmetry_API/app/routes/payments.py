@@ -17,7 +17,10 @@ from app.models import CreditPack, Payment, Plan, Subscription
 from app.payments import BadSignature, Order, PaymentProvider, PlanOrder, ProviderDown
 from app.payments.book import store
 from app.receipts import money
+from app.request_projects import prepare_by_itself
+from app.routes.address import Finder
 from app.routes.billing import must_be_on
+from app.routes.projects import Storage
 from app.settings import get_settings
 
 log = logging.getLogger(__name__)
@@ -227,17 +230,24 @@ async def _body(request: Request) -> bytes:
 
 
 @messages.post("/{provider}/events", summary="Signed messages of a payment provider")
-async def events(provider: Name, request: Request, providers: Providers) -> dict[str, bool]:
+async def events(
+    provider: Name, request: Request, providers: Providers, storage: Storage, finder: Finder
+) -> dict[str, bool]:
     """Only these add credits. A failure here makes the provider send it again later."""
     if provider not in providers:
         raise ApiError(404, "not_set_up", f"{provider.title()} is not set up.")
     asked = providers[provider]
     body = await _body(request)
-    await run_in_threadpool(_take, request, asked, dict(request.headers), body)
+    paid = await run_in_threadpool(_take, request, asked, dict(request.headers), body)
+    if paid is not None:
+        await run_in_threadpool(_begin_work, request, storage, finder, paid)
     return {"received": True}
 
 
-def _take(request: Request, provider: PaymentProvider, headers: dict, body: bytes) -> None:
+def _take(
+    request: Request, provider: PaymentProvider, headers: dict, body: bytes
+) -> uuid.UUID | None:
+    """The payment, when one has just arrived."""
     try:
         it = provider.read(headers, body)
     except BadSignature:
@@ -251,3 +261,13 @@ def _take(request: Request, provider: PaymentProvider, headers: dict, body: byte
         outcome = store(db, provider.name, it)
         db.commit()
     log.info("%s %s %s: %s", provider.name, it.type, it.event_id, outcome)
+    return it.payment_id if outcome == "paid" else None
+
+
+def _begin_work(request: Request, storage, finder, payment_id: uuid.UUID) -> None:
+    """A request that was waiting for its payment starts, when its website does that by
+    itself. Never fails: the payment is stored, and a person can still start it."""
+    with request.app.state.session_factory() as db:
+        row = db.get(Payment, payment_id)
+        if row is not None and row.request_id is not None:
+            prepare_by_itself(db, storage, finder, row.request_id)

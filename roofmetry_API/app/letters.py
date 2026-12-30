@@ -118,6 +118,44 @@ def customer_account(db: Session, to: str, company: Company, token: str) -> None
     )
 
 
+def payment_asked(db: Session, to: str, company: Company, amount: str, link: str) -> None:
+    _from_company(
+        db,
+        to,
+        company,
+        "your payment",
+        f"Please pay {amount} for your roof measurement.",
+        "Pay here. The money goes to us directly:",
+        link,
+        "If you do not know us, ignore this email.",
+    )
+
+
+def customer_paid(db: Session, to: str, amount: str, link: str) -> None:
+    _send(db, to, f"A customer paid {amount}", f"A customer paid {amount} into your account.", link)
+
+
+def customer_paid_twice(db: Session, to: str, amount: str, provider: str, ref: str) -> None:
+    _send(
+        db,
+        to,
+        f"A customer paid {amount} twice",
+        f"A customer paid {amount} two times into your account.",
+        f"Please pay the second one back at {provider}. Its number is {ref}.",
+    )
+
+
+def payment_account_gone(db: Session, to: str, provider: str) -> None:
+    _send(
+        db,
+        to,
+        f"Your {provider} account is no longer connected",
+        f"The access to your {provider} account was taken back, so your customers cannot pay "
+        "with it any more.",
+        "If this was not on purpose, connect it again in the settings.",
+    )
+
+
 def new_request(db: Session, to: str, name: str, where: str, products: str, link: str) -> None:
     _send(
         db,

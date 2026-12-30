@@ -29,7 +29,7 @@ from app.customers import offer_account
 from app.deps import Db, get_scan
 from app.errors import ApiError
 from app.making_reports import add_report, save_report
-from app.models import Company, CustomerRequest, Project, Report, Website
+from app.models import Company, CustomerRequest, PaymentAccount, Project, Report, Website
 from app.product_takeoffs import newest_roof
 from app.reports.roof import AUTOMATIC
 from app.request_projects import prepare_by_itself
@@ -270,6 +270,7 @@ class Followed(BaseModel):
     currency: str | None
     amount_minor: int | None
     paid: bool
+    can_pay: bool  # `/follow/pay` leads to the payment page
     automatic: bool  # measured without a person
     # Reports that can be downloaded now.
     reports: list[str]
@@ -321,6 +322,11 @@ def follow(token: Token, db: Db) -> Followed:
     return followed(db, *_follow(db, token))
 
 
+def takes_payments(db: Session, company_id: uuid.UUID) -> bool:
+    question = select(PaymentAccount.provider).where(PaymentAccount.company_id == company_id)
+    return db.execute(question).first() is not None
+
+
 def followed(db: Session, row: CustomerRequest, company: Company, state: str) -> Followed:
     """All that a customer may know about their request."""
     first = row.amount_minor is not None and company.customer_payment
@@ -348,6 +354,7 @@ def followed(db: Session, row: CustomerRequest, company: Company, state: str) ->
         currency=row.currency,
         amount_minor=row.amount_minor,
         paid=row.paid_at is not None,
+        can_pay=first and row.paid_at is None and takes_payments(db, company.id),
         reports=row.products if state == "done" and company.customer_reports else [],
     )
 

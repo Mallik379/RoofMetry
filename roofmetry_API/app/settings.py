@@ -77,6 +77,8 @@ class Settings(BaseSettings):
     STRIPE_WEBHOOK_SECRET: SecretStr | None = None
     # Of the second webhook, for the accounts of companies ("Connected accounts").
     STRIPE_CONNECT_WEBHOOK_SECRET: SecretStr | None = None
+    # Lets companies connect their own account; found in the Connect settings of Stripe.
+    STRIPE_CLIENT_ID: str = ""
     RAZORPAY_KEY_ID: str = ""
     RAZORPAY_KEY_SECRET: SecretStr | None = None
     RAZORPAY_WEBHOOK_SECRET: SecretStr | None = None

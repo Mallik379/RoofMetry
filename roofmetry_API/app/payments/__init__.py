@@ -39,6 +39,7 @@ def providers_from(settings: Settings, asker: Asker = ask) -> dict[str, PaymentP
                 if s
             ],
             asker,
+            client_id=settings.STRIPE_CLIENT_ID,
         )
     if (
         settings.RAZORPAY_KEY_ID

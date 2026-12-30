@@ -617,6 +617,17 @@
 - **Open, second point of "Done when":** one payment, one renewal and one refund in the real test mode of each provider. This needs the owner's own Stripe and Razorpay accounts. Until then the module is not finished.
 - Not sure: Stripe's page did not show its list of currencies without decimals, only ISK and UGX as special; the others follow ISO 4217. Check the first payment in such a currency.
 
+### API-33: customers paying the company
+- A company's own account: `GET /api/payment-accounts`, `POST /api/payment-accounts/stripe/start` and then `…/stripe` (the owner signs in at Stripe and comes back), `DELETE …/{provider}`. A Razorpay account is linked in the owner's Razorpay partner dashboard and then entered with `python -m app.operator account COMPANY razorpay acc_…`.
+- The follow page says `can_pay`; `POST /api/public/follow/pay` leads to the payment page. The price is the one from when the request was sent. When it is paid, the request starts, and its project is prepared when the company chose that.
+- A payment link for one project: `POST /api/projects/{id}/payment-link` (owner), sent by email or only shown. The customer opens `/pay#…`; `POST /api/public/pay/open` and `/api/public/pay`. `GET /api/customer-payments` lists all, `DELETE …/{id}` withdraws a link.
+- Neither the name nor the address of the customer goes to the payment provider.
+- Someone who pays twice: the company gets an email with the number of the second payment. The app never moves the company's money, so refunds are made in the company's own account; the app then shows `refunded`.
+- When the access is taken back at Stripe, the account is removed, "customers pay first" is switched off, and the company is told.
+- Done when: a payment for company A never marks a request of company B - tested with really signed messages from A's account, from ours and from an unknown one, for both providers.
+- Stripe recommends another way (onboarding) for new platforms; OAuth is still the one it names for an account that exists already. Check in the Stripe settings that OAuth can be switched on.
+- **Open:** not tried with real accounts. The pages `/pay` and `/settings/billing/connected` come with the UI.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

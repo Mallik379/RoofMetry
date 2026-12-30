@@ -24,6 +24,7 @@ from app.models import (
     Subscription,
 )
 from app.payments.base import Happened
+from app.payments.customers import account_gone, customer_paid, paid_twice
 from app.receipts import give_number
 
 log = logging.getLogger(__name__)
@@ -64,6 +65,16 @@ def _apply(db: Session, provider: str, it: Happened) -> str:
         if row is None:
             return "not ours"
         return _alert(db, row.id, it, "A refund failed. The money is still here.")
+    if it.kind == "gone":
+        account = db.execute(
+            select(PaymentAccount).where(
+                PaymentAccount.provider == provider, PaymentAccount.account_ref == it.account
+            )
+        ).scalar_one_or_none()
+        if account is None:
+            return "not ours"
+        account_gone(db, account)
+        return "account removed"
     return "nothing to do"
 
 
@@ -117,6 +128,9 @@ def _paid(db: Session, provider: str, it: Happened) -> str:
         return "not ours"
     if row.status in ("paid", "refunded"):
         if it.ref and it.ref != row.provider_ref:
+            if row.kind == "customer" and row.company_id is not None:
+                paid_twice(db, row, it.ref)  # the money is in the company's account
+                return "paid twice"
             return _alert(db, row.id, it, "This was paid twice.")
         return "was paid already"
     if (it.amount_minor, it.currency) != (row.amount_minor, row.currency) or not it.ref:
@@ -136,8 +150,6 @@ def _arrived(db: Session, provider: str, row: Payment, it: Happened) -> str:
         _credits(db, row)
         _commission(db, row)
     else:
-        from app.payments.customers import customer_paid
-
         db.flush()
         customer_paid(db, row)
     # A refund can arrive before its payment.
@@ -162,6 +174,8 @@ def _failed(db: Session, provider: str, it: Happened) -> str:
     row = _payment(db, provider, it)
     if row is None:
         return "not ours"
+    if row.kind == "customer":
+        return "still open"  # only this payment page has ended; the link gives a new one
     if row.status == "pending":
         row.status = "failed"
         return "failed"
@@ -301,10 +315,6 @@ def _give_back(db: Session, row: Payment, refunded: int) -> str:
     if row.kind == "customer":
         if refunded == row.amount_minor and row.status != "refunded":
             row.status = "refunded"
-            from app.payments.customers import customer_refunded
-
-            db.flush()
-            customer_refunded(db, row)
         return "refunded"
     # Rounded up: what was paid back fully leaves no credit.
     wanted = -(-row.credits * refunded // row.amount_minor)

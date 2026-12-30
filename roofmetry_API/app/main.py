@@ -21,6 +21,7 @@ from app.routes import (
     billing,
     checked_values,
     company,
+    customer_payments,
     customers,
     groups,
     health,
@@ -98,6 +99,8 @@ def create_app(
     app.include_router(billing.router)
     app.include_router(payments.router)
     app.include_router(payments.messages)
+    app.include_router(customer_payments.router)
+    app.include_router(customer_payments.visitors)
     app.include_router(request_form.router)
     app.include_router(visitors.router)
     app.mount("/api/v1", make_v1(app.state, settings.PRODUCT_NAME))
