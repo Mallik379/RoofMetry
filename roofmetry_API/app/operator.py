@@ -22,9 +22,14 @@ from app.models import (
     CreditEntry,
     CreditPack,
     CreditPrice,
+    Payment,
     PaymentAccount,
     Plan,
+    Subscription,
 )
+from app.payments import ProviderDown, providers_from
+from app.receipts import money
+from app.settings import get_settings
 
 PRODUCTS = ("roof", "commercial", "gutter", "fascia", "siding", "drawing")
 PROVIDERS = ("stripe", "razorpay")
@@ -113,6 +118,38 @@ def give_back(db: Session, args) -> str:
     return f"{back} credits given back. {company.name} now has {balance(db, company.id)}."
 
 
+def refund(db: Session, args) -> str:
+    """Asks the provider. The credits go when its message arrives."""
+    reason = _reason(args)
+    try:
+        row = db.get(Payment, uuid.UUID(args.payment), with_for_update=True)
+    except ValueError:
+        row = None
+    if row is None or row.kind != "platform" or row.status != "paid":
+        raise Wrong("There is no such payment that could be refunded.")
+    amount = row.amount_minor if args.amount is None else args.amount
+    if not 0 < amount <= row.amount_minor:
+        raise Wrong(f"The amount is between 1 and {row.amount_minor}.")
+    provider = args.providers.get(row.provider)
+    if provider is None:
+        raise Wrong(f"{row.provider} is not set up on this server.")
+    before = db.execute(
+        select(func.count()).where(
+            CreditEntry.company_id == row.company_id,
+            CreditEntry.reason == "refund",
+            CreditEntry.ref.startswith(f"{row.id}:"),
+        )
+    ).scalar_one()
+    try:
+        # The same command twice in a row refunds once.
+        provider.refund(row.provider_ref, amount, f"{row.id.hex}-{before}", None)
+    except ProviderDown as error:
+        raise Wrong(f"The refund was not taken: {error}") from None
+    company = db.get(Company, row.company_id) if row.company_id else None
+    _log(db, company, "payment_refunded", reason, payment_id=str(row.id), amount=amount)
+    return f"{money(row.currency, amount)} is on its way back. The credits go when it is done."
+
+
 def price(db: Session, args) -> str:
     company = find_company(db, args.company) if args.company else None
     row = db.execute(
@@ -168,6 +205,10 @@ def pack(db: Session, args) -> str:
 
 def plan(db: Session, args) -> str:
     row = db.get(Plan, args.id, with_for_update=True) or Plan(id=args.id, active=False)
+    used = db.execute(select(Subscription.id).where(Subscription.plan_id == args.id)).first()
+    new = (args.credits, args.currency, args.amount, args.period)
+    if used is not None and any(v is not None for v in new):
+        raise Wrong("Companies have this plan. Make a new one with the new price instead.")
     for name in ("title", "period"):
         if getattr(args, name) is not None:
             setattr(row, name, getattr(args, name))
@@ -282,6 +323,11 @@ def parser() -> argparse.ArgumentParser:
     one.add_argument("--product", choices=PRODUCTS[:-1], default="roof")
     one.add_argument("--reason", required=True)
 
+    one = command("refund", refund, "pay back money, all of it or a part")
+    one.add_argument("payment", help="the id of the payment")
+    one.add_argument("--amount", type=int, help="in the smallest unit; without it, everything")
+    one.add_argument("--reason", required=True)
+
     one = command("price", price, "what a product costs in credits")
     one.add_argument("product", choices=PRODUCTS)
     one.add_argument("credits", help='a number, or "none" to remove the price')
@@ -318,8 +364,9 @@ def parser() -> argparse.ArgumentParser:
     return main
 
 
-def run(db: Session, argv: list[str]) -> str:
+def run(db: Session, argv: list[str], providers: dict | None = None) -> str:
     args = parser().parse_args(argv)
+    args.providers = providers_from(get_settings()) if providers is None else providers
     try:
         said = args.do(db, args)
         db.commit()

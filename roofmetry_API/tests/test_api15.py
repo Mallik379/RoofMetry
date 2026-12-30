@@ -141,6 +141,10 @@ RULES = {
     "POST /api/keys": OWNER,
     "DELETE /api/keys/{key_id}": OWNER,
     "GET /api/usage": OWNER,
+    "GET /api/billing/offers": OWNER,
+    "POST /api/billing/buy": OWNER,
+    "POST /api/billing/plan/end": OWNER,
+    "POST /api/payments/{provider}/events": OPEN,
     "GET /api/billing": OWNER,
     "GET /api/billing/entries": OWNER,
     "GET /api/billing/receipts": OWNER,
@@ -262,7 +266,12 @@ def test_every_route_lets_in_who_the_table_says(app, person, route):
         "delivery_id",
     ):
         path = path.replace(f"{{{name}}}", str(uuid.uuid4()))
-    path = path.replace("{side}", "north").replace("{kind}", "json").replace("{product}", "gutter")
+    path = (
+        path.replace("{side}", "north")
+        .replace("{provider}", "stripe")
+        .replace("{kind}", "json")
+        .replace("{product}", "gutter")
+    )
     let_in = set()
     for role in ROLES:
         answer = person(role).request(method, path)

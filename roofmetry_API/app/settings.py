@@ -72,6 +72,19 @@ class Settings(BaseSettings):
     # Who writes the receipts: name, address and tax number, separated by |.
     SELLER: str = ""
 
+    # Payment providers. Each is off until its key and its webhook secret are set.
+    STRIPE_SECRET_KEY: SecretStr | None = None
+    STRIPE_WEBHOOK_SECRET: SecretStr | None = None
+    # Of the second webhook, for the accounts of companies ("Connected accounts").
+    STRIPE_CONNECT_WEBHOOK_SECRET: SecretStr | None = None
+    RAZORPAY_KEY_ID: str = ""
+    RAZORPAY_KEY_SECRET: SecretStr | None = None
+    RAZORPAY_WEBHOOK_SECRET: SecretStr | None = None
+    # For payments into the accounts of companies: our own account and the partner keys.
+    RAZORPAY_ACCOUNT_ID: str = ""
+    RAZORPAY_PARTNER_ID: str = ""
+    RAZORPAY_PARTNER_SECRET: SecretStr | None = None
+
     @field_validator("SECRET_KEY")
     @classmethod
     def _long_enough(cls, value: SecretStr | None) -> SecretStr | None:
@@ -80,6 +93,18 @@ class Settings(BaseSettings):
         if len(value.get_secret_value()) < 32:
             raise ValueError("SECRET_KEY needs at least 32 random characters.")
         return value
+
+    @field_validator(
+        "STRIPE_SECRET_KEY",
+        "STRIPE_WEBHOOK_SECRET",
+        "STRIPE_CONNECT_WEBHOOK_SECRET",
+        "RAZORPAY_KEY_SECRET",
+        "RAZORPAY_WEBHOOK_SECRET",
+        "RAZORPAY_PARTNER_SECRET",
+    )
+    @classmethod
+    def _empty_is_not_set(cls, value: SecretStr | None) -> SecretStr | None:
+        return value if value is not None and value.get_secret_value() else None
 
     @field_validator("DATABASE_URL")
     @classmethod

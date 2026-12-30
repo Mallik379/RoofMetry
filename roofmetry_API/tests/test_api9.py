@@ -189,6 +189,7 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
                 .replace("{product}", "gutter")
                 .replace("{public_key}", "none")
                 .replace("{slug}", "none")
+                .replace("{provider}", "stripe")
             )
             assert "{" not in url
             for client in (browser(), browser()):
@@ -220,6 +221,8 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
         ("post", "/api/public/follow"),
         ("post", "/api/public/follow/logo"),
         ("post", "/api/public/follow/account"),
+        # Payment providers; the signature is checked (tests/test_api32.py).
+        ("post", "/api/payments/{provider}/events"),
         ("post", "/api/public/follow/report"),
     }
     assert checked > 15

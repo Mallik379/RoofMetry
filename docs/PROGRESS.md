@@ -605,6 +605,18 @@
 - Refunding money comes with API-32. A receipt number can be skipped when storing a payment fails; it is never used twice.
 - Done when: 20 confirmations at once with 10 credits give exactly 10 charges - tested through the API.
 
+### API-32: paying the platform with Stripe and Razorpay
+- One interface (`app/payments/base.py`) with a Stripe and a Razorpay version. Both send the person to the provider's own page: Stripe Checkout, Razorpay Payment Links and Subscriptions. Written from their documentation as it stood on 2026-12-30. No new library.
+- **Off** until `BILLING_ENABLED` and the keys are set (`.env.example` names them and the events to choose). A key without its webhook secret counts as not set up.
+- For owners: `GET /api/billing/offers`, `POST /api/billing/buy` (a pack or a plan), `POST /api/billing/plan/end` (with the paid period; credits stay). Messages arrive at `POST /api/payments/{provider}/events`.
+- Only a signed message adds credits. Each is stored once, without names, emails or cards, and each payment counts once as well. Another amount or currency, a payment made twice, two plans at once: nothing is added wrongly, and an alert opens.
+- Messages in the wrong order: the state of a plan is always asked again, and a refund that comes before its payment waits for it.
+- A refund takes back the same share of the credits, rounded up; the balance can go below zero. The partner's share follows: smaller or reversed when it was still due, `owed_back` when it was settled.
+- Operator: `python -m app.operator refund PAYMENT [--amount N] --reason "…"`. A plan that companies have keeps its price; make a new plan instead.
+- Done when: the same event twice, wrong order, wrong signature, wrong amount - tested for both providers with stand-ins.
+- **Open, second point of "Done when":** one payment, one renewal and one refund in the real test mode of each provider. This needs the owner's own Stripe and Razorpay accounts. Until then the module is not finished.
+- Not sure: Stripe's page did not show its list of currencies without decimals, only ISK and UGX as special; the others follow ISO 4217. Check the first payment in such a currency.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

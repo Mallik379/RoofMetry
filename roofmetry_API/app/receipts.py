@@ -19,6 +19,7 @@ NO_DECIMALS = {
     "CLP",
     "DJF",
     "GNF",
+    "ISK",
     "JPY",
     "KMF",
     "KRW",
@@ -32,7 +33,7 @@ NO_DECIMALS = {
     "XOF",
     "XPF",
 }
-THREE_DECIMALS = {"BHD", "JOD", "KWD", "OMR", "TND"}
+THREE_DECIMALS = {"BHD", "IQD", "JOD", "KWD", "OMR", "TND"}
 
 
 def money(currency: str, amount_minor: int) -> str:

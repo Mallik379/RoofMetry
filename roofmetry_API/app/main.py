@@ -12,6 +12,7 @@ from app.errors import install_error_handlers
 from app.other_sites import RefuseOtherSites
 from app.outside import Outside
 from app.overture_index import index_path
+from app.payments import providers_from
 from app.privacy import hide_addresses_in_access_log
 from app.routes import (
     account,
@@ -24,6 +25,7 @@ from app.routes import (
     groups,
     health,
     keys,
+    payments,
     projects,
     proposals,
     reports,
@@ -65,6 +67,7 @@ def create_app(
         PHOTO_SOURCES,
         rough=ROUGH_PHOTOS,
     )
+    app.state.payment_providers = providers_from(settings)
     app.state.guard = Guard()
     app.state.scan = scan or scanner_from(settings)
     app.state.outside = outside or Outside()
@@ -93,6 +96,8 @@ def create_app(
     app.include_router(keys.router)
     app.include_router(webhooks.router)
     app.include_router(billing.router)
+    app.include_router(payments.router)
+    app.include_router(payments.messages)
     app.include_router(request_form.router)
     app.include_router(visitors.router)
     app.mount("/api/v1", make_v1(app.state, settings.PRODUCT_NAME))

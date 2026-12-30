@@ -31,6 +31,9 @@ os.environ["ENVIRONMENT"] = "development"
 os.environ["SECRET_KEY"] = "tests-only-tests-only-tests-only-tests"
 os.environ["SMTP_HOST"] = ""
 os.environ["CLAMAV_HOST"] = ""
+# Tests never pay, whatever stands in `.env`.
+for _name in ("STRIPE_SECRET_KEY", "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "BILLING_ENABLED"):
+    os.environ[_name] = "false" if _name == "BILLING_ENABLED" else ""
 os.environ["APP_URL"] = "http://localhost:5173"
 
 API_DIR = Path(__file__).resolve().parent.parent
