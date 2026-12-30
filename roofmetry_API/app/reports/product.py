@@ -46,7 +46,7 @@ class ProductPages(Pages):
 
     def steps(self) -> list:
         return [
-            ("Drawing", self.drawing_page),
+            ("Drawing", self.siding_page if self.product == "siding" else self.drawing_page),
             ("Quantities", self.lines_page),
             ("How this was measured", self.how),
         ]
@@ -94,6 +94,105 @@ class ProductPages(Pages):
         self.c.setFillColor(SPOUT)
         self.c.circle(MARGIN + 5, 49, 4, stroke=0, fill=1)
         self.text(MARGIN + 14, 46, "Downspout", 9)
+
+    def draw_fascia(self, at) -> None:
+        self.c.setLineCap(1)
+        colours = {"level": BLUE, "rake": SPOUT}
+        for e in self.drawing.get("edges", []):
+            self.c.setStrokeColor(colours[e["kind"]])
+            self.c.setLineWidth(3)
+            self.c.line(*at(e["a"]), *at(e["b"]))
+        for i, (kind, words) in enumerate((("level", "Level border"), ("rake", "Rake"))):
+            self.c.setFillColor(colours[kind])
+            self.c.rect(MARGIN + 90 * i, 47, 12, 5, stroke=0, fill=1)
+            self.text(MARGIN + 16 + 90 * i, 46, words, 9)
+
+    def draw_commercial(self, at) -> None:
+        c = self.c
+        levels = self.drawing.get("levels", [])
+        for i, level in enumerate(levels):
+            grey = 0.95 - 0.3 * i / max(len(levels), 1)
+            c.setFillColorRGB(grey, grey, grey)
+            for section in level["sections"]:
+                points = self.shapes[section].exterior.coords[:-1]
+                c.drawPath(self.outline_path(points, at), stroke=0, fill=1)
+        c.setStrokeColor(HexColor("#999999"))
+        c.setLineWidth(0.6)
+        for e in self.f.result.edges:
+            c.line(*at((e.a.x, e.a.y)), *at((e.b.x, e.b.y)))
+        ends = {e.key: e for e in self.f.result.edges}
+        c.setStrokeColor(BLUE)
+        c.setLineWidth(3)
+        for wall in self.drawing.get("parapets", []):
+            e = ends[wall["edge"]]
+            c.line(*at((e.a.x, e.a.y)), *at((e.b.x, e.b.y)))
+        c.setLineWidth(1)
+        c.setStrokeColor(SPOUT)
+        for thing in self.drawing.get("objects", []):
+            c.setFillColor(HexColor("#f3d3cc"))
+            c.drawPath(self.outline_path(thing["points"], at), stroke=1, fill=1)
+        c.setStrokeColor(HexColor("#222222"))
+        for fall in self.drawing.get("falls", []):
+            x, y = at((fall["x"], fall["y"]))
+            words = f"{fall['fall_in_per_ft']:.2g} in/ft"
+            if fall["bearing_deg"] is not None:
+                a = math.radians(fall["bearing_deg"])
+                dx, dy = math.sin(a), math.cos(a)
+                c.line(x - 9 * dx, y - 9 * dy, x + 9 * dx, y + 9 * dy)
+                for turn in (150, -150):
+                    b = a + math.radians(turn)
+                    tip = x + 9 * dx, y + 9 * dy
+                    c.line(*tip, tip[0] + 5 * math.sin(b), tip[1] + 5 * math.cos(b))
+            if len(self.drawing["falls"]) <= 60:
+                self.text(x, y - 21, words, 7, align="centre")
+        c.setFillColor(HexColor("#0a7d4f"))
+        for drain in self.drawing.get("drains", []):
+            c.circle(*at((drain["x"], drain["y"])), 3.5, stroke=0, fill=1)
+        x = MARGIN
+        for words, colour in (("Parapet", BLUE), ("Object", SPOUT), ("Drain", HexColor("#0a7d4f"))):
+            c.setFillColor(colour)
+            c.rect(x, 47, 12, 5, stroke=0, fill=1)
+            self.text(x + 16, 46, words, 9)
+            x += 75
+        self.text(x, 46, "Every level has its own shade. Arrows show the fall.", 9)
+
+    def siding_page(self, number: int) -> None:
+        """Four simple walls, all at one scale."""
+        self.start("DRAWING", number)
+        sides = self.drawing.get("sides", [])
+        wide, high = (WIDTH - 2 * MARGIN - 30) / 2, 175
+        most = max((w["x1"] for s in sides for w in s["walls"]), default=1)
+        top = max((max(w["left"], w["right"]) for s in sides for w in s["walls"]), default=1)
+        k = min(wide / most, high / top)
+        for i, side in enumerate(sides):
+            left = MARGIN + (wide + 30) * (i % 2)
+            ground = HEIGHT - 290 - 230 * (i // 2)
+            name = side["side"]
+            name = name.capitalize() if len(name) > 1 else f"Side {name}"
+            unit = "sq ft" if self.f.units == "ft" else "m²"
+            each = SQFT if self.f.units == "ft" else 1
+            net = side["gross_m2"] - side["openings_m2"]
+            words = f"{name}: {net / each:,.0f} {unit} without openings"
+            if side["openings_m2"]:
+                words += f" (openings {side['openings_m2'] / each:,.0f})"
+            self.text(left, ground - 16, words, 10, BOLD, room=wide)
+            for wall in side["walls"]:
+                spots = [
+                    (wall["x0"], wall["bottom"]), (wall["x1"], wall["bottom"]),
+                    (wall["x1"], wall["right"]), (wall["x0"], wall["left"]),
+                ]  # fmt: skip
+                self.c.setFillColor(PALE)
+                self.c.setStrokeColor(BLUE)
+                self.c.setLineWidth(1)
+                path = self.outline_path(
+                    spots, lambda p, left=left, ground=ground: (left + k * p[0], ground + k * p[1])
+                )
+                self.c.drawPath(path, stroke=1, fill=1)
+        words = (
+            "Seen from outside. Walls are placed under the edge of the roof, so all are estimates."
+        )
+        self.text(MARGIN, 42, words, 8, colour=SOFT)
+        self.end()
 
     def lines_page(self, number: int) -> None:
         """Every value with its state in words, on as many pages as needed."""

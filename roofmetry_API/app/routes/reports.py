@@ -47,7 +47,7 @@ CompanyId = Annotated[uuid.UUID, Depends(current_company_id)]
 
 
 class ReportRequest(BaseModel):
-    product: Literal["roof", "gutter"] = "roof"
+    product: Literal["roof", "gutter", "fascia", "siding", "commercial"] = "roof"
     # Who it is for: name, phone, email. Left out keeps what was given before.
     customer: str | None = Field(default=None, max_length=200)
 

@@ -14,7 +14,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 from shapely import contains_xy
 from shapely.affinity import translate
-from shapely.geometry import MultiPolygon, Polygon
+from shapely.geometry import MultiPoint, MultiPolygon, Polygon
 
 from app.heights.planes import Plane, find_planes, local_slopes
 from app.heights.shapes import MIN_FACE_M2, fill, polygons, trace
@@ -85,6 +85,17 @@ def ground_height(points: Points, building, place: tuple[float, float]) -> float
     else:
         near = np.hypot(ground[:, 0] - place[0], ground[:, 1] - place[1]) < 2 * GROUND_WITHIN_M
     return float(np.median(ground[near, 2])) if np.count_nonzero(near) >= 5 else None
+
+
+def ground_fall(points: Points, faces: list[Face]) -> float:
+    """How much lower the ground is on one side of the house than on another."""
+    around = MultiPoint([c for f in faces for c in f.corners]).convex_hull.buffer(5.0)
+    ground = points.xyz[points.kind == GROUND]
+    near = ground[contains_xy(around, ground[:, 0], ground[:, 1]), 2]
+    if len(near) < 5:
+        return 0.0
+    low, high = np.percentile(near, (5, 95))
+    return float(high - low)
 
 
 def roof_from_heights(

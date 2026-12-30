@@ -409,6 +409,9 @@ def test_a_kentucky_file_in_feet():
         "outline": "map",
         "beside_m": found.as_json()["beside_m"],
         "faces": 0,
+        "above": {"rim": [], "objects": []},
+        "ground_m": pytest.approx(GROUND_Z, abs=0.02),
+        "ground_fall_m": pytest.approx(0, abs=0.15),
     }
     json.dumps(found.as_json())  # plain numbers only
 

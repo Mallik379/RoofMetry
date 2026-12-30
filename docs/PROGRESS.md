@@ -509,6 +509,18 @@
 - Its own PDF: cover, drawing, quantities, how it was measured. `POST /reports` with `{"product": "gutter"}`.
 - Done when: test roof two runs, 65.6 ft, 4 end caps, 2 downspouts, 4 at 20 in/hr - yes. L-shaped hip roof one closed run, 1 inside and 5 outside corners, no end caps - yes, also turned and mirrored.
 
+### API-21: fascia, soffit and siding
+- Fascia: `board_length_m`, `waste_pct`, `board_height_m`, `overhang_eave_m`, `overhang_rake_m`. Without a size the value is `unavailable` and says what to enter.
+- Siding: `eave_height_m`, `north_deg` (uploads), `openings` with `side`, `width_m`, `height_m`, `count`. A wall stands under every outer border; between two roof levels too when the laser heights are known. Uploads without north have sides A (top), B, C, D, clockwise.
+- The heights now also hold the ground's height and how much it falls. **Projects prepared before this need one typed eave height.**
+- Done when: 124.3 ft of fascia and 9 boards - yes; 124 m² of wall with 60 below the eaves and 64 on the gable ends - yes.
+
+### API-22: commercial roofs
+- `parapets`, `objects`, `drains`, `level_heights`, `waste_pct`, `curb_height_m`. For parapets and objects `null` means the app's proposal; a list is what a person decided.
+- `app/heights/above.py` reads walls and objects from the laser points during the preparation. The thresholds are those of the plan; how they are grouped is written new, because the old code is not here. **Tried only on made-up points, not on a real commercial roof.** A small flat face in the middle of the roof that lies higher than all round it counts as an object.
+- Found on the way: the second survey (API-19) was not moved like the first when the map outline lies beside the house. Fixed, with a test.
+- Done when: 1,000 m², 130 m² and 1,243 m² - yes. The engine with 300 sections and 40,000 m² - yes, tested. **The drawing editor with 300 sections is not tested; that belongs to UI-18.**
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

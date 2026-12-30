@@ -13,7 +13,7 @@ from app.storage import LocalStorage
 from app.takeoffs import PRODUCTS, Roof, calculate
 from tests.roofs import GABLE, HIP, L_HIP, WING, outline
 from tests.test_api9 import sign_up
-from tests.test_api18 import drawn_project, facts, pages
+from tests.test_api18 import drawn_project, facts, pages, seen
 
 
 @pytest.fixture
@@ -189,7 +189,7 @@ def test_only_from_a_confirmed_roof_and_again_after_the_next(ann, engine):
     assert ann.get(url).json() == first
 
     # A new drawing alone changes nothing; confirming it does, with the same options.
-    ann.put(f"{root}/outline", json={"revision": 1, "outline": outline(HIP)})
+    ann.put(f"{root}/outline", json={"revision": 1, "outline": seen(HIP)})
     assert ann.get(url).json() == first
     assert ann.post(f"{root}/confirm", json={"revision": 2}).status_code == 201
     second = ann.get(url).json()

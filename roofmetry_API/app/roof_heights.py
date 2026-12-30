@@ -7,14 +7,15 @@ Finding nothing is a normal answer with a reason. It is never a made-up pitch.
 import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 import numpy as np
 
 from app.grid import Grid, building_rings
 from app.heights import Points, Roof, outline_of, roof_from_heights
-from app.heights.engine import NO_FACES, NO_GROUND, NO_ROOF, TOO_THIN, ground_height
+from app.heights.above import above_roof
+from app.heights.engine import NO_FACES, NO_GROUND, NO_ROOF, TOO_THIN, ground_fall, ground_height
 from app.heights.second import compare
 from app.heights.units import metres_per_unit
 from app.photos import WAITS_S, with_tries
@@ -48,6 +49,8 @@ class Found:
     down: list[str] = field(default_factory=list)  # names of sources that did not answer
     # How another flight sees the same faces: its name and days, and one entry per face.
     second: dict | None = None
+    ground: tuple[float, float] | None = None  # its height, and how much it falls
+    above: dict | None = None  # parapets and objects on the roof
     seen_twice: list[dict | None] = field(default_factory=list)
 
     def note(self) -> str | None:
@@ -75,6 +78,9 @@ class Found:
             "outline": "heights" if self.roof.traced else "map",
             "beside_m": list(self.roof.off_m),
             "faces": faces,
+            "ground_m": round(self.ground[0], 3) if self.ground else None,
+            "ground_fall_m": round(self.ground[1], 2) if self.ground else None,
+            "above": self.above,
         } | ({"second": self.second} if self.second else {})
 
 
@@ -145,6 +151,14 @@ def find_roof(
             if roof.faces:
                 out.roof, out.survey, out.source = roof, survey, source
                 out.captured, out.reason = heights.captured, None
+                out.ground = (
+                    ground_height(points, outline, place),
+                    ground_fall(points, roof.faces),
+                )
+                try:
+                    out.above = above_roof(points, roof.faces, roof.off_m)
+                except Exception:  # only proposals
+                    log.exception("what stands on the roof could not be read")
                 rest = surveys[surveys.index((source, survey)) + 1 :]
                 try:
                     _look_twice(
@@ -193,6 +207,8 @@ def _look_twice(out: Found, points: Points, rest, grid, outline, place, today, o
     grounds = ground_height(points, outline, place), ground_height(seen, outline, place)
     if None in grounds:
         return
+    # Both flights see the house at one place, so the second is moved like the first.
+    seen = replace(seen, xyz=seen.xyz - np.array([*out.roof.off_m, 0.0]))
     out.seen_twice = compare(out.roof.faces, grounds[0], seen, grounds[1])
     if any(out.seen_twice):
         first, last = heights.captured or (None, None)

@@ -17,6 +17,27 @@ STEPS = ("wall_flashing", "step_flashing")
 MOST_GAP_M = 0.6  # faces that miss each other by more do not form a roof one could draw
 
 
+def roof_parts(outline: Outline, result: Result) -> list[set[str]]:
+    """Sections that meet at one height. Another part begins at a step or a gap."""
+    near = {s.id: set() for s in outline.sections}
+    for edge in result.edges:
+        if len(edge.sections) == 2 and edge.type not in STEPS:
+            one, two = edge.sections
+            near[one].add(two)
+            near[two].add(one)
+    out, left = [], list(near)
+    while left:
+        group, open_ = set(), [left[0]]
+        while open_:
+            here = open_.pop()
+            if here not in group:
+                group.add(here)
+                open_ += near[here]
+        left = [i for i in left if i not in group]
+        out.append(group)
+    return out
+
+
 def corner_heights(outline: Outline, result: Result) -> dict[tuple[str, str], float] | None:
     """Metres for every (section, corner). None when a pitch or a direction is missing, or
     when the faces do not fit together."""
@@ -70,15 +91,7 @@ def corner_heights(outline: Outline, result: Result) -> dict[tuple[str, str], fl
     for section, corner in raw:
         there = [raw[t, corner] for t in near[section] if (t, corner) in raw]
         out[section, corner] = sum(there) / len(there)
-    left = set(near)
-    while left:
-        group, open_ = set(), [next(iter(left))]
-        while open_:
-            here = open_.pop()
-            if here not in group:
-                group.add(here)
-                open_ += near[here]
-        left -= group
+    for group in roof_parts(outline, result):
         lowest = min(z for (s, _), z in out.items() if s in group)
         out |= {k: z - lowest for k, z in out.items() if k[0] in group}
     return out if all(math.isfinite(z) for z in out.values()) else None

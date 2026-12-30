@@ -19,7 +19,7 @@ from app.takeoffs import PRODUCTS
 router = APIRouter(prefix="/api/projects/{project_id}/takeoffs", tags=["products"])
 
 CompanyId = Annotated[uuid.UUID, Depends(current_company_id)]
-ProductName = Literal["gutter"]
+ProductName = Literal["gutter", "fascia", "siding", "commercial"]
 
 
 class TakeoffOut(BaseModel):

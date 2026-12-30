@@ -75,6 +75,39 @@ class Roof:
         return corner_heights(self.outline, self.result)
 
     @cached_property
+    def _planes(self) -> dict[str, tuple[float, float, float]]:
+        """The laser face each section mostly lies on, with its height above the ground."""
+        faces, ground = self.heights.get("faces") or [], self.heights.get("ground_m")
+        if not faces or ground is None or self.grid is None:
+            return {}
+        shapes = [Polygon(f["corners"]) for f in faces]
+        out = {}
+        for section, shape in self.shapes.items():
+            mine = Polygon([self.metres(p) for p in shape.exterior.coords])
+            if not mine.is_valid or not mine.area:
+                continue
+            shared = [mine.intersection(x).area if x.is_valid else 0.0 for x in shapes]
+            best = max(range(len(shared)), key=shared.__getitem__)
+            if shared[best] >= 0.5 * mine.area:
+                a, b, c = faces[best]["plane"]
+                out[section] = (a, b, c - ground)
+        return out
+
+    def metres(self, spot: tuple[float, float]) -> tuple[float, float]:
+        """East and north on the grid of the heights."""
+        dx, dy = self.shift_px
+        east, north = self.grid.pixel_to_metres(spot[0] - dx, spot[1] - dy)
+        return float(east), float(north)
+
+    def above_ground(self, section: str, spot: tuple[float, float]) -> float | None:
+        """How high a section lies above the ground there, from the laser heights."""
+        if section not in self._planes:
+            return None
+        a, b, c = self._planes[section]
+        east, north = self.metres(spot)
+        return a * east + b * north + c
+
+    @cached_property
     def names(self) -> dict[str, str]:
         return {s.id: s.label or s.id for s in self.outline.sections}
 

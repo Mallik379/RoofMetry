@@ -180,9 +180,9 @@ def ann(app):
     return client
 
 
-def seen(**more) -> dict:
+def seen(roof=GABLE, **more) -> dict:
     """The gable with every edge confirmed by the person: the test picture shows none."""
-    drawn = outline(GABLE, **more)
+    drawn = outline(roof, **more)
     keys = edge_keys(Outline.model_validate(drawn))
     return drawn | {"edge_notes": {k: {"type": None, "review": "confirmed"} for k in keys}}
 
