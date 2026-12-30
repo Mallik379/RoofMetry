@@ -231,6 +231,10 @@ class Ordering(BaseModel):
     prices: dict[Product, Annotated[int, Field(strict=True, gt=0, le=100_000_000)]] = {}
     customer_payment: bool = False
     customer_reports: bool = False
+    # A new request gets its project and drawing by itself; a person checks and confirms.
+    auto_prepare: bool = False
+    # Also confirm without a person, when nothing speaks against it.
+    auto_confirm: bool = False
     # Who is told about a new request. Empty: the owners.
     notify_email: str = Field(default="", max_length=254)
 
@@ -251,16 +255,23 @@ class Ordering(BaseModel):
         return value
 
 
-def _ordering(db: Session, company, page: Website) -> Ordering:
+class OrderingOut(Ordering):
+    auto_confirm_allowed: bool
+
+
+def _ordering(db: Session, company, page: Website) -> OrderingOut:
     rows = list(
         db.execute(select(CustomerPrice).where(CustomerPrice.company_id == company.id)).scalars()
     )
-    return Ordering(
+    return OrderingOut(
         products=page.products,
         currency=rows[0].currency if rows else "USD",
         prices={r.product: r.amount_minor for r in rows},
         customer_payment=company.customer_payment,
         customer_reports=company.customer_reports,
+        auto_prepare=page.auto_prepare,
+        auto_confirm=company.auto_confirm,
+        auto_confirm_allowed=get_settings().AUTO_RESULTS_ALLOWED,
         notify_email=company.notify_email,
     )
 
@@ -269,7 +280,7 @@ def _ordering(db: Session, company, page: Website) -> Ordering:
     "/ordering",
     summary="What customers can order, and at what price",
 )
-def read_ordering(db: Db, user: Manager) -> Ordering:
+def read_ordering(db: Db, user: Manager) -> OrderingOut:
     company = lock_company(db, user.company_id)
     out = _ordering(db, company, page_of(db, company))
     db.commit()
@@ -277,7 +288,7 @@ def read_ordering(db: Db, user: Manager) -> Ordering:
 
 
 @router.put("/ordering", summary="Change it. New prices count for new requests only")
-def change_ordering(body: Ordering, db: Db, user: Manager) -> Ordering:
+def change_ordering(body: Ordering, db: Db, user: Manager) -> OrderingOut:
     company = lock_company(db, user.company_id)
     page = page_of(db, company)
     if body.customer_payment and not company.customer_payment:
@@ -288,8 +299,17 @@ def change_ordering(body: Ordering, db: Db, user: Manager) -> Ordering:
                 "no_payment_account",
                 "Connect an account for payments first. Until then customers could not pay.",
             )
+    if body.auto_confirm and not get_settings().AUTO_RESULTS_ALLOWED:
+        raise ApiError(
+            409,
+            "not_compared_yet",
+            "Results without a check can only be switched on after the app was compared with "
+            "roofs measured by hand.",
+        )
     db.execute(
-        update(Website).where(Website.company_id == company.id).values(products=body.products)
+        update(Website)
+        .where(Website.company_id == company.id)
+        .values(products=body.products, auto_prepare=body.auto_prepare)
     )
     db.execute(delete(CustomerPrice).where(CustomerPrice.company_id == company.id))
     for product, amount in body.prices.items():
@@ -300,6 +320,7 @@ def change_ordering(body: Ordering, db: Db, user: Manager) -> Ordering:
         )
     company.customer_payment = body.customer_payment
     company.customer_reports = body.customer_reports
+    company.auto_confirm = body.auto_confirm
     company.notify_email = body.notify_email
     log_action(db, user, "ordering_changed")
     db.commit()

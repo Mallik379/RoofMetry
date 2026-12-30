@@ -26,6 +26,7 @@ import numpy as np
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.automatic import confirm_alone
 from app.db import get_engine
 from app.engine import Outline as OutlineShape
 from app.grid import Grid, grid_for
@@ -147,6 +148,10 @@ class Worker:
             elif step == "drawing":
                 self._drawing(project_id, attempt)
         self._finish(project_id, attempt, "ready", note)
+        try:
+            confirm_alone(self.sessions, self.storage, project_id, self.today)
+        except Exception:  # the project is ready; it only waits for a person
+            log.exception("project %s could not be confirmed automatically", project_id)
 
     def _photos(self, project_id: uuid.UUID, attempt: int, next_step: str) -> str | None:
         with self.sessions() as s:

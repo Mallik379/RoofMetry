@@ -14,15 +14,14 @@ from app.audit import log as log_action
 from app.customer_requests import STATE, STATES, follow_token, follow_url, with_state
 from app.deps import CurrentUser, Db
 from app.errors import ApiError
-from app.models import Company, CustomerRequest, Email, Location, Project, Website
-from app.projects import create_project
+from app.models import Company, CustomerRequest, Email, Project, Website
+from app.request_projects import give_to_customer, project_of
 from app.routes.address import Finder, not_stored
 from app.routes.projects import (
     CompanyId,
     ProjectDetail,
     Storage,
     project_detail,
-    project_from_file,
 )
 from app.uploads import detect_kind
 
@@ -185,9 +184,7 @@ def start(
         )
 
     def belongs(project: Project) -> None:
-        row.project_id = project.id
-        project.customer_name = row.contact_name[:200]
-        project.customer_user_id = row.customer_user_id
+        give_to_customer(row, project)
         log_action(db, user, "request_started", str(row.id), project_id=project.id)
 
     try:
@@ -197,44 +194,6 @@ def start(
         raise not_stored() from None
     db.refresh(project)
     return project_detail(db, project)
-
-
-def project_of(db, storage, finder, row: CustomerRequest, source_kind: str, belongs) -> Project:
-    """The project with everything the customer gave. Commits."""
-    name = (row.address or row.contact_name)[:200]
-    if row.upload_key:
-        try:
-            data = storage.get(row.upload_key)
-        except FileNotFoundError:
-            raise ApiError(409, "file_missing", "The file of this request is missing.") from None
-        if detect_kind(data) in ("pdf", "dxf"):
-            source_kind = "drawing"
-        return project_from_file(
-            db, storage, row.company_id, name, data, row.upload_name, source_kind,
-            address=row.address, also=belongs,
-        )  # fmt: skip
-    project = create_project(db, row.company_id, name, address=row.address)
-    db.add(
-        Location(
-            project_id=project.id,
-            label=row.address,
-            lon=row.lon,
-            lat=row.lat,
-            # The customer pointed at the building, or at a spot on the photo.
-            match="exact" if row.building else "approximate",
-            geocoder=finder.geocoder.name,
-            building_id=row.building_id,
-            building=row.building,
-            building_source=(
-                (f"overture {finder.overture.release}" if row.building_id else "customer")
-                if row.building
-                else ""
-            ),
-        )
-    )
-    belongs(project)
-    db.commit()
-    return project
 
 
 @router.delete("/{request_id}", status_code=204, summary="Erase the details of the person")

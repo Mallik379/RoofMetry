@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from reportlab.lib.colors import HexColor
 
 from app.reports.roof import (
+    AUTOMATIC,
     BOLD,
     HEIGHT,
     MARGIN,
@@ -46,6 +47,7 @@ class Line:
     pitch: str
     lengths: tuple[float, ...]
     estimated: bool
+    automatic: bool = False
 
 
 def line_of(label: str, facts: ReportFacts) -> Line:
@@ -54,7 +56,8 @@ def line_of(label: str, facts: ReportFacts) -> Line:
         sum(totals.lengths[k].length_m for k in kinds if k in totals.lengths) for _, kinds in SHOWN
     )
     estimated = any(e.review == "estimated" for e in facts.result.edges)
-    return Line(label, totals.area_m2 or 0.0, pitches(facts.result.sections), lengths, estimated)
+    pitch = pitches(facts.result.sections)
+    return Line(label, totals.area_m2 or 0.0, pitch, lengths, estimated, facts.automatic)
 
 
 class GroupPages(Pages):
@@ -64,6 +67,12 @@ class GroupPages(Pages):
         super().__init__(facts)
         self.lines, self.missing, self.buildings = lines, missing, buildings
         self.estimated = any(x.estimated for x in lines)
+
+    def mark(self) -> str:
+        count = sum(x.automatic for x in self.lines)
+        if count == len(self.lines) and count:
+            return AUTOMATIC
+        return f"{count} of {len(self.lines)} buildings: {AUTOMATIC.lower()}" if count else ""
 
     def cover_numbers(self) -> list[tuple[str, str]]:
         total = sum(x.area_m2 for x in self.lines)

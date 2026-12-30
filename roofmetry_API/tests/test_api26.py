@@ -370,7 +370,17 @@ def test_offers_and_prices_reach_the_form(team, visitor, db):  # noqa: F811
     }
     saved = team.put("/api/ordering", json=body)
     assert saved.status_code == 200, saved.text
-    assert saved.json() == team.get("/api/ordering").json() == body | {"customer_payment": False}
+    assert (
+        saved.json()
+        == team.get("/api/ordering").json()
+        == body
+        | {
+            "customer_payment": False,
+            "auto_prepare": False,
+            "auto_confirm": False,
+            "auto_confirm_allowed": False,
+        }
+    )
     info = visitor.get(f"/api/public/{KEY}/info").json()
     assert info == {
         "company": "Alder Roofing", "contact": "555 0199", "colour": "#1b1d1a", "logo": False,

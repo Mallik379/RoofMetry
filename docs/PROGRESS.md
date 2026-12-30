@@ -559,6 +559,17 @@
 - Done when: works on a test page from another domain and is refused on one that is not registered - yes, in a real Chrome, also 320 px wide. A robot with 100 requests is slowed down after 10, a second visitor is not - yes.
 - **Not tried: the WordPress plugin on a real WordPress** (`integrations/wordpress/`), because there is no PHP on this computer. And no real website with HTTPS was checked yet.
 
+### API-27: automatic results
+- `auto_prepare` (in `PUT /api/ordering`, for all websites of the company): a new request creates its project and drawing at once. A request that must be paid first is not prepared before.
+- `auto_confirm` (also there) is **off, and cannot be switched on yet**: the server setting `AUTO_RESULTS_ALLOWED` stays false until the comparison with roofs measured by hand exists (API-39). Then `409 not_compared_yet` goes away.
+- All limits stand in `app/automatic.py`. It confirms only when: roof heights and a usable photo exist, all pitches come from the heights, the drawing is the automatic one, no blocker and no other warning, no border is unclear (ridges too), the building is aligned, at most 5% trees, heights at most 6 years old, photo and heights at most 2 years apart. What is not known counts as not met: **a photo without an infrared band never passes, because its trees are not known.**
+- The reasons are in `waits_for_a_person` of a project. Nothing is refused for good.
+- Such a measurement has `automatic = true` and no `confirmed_by`. The first page of the report and the follow page say "Automatic. Not checked by a person." A person can check and confirm it afterwards.
+- Only the roof is confirmed by itself. Gutters, fascia, siding and commercial roofs still wait for a person to choose their options.
+- `app/confirming.py` is now the one place that stores a final measurement.
+- The old checks (`gates.py`, `pipeline.py`) are not on this computer; the limits follow the list in the plan.
+- Done when: each condition has a test that breaks only that one and finds the project waiting - yes.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

@@ -27,14 +27,15 @@ OFFERED_AT_FIRST = ["roof", "drawing"]
 
 def new_website(db: Session, company_id: uuid.UUID, **more) -> Website:
     """What it offers is the same everywhere in a company."""
-    offers = db.execute(
-        select(Website.products).where(Website.company_id == company_id).limit(1)
+    other = db.execute(
+        select(Website).where(Website.company_id == company_id).limit(1)
     ).scalar_one_or_none()
     return Website(
         company_id=company_id,
         public_key="pk_" + secrets.token_hex(16),
         verify_token=secrets.token_urlsafe(32),
-        products=offers or OFFERED_AT_FIRST,
+        products=other.products if other else OFFERED_AT_FIRST,
+        auto_prepare=bool(other and other.auto_prepare),
         **more,
     )
 

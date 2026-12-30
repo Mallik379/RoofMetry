@@ -15,7 +15,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.audit import log as log_action
-from app.customer_requests import tell_if_done
+from app.automatic import why_waiting
+from app.confirming import store_measurement
 from app.deps import CurrentUser, Db, current_company_id, get_scan, get_storage
 from app.engine import Outline as OutlineShape
 from app.engine.edges import edge_keys
@@ -25,15 +26,12 @@ from app.imaging import BRIGHTEN_VERSION, brighten, rate_quality
 from app.measuring import (
     HEIGHT_FACTS,
     automatic_drawing,
-    based_on,
     measure_on,
     selected_image,
     working_key,
 )
 from app.models import Image, Location, Measurement, Outline, Project
 from app.photos import NO_BETTER, ROUGH
-from app.product_takeoffs import again as products_again
-from app.product_takeoffs import newest_roof
 from app.projects import create_project, get_project, save_outline
 from app.scanner import Scan, read_upload
 from app.site_checks import checked_edges
@@ -120,6 +118,8 @@ class ProjectDetail(BaseModel):
     result: dict[str, Any]
     location: LocationOut | None
     images: list[ImageChoice]
+    # Why no automatic result was given: {code, message}. Empty when none was asked for.
+    waits_for_a_person: list[dict[str, str]] = []
 
 
 class PageChange(BaseModel):
@@ -253,6 +253,10 @@ def project_detail(db: Session, project: Project) -> ProjectDetail:
         result=outline.result if outline else {},
         location=_location_out(location, can_look_again),
         images=images,
+        waits_for_a_person=[
+            {"code": r.code, "message": r.message}
+            for r in why_waiting(db, project, location, outline)
+        ],
     )
 
 
@@ -727,40 +731,16 @@ def confirm(
             {"blockers": [i.model_dump(mode="json") for i in blockers]},
         )
 
-    totals = result.totals
-    last = db.execute(
-        select(func.max(Measurement.version)).where(Measurement.project_id == project.id)
-    ).scalar_one()
-    row = Measurement(
-        project_id=project.id,
-        version=(last or 0) + 1,
-        outline_revision=saved.revision,
-        engine_version=result.engine_version,
-        outline=outline.model_dump(mode="json"),
-        result=result.model_dump(mode="json"),
-        plan_area_m2=totals.plan_area_m2,
-        area_m2=totals.area_m2,
-        estimated_share=totals.estimated_share or 0.0,
-        source=based_on(outline, image, location),
-        confirmed_by=user.id,
-    )
-    before = newest_roof(db, project.id)
-    db.add(row)
-    log_action(
-        db,
-        user,
-        "measurement_confirmed",
-        project.name,
-        project_id=project.id,
-        version=row.version,
-    )
-    saved.result = row.result  # the stored result is the confirmed one
-    project.status = "confirmed"
-    project.updated_at = func.now()
     try:
-        db.flush()
-        products_again(db, before, row)
-        tell_if_done(db, project.id)
+        row = store_measurement(db, project, saved, outline, result, image, location, user.id)
+        log_action(
+            db,
+            user,
+            "measurement_confirmed",
+            project.name,
+            project_id=project.id,
+            version=row.version,
+        )
         db.commit()
     except IntegrityError:
         # Another confirm of this revision got there first (the lock makes this rare);

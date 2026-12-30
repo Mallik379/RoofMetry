@@ -38,6 +38,9 @@ NORMAL, BOLD = "Helvetica", "Helvetica-Bold"
 SOFT = HexColor("#595959")
 PALE = HexColor("#e9eef4")
 LINE = HexColor("#bfc7d1")
+WARN = HexColor("#a03000")
+
+AUTOMATIC = "Automatic. Not checked by a person."
 
 
 @dataclass(frozen=True)
@@ -410,6 +413,10 @@ class Pages:
             ("Main pitch", f"{main}:12"),
         ]
 
+    def mark(self) -> str:
+        """A warning on the first page, or nothing."""
+        return AUTOMATIC if self.f.automatic else ""
+
     def cover(self) -> None:
         f, c = self.f, self.c
         if f.logo:
@@ -432,6 +439,7 @@ class Pages:
             for line in [x.strip() for x in f.customer.splitlines() if x.strip()][:5]:
                 y -= 14.5
                 self.text(MARGIN, y, line, 10.5, room=360)
+        self.text(WIDTH - MARGIN, HEIGHT - 142, self.mark(), 12, BOLD, WARN, "right")
         self.text(MARGIN, HEIGHT - 142, f"Report {f.version}, {f.made_at:%A}, {day(f.made_at)}", 11)
         c.setFillColor(self.brand)
         c.rect(0, HEIGHT - 212, 480, 56, stroke=0, fill=1)
@@ -921,7 +929,7 @@ def how_measured(f: ReportFacts) -> list[tuple[str, str]]:
     else:
         out.append(("Pitch", "Calculated from the roof heights."))
     if f.automatic:
-        out.append(("Checked", "Automatic. Not checked by a person."))
+        out.append(("Checked", AUTOMATIC))
     else:
         words = f"Confirmed by {f.company} on {day(f.confirmed_at)}"
         out.append(("Checked", f"{words} (measurement version {f.measurement_version})."))

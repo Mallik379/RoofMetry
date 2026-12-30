@@ -28,6 +28,8 @@ from app.errors import ApiError
 from app.making_reports import add_report, save_report
 from app.models import Company, CustomerRequest, Project, Report, Website
 from app.product_takeoffs import newest_roof
+from app.reports.roof import AUTOMATIC
+from app.request_projects import prepare_by_itself
 from app.routes.address import Finder, Picked, Place, find_spots, readable
 from app.routes.auth import place_in, too_many
 from app.routes.projects import Storage, clean_file_name
@@ -209,6 +211,7 @@ def send(
         db.rollback()
         storage.delete(f"requests/{request_id}")
         raise
+    prepare_by_itself(db, storage, finder, request_id)
     return Received(follow_url=seal)
 
 
@@ -236,6 +239,7 @@ class Followed(BaseModel):
     currency: str | None
     amount_minor: int | None
     paid: bool
+    automatic: bool  # measured without a person
     # Reports that can be downloaded now.
     reports: list[str]
     warning: str = "Whoever has this link can see this page."
@@ -277,6 +281,8 @@ def follow(token: Token, db: Db) -> Followed:
     if first:
         steps.append(Step(name="paid", words="Paid", done=row.paid_at is not None))
     started = state in ("in_work", "done")
+    roof = newest_roof(db, row.project_id) if state == "done" else None
+    automatic = roof is not None and roof.automatic
     steps.append(Step(name="being_measured", words="Being measured", done=started))
     steps.append(Step(name="ready", words="Ready", done=state == "done"))
     return Followed(
@@ -289,7 +295,8 @@ def follow(token: Token, db: Db) -> Followed:
         file_name=row.upload_name,
         asked_on=row.created_at.date().isoformat(),
         state=state,
-        words=WORDS[state],
+        words=WORDS[state] + (f" {AUTOMATIC}" if automatic else ""),
+        automatic=automatic,
         steps=steps,
         currency=row.currency,
         amount_minor=row.amount_minor,

@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     CLAMAV_HOST: str = ""
     CLAMAV_PORT: int = 3310
 
+    # Results without a person. Switch it on only after the comparison with roofs measured
+    # by hand (API-39) shows that they are good enough. Companies then still choose.
+    AUTO_RESULTS_ALLOWED: bool = False
+
     @field_validator("SECRET_KEY")
     @classmethod
     def _long_enough(cls, value: SecretStr | None) -> SecretStr | None:
