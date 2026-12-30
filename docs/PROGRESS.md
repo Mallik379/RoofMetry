@@ -453,6 +453,13 @@
 - Limits 0.80, 0.6 to 1.5 and 9 m were set on two houses only.
 - Tests: all files run in two parts, 1,071 tests; all pass except the 300 ms speed test, which fails at times on this computer, also with the code from before.
 
+### API-19 (first part): side photos, and a test logo
+- Four side photos per project, under "PDF report" in Results. `app/routes/side_photos.py`, `src/editor/SidePhotos.tsx`. Each is saved anew as JPEG, upright and without hidden data such as the location; the day comes from the camera when it is known. Up to 25 MB.
+- The logo is set with `scripts/set_logo.py` (`--test`, a file, or `--remove`) until UI-16 gives it a page. **The company "test house" now has the drawing that says TEST LOGO. Replace it before a report goes to a customer.**
+- Done when: a photo with a location in it no longer has one after the upload - yes, tested.
+- Tests: the seven backend files that use uploads, reports or accounts, 177 pass; unit 103 pass; browser `report.spec.ts` passes. The full set was not run again.
+- **Open in API-19:** values checked on site, second height survey. **Open in API-17:** colour, contact line, logo page, virus scan, material settings.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

@@ -2002,3 +2002,63 @@ button.link {
   background: var(--ink);
   color: var(--paper);
 }
+
+/* The photos of the four sides, under "PDF report". */
+.sides {
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+}
+
+.sides legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.sides ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.side {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.side img,
+.side .empty {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  border: 1px dashed #8b8d86;
+  border-radius: var(--radius);
+  background: var(--grey);
+  object-fit: cover;
+}
+
+.side input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.side:focus-within {
+  outline: 3px solid var(--yellow);
+  outline-offset: 3px;
+}
+
+.sides .remove {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  cursor: pointer;
+}

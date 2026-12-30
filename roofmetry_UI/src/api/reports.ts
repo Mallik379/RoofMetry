@@ -26,3 +26,30 @@ export const makeReport = (project: string, customer: string) =>
   })
 
 export const reportAddress = (id: string) => `/api/reports/${id}/download`
+
+export const SIDES = ['north', 'south', 'east', 'west'] as const
+export type Side = (typeof SIDES)[number]
+
+export interface SidePhoto {
+  side: Side
+  taken_on: string | null
+  /** Changes with every new photo. */
+  tag: string
+}
+
+const sides = (project: string) => `/api/projects/${project}/side-photos`
+
+export const listSidePhotos = (project: string, signal?: AbortSignal) =>
+  request<SidePhoto[]>(sides(project), { signal })
+
+export function putSidePhoto(project: string, side: Side, file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  return request<SidePhoto>(`${sides(project)}/${side}`, { method: 'PUT', form })
+}
+
+export const removeSidePhoto = (project: string, side: Side) =>
+  request<void>(`${sides(project)}/${side}`, { method: 'DELETE' })
+
+export const sidePhotoAddress = (project: string, photo: SidePhoto) =>
+  `${sides(project)}/${photo.side}?v=${photo.tag}`

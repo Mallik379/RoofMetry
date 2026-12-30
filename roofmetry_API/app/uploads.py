@@ -9,6 +9,7 @@ import io
 import threading
 import warnings
 from dataclasses import dataclass
+from datetime import date, datetime
 
 import pypdfium2 as pdfium
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -18,6 +19,10 @@ MAX_PIXELS = 100_000_000
 MIN_SHORT_SIDE = 400
 MAX_LONG_SIDE = 6000
 PDF_DPI = 200
+MAX_SIDE_BYTES = 25 * 1024 * 1024  # a photo of one side of the building
+MAX_SIDE_PX = 2400
+MAX_LOGO_BYTES = 5 * 1024 * 1024
+MAX_LOGO_PX = 1200
 
 # Pillow refuses images far beyond our own limit before decoding them.
 Image.MAX_IMAGE_PIXELS = MAX_PIXELS
@@ -201,3 +206,69 @@ def make_working_image(data: bytes, page: int = 1) -> tuple[str, WorkingImage]:
     if kind == "pdf":
         return kind, _from_pdf(data, page)
     return kind, _from_picture(data, page)
+
+
+# --- pictures for the report --------------------------------------------------------------
+
+
+def _upright(data: bytes, most_bytes: int) -> tuple[Image.Image, date | None]:
+    """A PNG, JPEG or WebP the right way up, and the day it was taken if the camera says so."""
+    if len(data) > most_bytes:
+        size = most_bytes // (1024 * 1024)
+        raise UploadRefused(413, "file_too_large", f"This picture is larger than {size} MB.")
+    if detect_kind(data) not in ("png", "jpeg", "webp"):
+        raise UploadRefused(415, "unsupported_file", "Choose a picture: PNG, JPEG or WebP.")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+            image = Image.open(io.BytesIO(data))
+        with image:
+            _check_pixels(*image.size)
+            image.load()
+            return ImageOps.exif_transpose(image), _day_taken(image)
+    except UploadRefused:
+        raise
+    except Image.DecompressionBombError:
+        raise UploadRefused(413, "too_many_pixels", "This image has too many pixels.") from None
+    except (OSError, SyntaxError, ValueError):
+        raise _damaged() from None
+
+
+def _day_taken(image: Image.Image) -> date | None:
+    try:
+        words = str(image.getexif().get_ifd(0x8769).get(0x9003, ""))  # DateTimeOriginal
+        day = datetime.strptime(words[:10], "%Y:%m:%d").date()
+    except (ValueError, KeyError, TypeError, OSError, SyntaxError):
+        return None
+    return day if day.year >= 1990 else None  # a camera whose clock was never set
+
+
+def clean_photo(data: bytes) -> tuple[bytes, date | None]:
+    """The photo saved anew as JPEG. Only its pixels are taken over, so the location and
+    everything else hidden in the file is gone."""
+    image, day = _upright(data, MAX_SIDE_BYTES)
+    if min(image.size) < 200:
+        raise UploadRefused(422, "image_too_small", "This picture is too small for the report.")
+    bare = _on_white(image)
+    bare.thumbnail((MAX_SIDE_PX, MAX_SIDE_PX), Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    bare.save(out, "JPEG", quality=88)
+    return out.getvalue(), day
+
+
+def clean_logo(data: bytes) -> bytes:
+    """The logo saved anew as PNG, see-through parts kept."""
+    image, _ = _upright(data, MAX_LOGO_BYTES)
+    bare = Image.new("RGBA", image.size)
+    bare.paste(image.convert("RGBA"))
+    bare.thumbnail((MAX_LOGO_PX, MAX_LOGO_PX), Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    bare.save(out, "PNG")
+    return out.getvalue()
+
+
+def _on_white(image: Image.Image) -> Image.Image:
+    rgba = image.convert("RGBA")
+    bare = Image.new("RGB", rgba.size, (255, 255, 255))
+    bare.paste(rgba, mask=rgba.getchannel("A"))
+    return bare

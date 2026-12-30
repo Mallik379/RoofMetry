@@ -72,6 +72,7 @@ export async function withSession<T>(send: () => Promise<T>, signal?: AbortSigna
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   json?: unknown
+  form?: FormData
   signal?: AbortSignal
 }
 
@@ -81,7 +82,7 @@ export function request<T>(path: string, options: RequestOptions = {}): Promise<
 
 /** Without the wait for a new sign-in: for the sign-in requests themselves. */
 export async function requestOnce<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', json, signal } = options
+  const { method = 'GET', json, form, signal } = options
   let status: number
   let ok: boolean
   let body: string
@@ -90,7 +91,7 @@ export async function requestOnce<T>(path: string, options: RequestOptions = {})
       method,
       credentials: 'same-origin',
       headers: json === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: json === undefined ? undefined : JSON.stringify(json),
+      body: json === undefined ? form : JSON.stringify(json),
       signal,
     })
     status = response.status

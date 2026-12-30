@@ -12,7 +12,7 @@ from app.errors import install_error_handlers
 from app.other_sites import RefuseOtherSites
 from app.overture_index import index_path
 from app.privacy import hide_addresses_in_access_log
-from app.routes import address, auth, health, projects, reports
+from app.routes import address, auth, health, projects, reports, side_photos
 from app.settings import get_settings
 from app.sources import PHOTO_SOURCES, ROUGH_PHOTOS
 from app.sources.census import CensusGeocoder
@@ -49,6 +49,7 @@ def create_app(
     app.include_router(address.router, dependencies=signed_in)
     app.include_router(projects.router, dependencies=signed_in)
     app.include_router(reports.router, dependencies=signed_in)
+    app.include_router(side_photos.router, dependencies=signed_in)
     return app
 
 

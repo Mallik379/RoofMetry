@@ -26,6 +26,15 @@ test('confirm, make the PDF report, download it, and see when it is out of date'
 
   await page.getByRole('button', { name: 'Confirm measurement' }).click()
   await report.getByLabel('Prepared for (optional)').fill('Dana Reed\n352-555-0100')
+  const photo = (name: string, buffer: Buffer) => ({ name, mimeType: 'image/png', buffer })
+  await report.getByLabel('Add north').setInputFiles(photo('n.png', png(600, 400, roof)))
+  await expect(report.getByLabel('Change north')).toBeAttached()
+  await report.getByLabel('Add south').setInputFiles(photo('s.png', Buffer.from('not a picture')))
+  await expect(report.getByRole('alert')).toHaveText('South: Choose a picture: PNG, JPEG or WebP.')
+  await report.getByLabel('Add south').setInputFiles(photo('s.png', png(600, 400, () => [90, 120, 200])))
+  await expect(report.getByRole('alert')).toHaveCount(0)
+  await report.getByRole('button', { name: 'Remove south' }).click()
+  await expect(report.getByLabel('Add south')).toBeAttached()
   await report.getByRole('button', { name: 'Make PDF report' }).click()
   const [file] = await Promise.all([
     page.waitForEvent('download'),
@@ -43,6 +52,6 @@ test('confirm, make the PDF report, download it, and see when it is out of date'
   await page.getByRole('button', { name: 'Confirm measurement' }).click()
   await expect(report.getByLabel('Prepared for (optional)')).toHaveValue('Dana Reed\n352-555-0100')
   await report.getByRole('button', { name: 'Make PDF report' }).click()
-  await expect(report.getByRole('listitem')).toHaveCount(2)
+  await expect(report.getByRole('link', { name: /^Download report/ })).toHaveCount(2)
   await expect(report.getByText(/out of date/)).toHaveCount(0)
 })

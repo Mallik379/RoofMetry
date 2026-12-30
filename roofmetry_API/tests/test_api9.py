@@ -80,6 +80,12 @@ def project_calls(project_id, image_id):
         ),
         ("post", "/confirm"): lambda c: c.post(f"{root}/confirm", json={"revision": 1}),
         ("post", "/draft"): lambda c: c.post(f"{root}/draft", json={"revision": 1}),
+        ("get", "/side-photos"): lambda c: c.get(f"{root}/side-photos"),
+        ("get", "/side-photos/{side}"): lambda c: c.get(f"{root}/side-photos/north"),
+        ("delete", "/side-photos/{side}"): lambda c: c.delete(f"{root}/side-photos/north"),
+        ("put", "/side-photos/{side}"): lambda c: c.put(
+            f"{root}/side-photos/north", files={"file": files.picture("JPEG")}
+        ),
         ("post", "/reports"): lambda c: c.post(f"{root}/reports", json={}),
         ("get", "/reports"): lambda c: c.get(f"{root}/reports"),
         ("post", "/prepare"): lambda c: c.post(f"{root}/prepare"),
@@ -154,6 +160,7 @@ def test_every_endpoint_but_three_needs_a_signed_in_user(app, browser):
             url = path
             for name in ("project_id", "report_id"):
                 url = url.replace(f"{{{name}}}", str(uuid.uuid4()))
+            url = url.replace("{side}", "north")
             assert "{" not in url
             for client in (browser(), browser()):
                 answer = client.request(method, url)

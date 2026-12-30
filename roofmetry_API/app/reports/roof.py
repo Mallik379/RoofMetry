@@ -442,10 +442,10 @@ class Pages:
         c.setStrokeColor(self.brand)
         c.setLineWidth(3)
         c.roundRect(x, y, w, h, 14)
-        self.text(left, 58, f"Address: {f.address}", 11, BOLD, room=wide)
+        self.text(x, 58, f"Address: {f.address}", 11, BOLD, room=WIDTH - MARGIN - x)
         credit = (f.source.get("photo") or {}).get("attribution")
         if credit:
-            self.text(left, 45, f"Photo: {credit}", 7.5, colour=SOFT, room=wide)
+            self.text(x, 45, f"Photo: {credit}", 7.5, colour=SOFT, room=WIDTH - MARGIN - x)
         self.end()
 
     def summary_page(self, number: int) -> None:

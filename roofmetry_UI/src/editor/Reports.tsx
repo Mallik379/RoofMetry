@@ -3,6 +3,7 @@ import { useCallback, useId, useState } from 'react'
 import { listReports, makeReport, reportAddress } from '../api/reports.ts'
 import { asApiError, useLoad } from '../api/useLoad.ts'
 import { formatChange } from '../dates.ts'
+import { SidePhotos } from './SidePhotos.tsx'
 
 interface Props {
   projectId: string
@@ -58,6 +59,7 @@ export function Reports({ projectId, latest, confirmed }: Props) {
               onChange={(e) => setTyped(e.target.value)}
             />
           </div>
+          <SidePhotos projectId={projectId} />
           <button type="button" className="button dark wide" disabled={busy} onClick={() => void make()}>
             {busy ? 'Making the report…' : 'Make PDF report'}
           </button>
