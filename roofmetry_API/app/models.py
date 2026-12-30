@@ -1,7 +1,7 @@
 """SQLAlchemy models. They match the Alembic migrations exactly."""
 
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import (
@@ -24,6 +24,7 @@ from sqlalchemy.dialects.postgresql import (
     ARRAY,
     BYTEA,
     DOUBLE_PRECISION,
+    INTERVAL,
     JSONB,
     TIMESTAMP,
     UUID,
@@ -86,6 +87,9 @@ class Company(Base):
         CheckConstraint("brand_colour ~ '^#[0-9a-fA-F]{6}$'", name="companies_brand_colour_check"),
         CheckConstraint("length(contact) <= 200", name="companies_contact_check"),
         CheckConstraint("commission_bp BETWEEN 0 AND 10000", name="companies_commission_bp_check"),
+        CheckConstraint(
+            "retention_days BETWEEN 30 AND 3650", name="companies_retention_days_check"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -108,6 +112,10 @@ class Company(Base):
     is_partner: Mapped[bool] = _flag()
     partner_id: Mapped[uuid.UUID | None] = _ref("companies.id", "SET NULL")
     commission_bp: Mapped[int] = _count()
+    # How long projects are kept; empty keeps them. And closing the company (DB-13).
+    retention_days: Mapped[int | None] = mapped_column(Integer)
+    closing_at: Mapped[datetime | None] = _time()
+    closed_at: Mapped[datetime | None] = _time()
 
 
 class Project(Base):
@@ -924,3 +932,57 @@ class Commission(Base):
     amount_minor: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = _words("due")
     created_at: Mapped[datetime] = _now()
+
+
+# --- DB-13: health checks and alerts ------------------------------------------------------
+
+
+class Schedule(Base):
+    """Something the worker does again and again."""
+
+    __tablename__ = "schedules"
+
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    every: Mapped[timedelta] = mapped_column(INTERVAL, nullable=False)
+    next_run: Mapped[datetime] = _now()
+    failures: Mapped[int] = _count()
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+
+
+class CheckRun(Base):
+    """The outcome of one health check."""
+
+    __tablename__ = "check_runs"
+    __table_args__ = (
+        CheckConstraint("status IN ('ok', 'problem', 'failed')", name="check_runs_status_check"),
+        Index("check_runs_name", "name", text("created_at DESC")),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    output: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = _now()
+
+
+class Alert(Base):
+    """A problem somebody has to look at. Each source has at most one open alert."""
+
+    __tablename__ = "alerts"
+    __table_args__ = (
+        CheckConstraint(
+            "decision IN ('noted', 'approved', 'rejected')", name="alerts_decision_check"
+        ),
+        Index("alerts_one_open", "source", unique=True, postgresql_where=text("closed_at IS NULL")),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    opened_at: Mapped[datetime] = _now()
+    last_seen: Mapped[datetime] = _now()
+    closed_at: Mapped[datetime | None] = _time()
+    decision: Mapped[str | None] = mapped_column(Text)
+    decided_by: Mapped[uuid.UUID | None] = _ref("users.id", "SET NULL")
+    note: Mapped[str | None] = mapped_column(Text)

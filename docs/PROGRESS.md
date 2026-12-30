@@ -367,6 +367,11 @@
 - Done when: the same payment event stored twice is refused - yes; the same purchase cannot add credits twice - yes, also when it arrives four times at once.
 - Closing a company keeps its payments and commissions. A partner that has commissions cannot be deleted; closing one has to be an own step (API-34, API-36).
 
+### DB-13: Health checks, alerts and data keeping
+- Migration `0013`: tables `schedules`, `check_runs`, `alerts`; on the company how long projects are kept and when it closes. Nothing is erased yet: API-36 does that.
+- `raise_alert` in `app/alerts.py` opens an alert or updates the open one, in one statement.
+- Done when: a second problem from the same source updates the open alert instead of opening another - yes, also when six workers see it at once. After closing, a new problem opens a new alert and the old one stays as it was.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.
