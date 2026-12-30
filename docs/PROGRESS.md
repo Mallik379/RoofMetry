@@ -372,6 +372,17 @@
 - `raise_alert` in `app/alerts.py` opens an alert or updates the open one, in one statement.
 - Done when: a second problem from the same source updates the open alert instead of opening another - yes, also when six workers see it at once. After closing, a new problem opens a new alert and the old one stays as it was.
 
+### DB-7: People, roles, sign-in and email
+- Built after DB-13, as the build order says. Migration `0014`: tables `memberships`, `invites`, `password_resets`, `emails`, `audit_log` (model `AuditEntry`); a person can belong to several companies; a login session belongs to one company. Everybody is signed out once.
+- Different from the plan: sign-in keeps working. The sign-up, sign-in and session code of API-9 now uses the new tables. A person starts in the company they have belonged to longest. Switching, invites and the rules per role come with API-15.
+- Only owner, manager and staff get in. Customers and partners have no rules of their own yet, so they are refused (`403 no_company`), like disabled accounts.
+- The membership is checked with every request: somebody removed from a company is out at once.
+- Done when: every user from before keeps company and role - yes, tested with real older tables; removing a person from one company keeps them in the other - yes.
+- Going down is refused when a person belongs to several companies or to none, or has a newer role. Nothing is half done then.
+- Deleting a company no longer deletes its people, only their membership. The DB-5 test about this was changed to the new rule.
+- Left for API-16, where they are first used: encrypting `totp_secret` with a key from the settings, and clearing the `body` of a sent email.
+- 841 backend tests pass in all. Phase 4 (database) is complete.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

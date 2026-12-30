@@ -16,7 +16,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.models import DEFAULT_COMPANY_ID, Company, LoginSession, User
+from app.models import DEFAULT_COMPANY_ID, Company, LoginSession, Membership, User
 from app.tokens import hash_token, new_login_token
 
 COOKIE = "session"
@@ -29,6 +29,10 @@ EMAIL = re.compile(
     r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@([A-Za-z0-9-]{1,63}\.)+[A-Za-z0-9-]{2,63}"
 )
 MAX_EMAIL = 254
+
+# Who may work with a company's projects. Customers and partners get their own, narrower
+# rules (API-15, API-28); until then they cannot sign in.
+TEAM = ("owner", "manager", "staff")
 
 
 # --- passwords ----------------------------------------------------------------------------
@@ -81,24 +85,38 @@ def find_user(db: Session, email: str) -> User | None:
     ).scalar_one_or_none()
 
 
-def create_owner(db: Session, company_name: str, email: str, password_hash: str) -> User:
+def create_owner(db: Session, company_name: str, email: str, password_hash: str) -> Membership:
     """A new company with its owner. The first person of all takes over the default company,
     with the projects made before there were accounts."""
     # Locked: of two first sign-ups at the same moment only one gets it.
     company = db.execute(
         select(Company).where(Company.id == DEFAULT_COMPANY_ID).with_for_update()
     ).scalar_one_or_none()
-    taken = select(User.id).where(User.company_id == DEFAULT_COMPANY_ID).limit(1)
+    taken = select(Membership.user_id).where(Membership.company_id == DEFAULT_COMPANY_ID).limit(1)
     if company is None or db.execute(taken).first() is not None:
         company = Company(name=company_name)
         db.add(company)
     else:
         company.name = company_name
     db.flush()
-    user = User(company_id=company.id, email=email, password_hash=password_hash, role="owner")
+    user = User(email=email, password_hash=password_hash)
     db.add(user)
     db.flush()
-    return user
+    member = Membership(company_id=company.id, user_id=user.id, role="owner")
+    db.add(member)
+    db.flush()
+    return member
+
+
+def first_company(db: Session, user_id: uuid.UUID) -> Membership | None:
+    """The company a person starts in: the one they have belonged to longest."""
+    return db.execute(
+        select(Membership)
+        .join(User, User.id == Membership.user_id)
+        .where(Membership.user_id == user_id, Membership.role.in_(TEAM), ~User.disabled)
+        .order_by(Membership.created_at, Membership.company_id)
+        .limit(1)
+    ).scalar_one_or_none()
 
 
 # --- signed-in browsers -------------------------------------------------------------------
@@ -114,12 +132,14 @@ class SignedIn:
     role: str
 
 
-def start_session(db: Session, user_id: uuid.UUID) -> str:
-    """Remember this browser. Returns the token for its cookie."""
+def start_session(db: Session, user_id: uuid.UUID, company_id: uuid.UUID) -> str:
+    """Remember this browser, for one company. Returns the token for its cookie."""
     db.execute(delete(LoginSession).where(LoginSession.expires_at <= func.now()))
     token, token_hash = new_login_token()
     ends = func.now() + timedelta(days=SESSION_DAYS)
-    db.add(LoginSession(token_hash=token_hash, user_id=user_id, expires_at=ends))
+    db.add(
+        LoginSession(token_hash=token_hash, user_id=user_id, company_id=company_id, expires_at=ends)
+    )
     return token
 
 
@@ -128,12 +148,22 @@ def end_session(db: Session, token: str) -> None:
 
 
 def who_is(db: Session, token: str) -> SignedIn | None:
-    user = db.execute(
-        select(User)
+    # The membership is looked up every time: somebody removed from a company is out at once.
+    found = db.execute(
+        select(User.id, Membership.company_id, User.email, Membership.role)
         .join(LoginSession, LoginSession.user_id == User.id)
-        .where(LoginSession.token_hash == hash_token(token), LoginSession.expires_at > func.now())
-    ).scalar_one_or_none()
-    return user and SignedIn(user.id, user.company_id, user.email, user.role)
+        .join(
+            Membership,
+            (Membership.user_id == User.id) & (Membership.company_id == LoginSession.company_id),
+        )
+        .where(
+            LoginSession.token_hash == hash_token(token),
+            LoginSession.expires_at > func.now(),
+            Membership.role.in_(TEAM),
+            ~User.disabled,
+        )
+    ).one_or_none()
+    return SignedIn(*found) if found else None
 
 
 # --- repeated attempts --------------------------------------------------------------------

@@ -17,6 +17,7 @@ from app.accounts import (
     create_owner,
     end_session,
     find_user,
+    first_company,
     hash_password,
     is_email,
     needs_new_hash,
@@ -26,7 +27,7 @@ from app.accounts import (
 )
 from app.deps import CurrentUser, Db
 from app.errors import ApiError
-from app.models import Company, User
+from app.models import Company, Membership, User
 
 router = APIRouter(prefix="/api/auth", tags=["accounts"])
 
@@ -74,10 +75,10 @@ class Me(BaseModel):
     company: CompanyOut
 
 
-def _me(db: Session, user: User) -> Me:
-    company = db.get(Company, user.company_id)
+def _me(db: Session, email: str, member: Membership) -> Me:
+    company = db.get(Company, member.company_id)
     return Me(
-        user=UserOut(id=user.id, email=user.email, role=user.role),
+        user=UserOut(id=member.user_id, email=email, role=member.role),
         company=CompanyOut(id=company.id, name=company.name),
     )
 
@@ -91,12 +92,12 @@ def _cookie_rules(request: Request) -> dict:
     }
 
 
-def _remember(request: Request, response: Response, db: Session, user: User) -> None:
+def _remember(request: Request, response: Response, db: Session, member: Membership) -> None:
     """Sign this browser in. Whoever was signed in here before is signed out."""
     before = request.cookies.get(COOKIE)
     if before:
         end_session(db, before)
-    token = start_session(db, user.id)
+    token = start_session(db, member.user_id, member.company_id)
     response.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, **_cookie_rules(request))
 
 
@@ -131,9 +132,9 @@ def sign_up(body: SignUp, request: Request, response: Response, db: Db) -> Me:
     db.rollback()  # hashing takes a moment: hold no connection meanwhile
     password_hash = hash_password(body.password)
     try:
-        user = create_owner(db, body.company_name, body.email, password_hash)
-        _remember(request, response, db, user)
-        me = _me(db, user)
+        member = create_owner(db, body.company_name, body.email, password_hash)
+        _remember(request, response, db, member)
+        me = _me(db, body.email, member)
         db.commit()
     except IntegrityError as error:
         db.rollback()
@@ -162,8 +163,16 @@ def sign_in(body: SignIn, request: Request, response: Response, db: Db) -> Me:
         raise ApiError(401, "wrong_sign_in", "The email or the password is not right.")
     if needs_new_hash(user.password_hash):
         user.password_hash = hash_password(body.password)
-    _remember(request, response, db, user)
-    me = _me(db, user)
+    member = first_company(db, user.id)
+    if member is None:
+        db.rollback()
+        raise ApiError(
+            403,
+            "no_company",
+            "This account has no access to a company at the moment. Ask the owner of your company.",
+        )
+    _remember(request, response, db, member)
+    me = _me(db, user.email, member)
     db.commit()
     return me
 
@@ -177,7 +186,7 @@ def sign_out(request: Request, response: Response, db: Db, user: CurrentUser) ->
 
 @router.get("/me", summary="Who is signed in")
 def me(db: Db, user: CurrentUser) -> Me:
-    row = db.get(User, user.id)
+    row = db.get(Membership, (user.company_id, user.id))
     if row is None:
         raise ApiError(401, "not_signed_in", "Sign in first.")
-    return _me(db, row)
+    return _me(db, user.email, row)

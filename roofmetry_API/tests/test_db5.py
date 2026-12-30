@@ -9,7 +9,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 from sqlalchemy.orm import Session
 
-from app.models import DEFAULT_COMPANY_ID, Company, LoginSession, Measurement, User
+from app.models import DEFAULT_COMPANY_ID, Company, LoginSession, Measurement, Membership, User
 from app.projects import create_project
 from app.tokens import hash_token, new_login_token
 from tests.conftest import alembic_config
@@ -18,15 +18,13 @@ FINAL = "confirmed measurements cannot be changed"
 
 
 def add_user(session, email="anna@example.com", **values) -> User:
-    data = {
-        "company_id": DEFAULT_COMPANY_ID,
-        "email": email,
-        "password_hash": "not-a-real-hash",
-        "role": "owner",
-    }
-    data.update(values)
-    user = User(**data)
+    """A person in a company, by default the owner of the default one."""
+    company_id = values.pop("company_id", DEFAULT_COMPANY_ID)
+    role = values.pop("role", "owner")
+    user = User(**{"email": email, "password_hash": "not-a-real-hash"} | values)
     session.add(user)
+    session.flush()
+    session.add(Membership(company_id=company_id, user_id=user.id, role=role))
     session.flush()
     session.refresh(user)
     return user
@@ -173,7 +171,7 @@ def test_null_stays_refused_when_already_null(session):
         try_update(session, m.id, "confirmed_by = NULL")
 
 
-def test_deleting_a_company_removes_users_and_projects(session):
+def test_deleting_a_company_removes_its_members_and_projects(session):
     company = Company(name="Closing company")
     session.add(company)
     session.flush()
@@ -181,7 +179,9 @@ def test_deleting_a_company_removes_users_and_projects(session):
     project = create_project(session, company.id, "Their roof")
     add_measurement(session, project.id, confirmed_by=user.id)
     session.execute(text("DELETE FROM companies WHERE id = :id"), {"id": company.id})
-    assert session.execute(select(User).where(User.company_id == company.id)).first() is None
+    assert session.execute(select(Membership)).first() is None
+    # Since DB-7 the person stays: they may belong to another company too.
+    assert session.execute(select(User.id)).scalars().all() == [user.id]
     assert (
         session.execute(select(Measurement).where(Measurement.project_id == project.id)).first()
         is None
@@ -193,12 +193,12 @@ def test_deleting_a_company_removes_users_and_projects(session):
 
 @pytest.mark.parametrize("role", ["admin", "Owner", ""])
 def test_wrong_role_is_refused(session, role):
-    with pytest.raises(IntegrityError, match="users_role_check"):
+    with pytest.raises(IntegrityError, match="memberships_role_check"):
         add_user(session, role=role)
 
 
 def test_user_needs_an_existing_company(session):
-    with pytest.raises(IntegrityError, match="users_company_id_fkey"):
+    with pytest.raises(IntegrityError, match="memberships_company_id_fkey"):
         add_user(session, company_id=uuid.uuid4())
 
 
@@ -209,6 +209,7 @@ def test_only_the_token_hash_is_stored(session):
         LoginSession(
             token_hash=token_hash,
             user_id=user.id,
+            company_id=DEFAULT_COMPANY_ID,
             expires_at=datetime.now(UTC) + timedelta(days=30),
         )
     )
@@ -231,6 +232,7 @@ def test_deleting_a_user_ends_their_login_sessions(session):
             LoginSession(
                 token_hash=new_login_token()[1],
                 user_id=user.id,
+                company_id=DEFAULT_COMPANY_ID,
                 expires_at=datetime.now(UTC) + timedelta(days=1),
             )
         )

@@ -376,34 +376,42 @@ class Location(Base):
 
 
 class User(Base):
-    """A person who signs in. Belongs to one company."""
+    """A person who signs in. Their companies are in `memberships` (DB-7)."""
 
     __tablename__ = "users"
     __table_args__ = (
-        CheckConstraint("role IN ('owner', 'staff')", name="users_role_check"),
+        CheckConstraint(
+            "platform_role IN ('admin', 'super_admin')", name="users_platform_role_check"
+        ),
         # One account per email, whatever the capital letters.
         Index("users_email", func.lower(text("email")), unique=True),
-        Index("users_company", "company_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
     )
-    company_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("companies.id", ondelete="CASCADE", name="users_company_id_fkey"),
-        nullable=False,
-    )
     email: Mapped[str] = mapped_column(Text, nullable=False)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
-    role: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")
+    )
+    disabled: Mapped[bool] = _flag()
+    # For the people who run the platform. It opens no company's projects.
+    platform_role: Mapped[str | None] = mapped_column(Text)
+    # Two-step sign-in (API-16). The secret is stored encrypted, never as it is.
+    totp_secret: Mapped[bytes | None] = mapped_column(BYTEA)
+    totp_on: Mapped[bool] = _flag()
+    totp_last_step: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, server_default=text("0")
+    )
+    recovery_hashes: Mapped[list[bytes]] = mapped_column(
+        ARRAY(BYTEA), nullable=False, server_default=text("'{}'")
     )
 
 
 class LoginSession(Base):
-    """A signed-in browser. Only a hash of the login token is stored, never the token."""
+    """A signed-in browser, for one company. Only a hash of the login token is stored, never
+    the token."""
 
     __tablename__ = "login_sessions"
     __table_args__ = (Index("login_sessions_user", "user_id"),)
@@ -415,6 +423,8 @@ class LoginSession(Base):
         nullable=False,
     )
     expires_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)
+    company_id: Mapped[uuid.UUID] = _ref("companies.id", nullable=False)
+    second_factor: Mapped[bool] = _flag()
 
 
 # --- DB-8: reports, side photos and values checked on site --------------------------------
@@ -986,3 +996,95 @@ class Alert(Base):
     decision: Mapped[str | None] = mapped_column(Text)
     decided_by: Mapped[uuid.UUID | None] = _ref("users.id", "SET NULL")
     note: Mapped[str | None] = mapped_column(Text)
+
+
+# --- DB-7: people, roles and email --------------------------------------------------------
+
+
+class Membership(Base):
+    """A person in a company, with their role there."""
+
+    __tablename__ = "memberships"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('owner', 'manager', 'staff', 'customer', 'partner')",
+            name="memberships_role_check",
+        ),
+        Index("memberships_user", "user_id"),
+    )
+
+    company_id: Mapped[uuid.UUID] = _ref("companies.id", primary_key=True)
+    user_id: Mapped[uuid.UUID] = _ref("users.id", primary_key=True)
+    role: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = _now()
+
+
+class Invite(Base):
+    """An invitation to a company. Only a hash of its link is stored."""
+
+    __tablename__ = "invites"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('owner', 'manager', 'staff', 'customer')", name="invites_role_check"
+        ),
+        Index("invites_company", "company_id", text("created_at DESC")),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    company_id: Mapped[uuid.UUID] = _ref("companies.id", nullable=False)
+    email: Mapped[str] = mapped_column(Text, nullable=False)
+    role: Mapped[str] = mapped_column(Text, nullable=False)
+    token_hash: Mapped[bytes] = mapped_column(BYTEA, nullable=False, unique=True)
+    expires_at: Mapped[datetime] = _time(nullable=False)
+    accepted_at: Mapped[datetime | None] = _time()
+    created_by: Mapped[uuid.UUID | None] = _ref("users.id", "SET NULL")
+    created_at: Mapped[datetime] = _now()
+
+
+class PasswordReset(Base):
+    """A link to set a new password. Only its hash is stored."""
+
+    __tablename__ = "password_resets"
+
+    token_hash: Mapped[bytes] = mapped_column(BYTEA, primary_key=True)
+    user_id: Mapped[uuid.UUID] = _ref("users.id", nullable=False)
+    expires_at: Mapped[datetime] = _time(nullable=False)
+    used_at: Mapped[datetime | None] = _time()
+
+
+class Email(Base):
+    """An email to send. The body can hold a private link: clear it once it is sent."""
+
+    __tablename__ = "emails"
+    __table_args__ = (
+        CheckConstraint("status IN ('queued', 'sent', 'failed')", name="emails_status_check"),
+        Index("emails_queue", "run_after", postgresql_where=text("status = 'queued'")),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    to_email: Mapped[str] = mapped_column(Text, nullable=False)
+    subject: Mapped[str] = mapped_column(Text, nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = _words("queued")
+    attempts: Mapped[int] = _count()
+    run_after: Mapped[datetime] = _now()
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now()
+
+
+class AuditEntry(Base):
+    """Something important that somebody did. Rows are only added. Never put a password, a
+    key or a private link in here."""
+
+    __tablename__ = "audit_log"
+    __table_args__ = (Index("audit_log_company", "company_id", text("created_at DESC")),)
+
+    id: Mapped[int] = _number()
+    company_id: Mapped[uuid.UUID | None] = _ref("companies.id", "SET NULL")
+    actor: Mapped[str] = mapped_column(Text, nullable=False)
+    action: Mapped[str] = mapped_column(Text, nullable=False)
+    target: Mapped[str] = _words()
+    detail: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'")
+    )
+    created_at: Mapped[datetime] = _now()

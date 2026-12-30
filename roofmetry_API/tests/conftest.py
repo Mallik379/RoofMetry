@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.accounts import COOKIE
 from app.db import make_engine
-from app.models import DEFAULT_COMPANY_ID, LoginSession, User
+from app.models import DEFAULT_COMPANY_ID, LoginSession, Membership, User
 from app.settings import get_settings
 from app.tokens import new_login_token
 
@@ -125,12 +125,17 @@ def sign_in(engine: Engine) -> Iterator:
         token, token_hash = new_login_token()
         with Session(engine) as s:
             email = f"{uuid.uuid4().hex}@example.com"
-            user = User(company_id=company_id, email=email, password_hash="x", role="owner")
+            user = User(email=email, password_hash="x")
             s.add(user)
             s.flush()
             made.append(user.id)
             ends = datetime.now(UTC) + timedelta(hours=1)
-            s.add(LoginSession(token_hash=token_hash, user_id=user.id, expires_at=ends))
+            s.add(Membership(company_id=company_id, user_id=user.id, role="owner"))
+            s.add(
+                LoginSession(
+                    token_hash=token_hash, user_id=user.id, company_id=company_id, expires_at=ends
+                )
+            )
             s.commit()
         client.cookies.set(COOKIE, token)
         return client
