@@ -76,6 +76,8 @@ RULES = {
     "POST /api/projects/{project_id}/reports": TEAM,
     "GET /api/reports/{report_id}/download": TEAM,
     "GET /api/projects/{project_id}/export/{kind}": TEAM,
+    "GET /api/projects/{project_id}/checked-values": TEAM,
+    "POST /api/projects/{project_id}/checked-values": TEAM,
     "GET /api/projects/{project_id}/side-photos": TEAM,
     "GET /api/projects/{project_id}/side-photos/{side}": TEAM,
     "PUT /api/projects/{project_id}/side-photos/{side}": TEAM,

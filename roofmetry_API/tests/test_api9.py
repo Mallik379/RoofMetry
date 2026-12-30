@@ -80,6 +80,11 @@ def project_calls(project_id, image_id):
         ),
         ("post", "/confirm"): lambda c: c.post(f"{root}/confirm", json={"revision": 1}),
         ("post", "/draft"): lambda c: c.post(f"{root}/draft", json={"revision": 1}),
+        ("get", "/checked-values"): lambda c: c.get(f"{root}/checked-values"),
+        ("post", "/checked-values"): lambda c: c.post(
+            f"{root}/checked-values",
+            json={"key": "total_area", "value": 1, "unit": "m2", "note": "with a tape"},
+        ),
         ("get", "/side-photos"): lambda c: c.get(f"{root}/side-photos"),
         ("get", "/side-photos/{side}"): lambda c: c.get(f"{root}/side-photos/north"),
         ("delete", "/side-photos/{side}"): lambda c: c.delete(f"{root}/side-photos/north"),

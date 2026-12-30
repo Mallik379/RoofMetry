@@ -24,6 +24,7 @@ from app.engine.contract import Result
 from app.engine.edges import downhill
 from app.materials import MaterialSettings, materials
 from app.shape3d import corner_heights
+from app.site_checks import SiteCheck
 
 WIDTH, HEIGHT = 842.0, 595.0  # A4 on its side, as in the sample
 MARGIN = 36.0
@@ -96,6 +97,7 @@ class ReportFacts:
     side_views: tuple[SideView, ...] = ()
     materials: MaterialSettings = field(default_factory=MaterialSettings)
     older: "OlderPhoto | None" = None
+    checks: tuple[SiteCheck, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -811,6 +813,44 @@ class Pages:
         self.text(MARGIN, 42, words, 8, colour=SOFT)
         self.end()
 
+    def checks_page(self, number: int) -> None:
+        """What the app calculated beside what a person measured, on as many pages as needed."""
+        each = 13
+        parts = [self.f.checks[i : i + each] for i in range(0, len(self.f.checks), each)]
+        for part in parts:
+            self.start("CHECKED ON SITE", number)
+            left, y = MARGIN, HEIGHT - 100
+            columns = ((230, "right"), (330, "right"), (350, "left"))
+            self.text(left + 8, y, "Number", 10, BOLD, self.brand)
+            heads = ("Calculated", "On site", "Note")
+            for (x, align), head in zip(columns, heads, strict=True):
+                self.text(left + x, y, head, 10, BOLD, self.brand, align)
+            y -= 9
+            for i, check in enumerate(part):
+                y -= 30
+                if i % 2 == 0:
+                    self.c.setFillColor(PALE)
+                    self.c.rect(left, y, WIDTH - 2 * MARGIN, 30, stroke=0, fill=1)
+                app_says = "-" if check.calculated is None else self.amount(check.calculated, check)
+                self.text(left + 8, y + 11, check.label, 9.5, BOLD, room=155)
+                self.text(left + 230, y + 11, app_says, 9.5, align="right")
+                self.text(
+                    left + 330, y + 11, self.amount(check.measured, check), 9.5, BOLD, align="right"
+                )
+                room = WIDTH - 2 * MARGIN - 358
+                self.text(left + 350, y + 11, f"{day(check.when)}: {check.note}", 9, room=room)
+            words = "A value from the site stands beside the calculated one. It does not change "
+            self.text(MARGIN, 42, words + "the other pages.", 8, colour=SOFT)
+            self.end()
+
+    def amount(self, value: float, check: SiteCheck) -> str:
+        if check.unit == "m":
+            return f"{value / 0.3048:,.1f} ft" if self.f.units == "ft" else f"{value:,.2f} m"
+        if check.unit == "m2":
+            foot = self.f.units == "ft"
+            return f"{value / 0.3048**2:,.0f} sq ft" if foot else f"{value:,.1f} m²"
+        return f"{value:g}:12" if check.unit == "pitch12" else f"{value:g}"
+
     def steps(self) -> list:
         """Every page after the cover, in order, with its name in the contents."""
         pages = [
@@ -827,6 +867,8 @@ class Pages:
         pages.append(("Materials", self.material_page))
         if self.f.older is not None:
             pages.append(("Older photo", self.older_page))
+        if self.f.checks:
+            pages.append(("Checked on site", self.checks_page))
         return [*pages, ("How this was measured", self.how)]
 
     def make(self) -> bytes:

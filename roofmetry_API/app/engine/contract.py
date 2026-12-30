@@ -5,7 +5,7 @@ pixels of the working image, x to the right and y down.
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PlainValidator, WithJsonSchema, model_validator
@@ -106,6 +106,10 @@ class Facts:
     photo: tuple[str, str] | None = None
     heights: tuple[str, str] | None = None
     aligned: bool = True  # the map outline has a clear fit on the photo
+    # Lengths a person measured on site, in metres per edge key (API-19).
+    checked: dict[str, float] = field(default_factory=dict)
+    # Section id to the pitch in a second survey, and how much higher it lies there.
+    second: dict[str, tuple[float, float]] = field(default_factory=dict)
 
 
 # --- Result (sent by the server) --------------------------------------------------

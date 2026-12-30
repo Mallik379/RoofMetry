@@ -9,6 +9,7 @@ from typing import Any
 
 import cv2
 import numpy as np
+from shapely.geometry import Polygon
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -46,16 +47,22 @@ def _gray(storage: LocalStorage, key: str) -> np.ndarray:
 
 
 def measure_on(
-    outline: OutlineShape, image: Image | None, location: Location | None, storage: LocalStorage
+    outline: OutlineShape,
+    image: Image | None,
+    location: Location | None,
+    storage: LocalStorage,
+    checked: dict[str, float] | None = None,
 ) -> Result:
     """Measure on an image. An aerial photo brings its own scale; known lengths then only
-    check it."""
+    check it. `checked` are lengths from the site, per edge key."""
     if image is None:
         return measure(outline)
     scale = PhotoScale(image.m_per_px, image.source_m_per_px) if image.m_per_px else None
     gray = _gray(storage, working_key(image))
     pixels = EdgeImage(gray, image.source_kind)
-    result = measure(outline, photo_scale=scale, image=pixels, facts=_facts(image, location))
+    result = measure(
+        outline, photo_scale=scale, image=pixels, facts=_facts(outline, image, location, checked)
+    )
     if location is None or image.origin != "address" or not image.m_per_px:
         return result
     years = None
@@ -66,15 +73,49 @@ def measure_on(
     return result.model_copy(update={"photo_quality": quality})
 
 
-def _facts(image: Image, location: Location | None) -> Facts | None:
+def _facts(
+    outline: OutlineShape,
+    image: Image,
+    location: Location | None,
+    checked: dict[str, float] | None,
+) -> Facts:
     if location is None or image.origin != "address":
-        return None
+        return Facts(checked=checked or {})
     heights = location.heights or {}
     return Facts(
         photo=_days(image.captured_from, image.captured_to),
         heights=_days(heights.get("captured_from"), heights.get("captured_to")),
         aligned="not_aligned" not in (image.rating or {}).get("reasons", []),
+        checked=checked or {},
+        second=_second_survey(outline, image, location),
     )
+
+
+def _second_survey(
+    outline: OutlineShape, image: Image, location: Location
+) -> dict[str, tuple[float, float]]:
+    """What another flight says about each section: that of the face it mostly lies on."""
+    faces = [f for f in (location.heights or {}).get("faces", []) if f.get("second")]
+    if not faces:
+        return {}
+    grid = grid_for(location.lon, location.lat, location.building)
+    dx, dy = (image.rating or {}).get("shift_px") or (0, 0)
+    shapes = [Polygon(f["corners"]) for f in faces]
+    out = {}
+    for section in outline.sections:
+        spots = [outline.corners[c] for c in section.corners]
+        if len(spots) < 3:
+            continue
+        east, north = grid.pixel_to_metres([p.x - dx for p in spots], [p.y - dy for p in spots])
+        mine = Polygon(zip(east, north, strict=True))
+        if not mine.is_valid or mine.area == 0:
+            continue
+        shared = [s.intersection(mine).area if s.is_valid else 0.0 for s in shapes]
+        best = max(range(len(shared)), key=shared.__getitem__)
+        if shared[best] > 0.6 * mine.area:
+            second = faces[best]["second"]
+            out[section.id] = (second["pitch12"], second["higher_m"])
+    return out
 
 
 def _days(first, last) -> tuple[str, str] | None:

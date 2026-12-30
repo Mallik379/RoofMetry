@@ -11,6 +11,7 @@ import numpy as np
 from shapely.geometry import Polygon
 
 from app.engine.contract import (
+    EdgeResult,
     Facts,
     Issue,
     LengthTotal,
@@ -39,6 +40,8 @@ COARSE_SOURCE_M_PER_PX = 0.20
 OVERLAP_WARN_SHARE = 0.002
 OVERLAP_BLOCK_SHARE = 0.02
 STEEP_PITCH12 = 24.0
+SITE_SHARE = 0.02  # a length from the site may differ by this much (API-19)
+SURVEY_PITCH12, SURVEY_HEIGHT_M = 1.0, 0.3  # more than this and two surveys disagree
 MIN_AREA_PX = 1e-6
 
 
@@ -274,6 +277,51 @@ def _check_edges(result_edges, image: EdgeImage, half: int, issues: list[Issue])
             )
 
 
+def _check_site(edges: list[EdgeResult], facts: Facts, issues: list[Issue]) -> None:
+    """A length from the site that does not fit the drawing. The drawing stays as it is: a
+    person has to correct it."""
+    for edge in edges:
+        value = facts.checked.get(edge.key)
+        if value is None or not edge.length_m:
+            continue
+        apart = value - edge.length_m
+        if abs(apart) > SITE_SHARE * edge.length_m:
+            name = (edge.type or "edge").replace("_", " ")
+            issues.append(
+                Issue(
+                    level="warning",
+                    code="site_check_differs",
+                    message=f"On site this {name} is {value:.2f} m ({value / 0.3048:.1f} ft), in "
+                    f"the drawing {edge.length_m:.2f} m ({edge.length_m / 0.3048:.1f} ft). "
+                    "Correct the border on the photo.",
+                    edge_key=edge.key,
+                )
+            )
+
+
+def _check_surveys(outline: Outline, facts: Facts, issues: list[Issue]) -> None:
+    for section in outline.sections:
+        if section.id not in facts.second or section.pitch12 is None:
+            continue
+        pitch12, higher = facts.second[section.id]
+        parts = []
+        if abs(pitch12 - section.pitch12) > SURVEY_PITCH12:
+            parts.append(f"a pitch of {pitch12:.1f}/12 instead of {section.pitch12:.1f}/12")
+        if abs(higher) > SURVEY_HEIGHT_M:
+            word = "higher" if higher > 0 else "lower"
+            parts.append(f"it {abs(higher):.1f} m ({abs(higher) / 0.3048:.1f} ft) {word}")
+        if parts:
+            issues.append(
+                Issue(
+                    level="warning",
+                    code="surveys_disagree",
+                    message=f"{_name(section)}: another flight shows {' and '.join(parts)}. "
+                    "Check it on site, or whether the roof was changed.",
+                    section_id=section.id,
+                )
+            )
+
+
 def _check_draft(outline: Outline, facts: Facts, issues: list[Issue]) -> None:
     """What a person must know about an automatic drawing (API-14)."""
 
@@ -407,7 +455,10 @@ def measure(
         if m is not None and shapes:
             roof_quality = _roof_quality(image.gray, image.source_kind, shapes)
 
-    _check_draft(outline, facts or Facts(), issues)
+    facts = facts or Facts()
+    _check_site(edges.edges, facts, issues)
+    _check_surveys(outline, facts, issues)
+    _check_draft(outline, facts, issues)
 
     with_waste = None if area_total is None else area_total * (1 + outline.waste_pct / 100)
     totals = Totals(

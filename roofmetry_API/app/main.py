@@ -12,7 +12,18 @@ from app.errors import install_error_handlers
 from app.other_sites import RefuseOtherSites
 from app.overture_index import index_path
 from app.privacy import hide_addresses_in_access_log
-from app.routes import account, address, auth, company, health, projects, reports, side_photos, team
+from app.routes import (
+    account,
+    address,
+    auth,
+    checked_values,
+    company,
+    health,
+    projects,
+    reports,
+    side_photos,
+    team,
+)
 from app.scanner import Scan, scanner_from
 from app.settings import get_settings
 from app.sources import PHOTO_SOURCES, ROUGH_PHOTOS
@@ -56,6 +67,7 @@ def create_app(
     app.include_router(projects.router, dependencies=team_only)
     app.include_router(reports.router, dependencies=team_only)
     app.include_router(side_photos.router, dependencies=team_only)
+    app.include_router(checked_values.router, dependencies=team_only)
     return app
 
 

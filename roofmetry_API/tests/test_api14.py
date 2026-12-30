@@ -526,7 +526,7 @@ def test_a_save_in_the_very_moment_of_drawing_is_not_lost_silently(
     answers = []
     real = worker_module.measure_on
 
-    def slow(*args):
+    def slow(*args, **kwargs):
         person = threading.Thread(
             target=lambda: answers.append(put(client, project_id, 0, {"waste_pct": 5}))
         )
@@ -534,7 +534,7 @@ def test_a_save_in_the_very_moment_of_drawing_is_not_lost_silently(
         slow.person = person
         time.sleep(0.7)
         assert answers == []  # still waiting
-        return real(*args)
+        return real(*args, **kwargs)
 
     monkeypatch.setattr(worker_module, "measure_on", slow)
     prepare(engine, storage)

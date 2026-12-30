@@ -23,6 +23,7 @@ from app.models import Company, Image, Location, Measurement, Outline, Project, 
 from app.photos import ROUGH
 from app.projects import get_project
 from app.reports.roof import OlderPhoto, ReportFacts, SideView, plain, roof_pdf
+from app.site_checks import for_report
 from app.storage import LocalStorage
 from app.uploads import sha256
 
@@ -164,6 +165,12 @@ def make_report(
                 ),
                 materials=MaterialSettings.model_validate(company.materials),
                 older=_older(db, storage, image),
+                checks=for_report(
+                    db,
+                    project.id,
+                    OutlineShape.model_validate(measured.outline),
+                    Result.model_validate(measured.result),
+                ),
             )
         )
     except FileNotFoundError:

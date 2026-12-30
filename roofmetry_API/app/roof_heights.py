@@ -15,6 +15,7 @@ import numpy as np
 from app.grid import Grid, building_rings
 from app.heights import Points, Roof, outline_of, roof_from_heights
 from app.heights.engine import NO_FACES, NO_GROUND, NO_ROOF, TOO_THIN, ground_height
+from app.heights.second import compare
 from app.heights.units import metres_per_unit
 from app.photos import WAITS_S, with_tries
 from app.sources.base import SourceDown
@@ -45,6 +46,9 @@ class Found:
     captured: tuple[date, date] | None = None
     reason: str | None = None  # why there are no faces
     down: list[str] = field(default_factory=list)  # names of sources that did not answer
+    # How another flight sees the same faces: its name and days, and one entry per face.
+    second: dict | None = None
+    seen_twice: list[dict | None] = field(default_factory=list)
 
     def note(self) -> str | None:
         if self.roof:
@@ -57,6 +61,10 @@ class Found:
         if not self.roof:
             return {}
         first, last = self.captured or (None, None)
+        faces = [face.as_json() for face in self.roof.faces]
+        for face, other in zip(faces, self.seen_twice, strict=False):
+            if other is not None:
+                face["second"] = other
         return {
             "provider": self.survey.provider,
             # One day when the flight took one day; otherwise only the two ends are known.
@@ -66,8 +74,8 @@ class Found:
             "attribution": self.source.attribution,
             "outline": "heights" if self.roof.traced else "map",
             "beside_m": list(self.roof.off_m),
-            "faces": [face.as_json() for face in self.roof.faces],
-        }
+            "faces": faces,
+        } | ({"second": self.second} if self.second else {})
 
 
 def find_roof(
@@ -137,6 +145,23 @@ def find_roof(
             if roof.faces:
                 out.roof, out.survey, out.source = roof, survey, source
                 out.captured, out.reason = heights.captured, None
+                rest = surveys[surveys.index((source, survey)) + 1 :]
+                try:
+                    _look_twice(
+                        out,
+                        points,
+                        rest,
+                        grid,
+                        outline,
+                        place,
+                        today,
+                        lambda known=official: (
+                            known or pool.submit(with_tries, lambda: elevation(lon, lat), (0,))
+                        ),
+                    )
+                except Exception:  # only an extra: the roof is there already
+                    log.exception("the second survey could not be compared")
+                on_progress()
                 return out
             out.reason = out.reason or roof.reason
             if roof.reason == NO_ROOF:
@@ -144,6 +169,39 @@ def find_roof(
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
     return out
+
+
+def _look_twice(out: Found, points: Points, rest, grid, outline, place, today, official) -> None:
+    """Compare the faces with the next flight, when there is one of another year. One try
+    and no waiting: this must not hold up a project that is ready."""
+    other = next(((s, v) for s, v in rest if v.order != out.survey.order), None)
+    if other is None:
+        return
+    source, survey = other
+    try:
+        heights = source.fetch(survey, grid, today)
+        if heights is None:
+            return
+        # Its height unit is told apart with the official elevation, like the first one's.
+        asked = official() if heights.z_unit_m is None else None
+        seen = _in_metres(heights, outline, place, asked)
+    except SourceDown:
+        log.info("the second survey did not answer")
+        return
+    if seen is None:
+        return
+    grounds = ground_height(points, outline, place), ground_height(seen, outline, place)
+    if None in grounds:
+        return
+    out.seen_twice = compare(out.roof.faces, grounds[0], seen, grounds[1])
+    if any(out.seen_twice):
+        first, last = heights.captured or (None, None)
+        out.second = {
+            "provider": survey.provider,
+            "captured_from": first.isoformat() if first else None,
+            "captured_to": last.isoformat() if last else None,
+            "attribution": source.attribution,
+        }
 
 
 def _outline(building: dict | None, grid: Grid):

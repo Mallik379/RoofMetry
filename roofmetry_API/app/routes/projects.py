@@ -32,6 +32,7 @@ from app.models import Image, Location, Measurement, Outline, Project
 from app.photos import NO_BETTER, ROUGH
 from app.projects import create_project, get_project, save_outline
 from app.scanner import Scan, read_upload
+from app.site_checks import checked_edges
 from app.storage import LocalStorage
 from app.uploads import MAX_BYTES, UploadRefused, detect_kind, make_working_image, sha256
 
@@ -509,7 +510,13 @@ def pick_image(
         data["edge_notes"] = {
             key: note | {"review": None} for key, note in notes.items() if note.get("type")
         }
-        result = measure_on(OutlineShape.model_validate(data), image, location, storage)
+        result = measure_on(
+            OutlineShape.model_validate(data),
+            image,
+            location,
+            storage,
+            checked_edges(db, project.id),
+        )
         save_outline(db, project.id, saved.revision, data, result.model_dump(mode="json"))
         project.status = "draft"
     project.updated_at = func.now()
@@ -546,7 +553,9 @@ def _store_drawing(
     if data is None:
         return False
     data["waste_pct"] = (saved.data or {}).get("waste_pct", data["waste_pct"])
-    result = measure_on(OutlineShape.model_validate(data), image, location, storage)
+    result = measure_on(
+        OutlineShape.model_validate(data), image, location, storage, checked_edges(db, project.id)
+    )
     location.draft = data
     db.flush()
     save_outline(db, project.id, saved.revision, data, result.model_dump(mode="json"))
@@ -613,7 +622,9 @@ def save(
 
     # The server measures; the UI never calculates final numbers itself.
     location = _location(db, project.id)
-    result = measure_on(outline, selected_image(db, project.id), location, storage)
+    result = measure_on(
+        outline, selected_image(db, project.id), location, storage, checked_edges(db, project.id)
+    )
     result = result.model_dump(mode="json")
     data = outline.model_dump(mode="json")  # corners exactly as sent
 
@@ -680,7 +691,7 @@ def confirm(
     # Measure again on the server: a stored result is never trusted for a final number.
     outline = OutlineShape.model_validate(saved.data or {})
     image, location = selected_image(db, project.id), _location(db, project.id)
-    result = measure_on(outline, image, location, storage)
+    result = measure_on(outline, image, location, storage, checked_edges(db, project.id))
     blockers = [i for i in result.issues if i.level == "blocker"]
     if blockers:
         db.rollback()

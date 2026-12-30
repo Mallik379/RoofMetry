@@ -494,6 +494,14 @@
 - `GET /api/projects/{id}/export/{json|csv|geojson|dxf}`, with `?version=` for an older one: only confirmed roofs. JSON and GeoJSON are in metres; CSV and DXF in the units of the project. GeoJSON needs a project from an address. `ezdxf` is new.
 - Done when: the materials of the test roof (32, 2, 2, 2, 1, 13) - yes; an unconfirmed project cannot make a report - yes; **looking at the PDF of a simple and of a complicated roof page by page is for the owner**. The new pages were looked at here with two test roofs.
 
+### API-19 (second part): values checked on site, second height survey
+- `GET` and `POST /api/projects/{id}/checked-values` with `{key, value, unit, note}`. Keys: `edge:<edge key>`, `pitch:<section id>`, `area:<section id>`, `total_area`, `total:<edge type>`, `count:<word>`. Units: ft, m, sqft, squares, m2, pitch12, count; stored in metres. Only for a confirmed roof. The newest value for a key counts.
+- A length more than 2% away from the drawing gives the warning `site_check_differs` with the border's key. The drawing, its revision and its state do not change. The answer also holds the new `result`.
+- Reports made later have a page "Checked on site" with both numbers.
+- Second survey: when another flight of another year covers the roof, every section is compared with it. More than 1/12 or 0.3 m apart gives `surveys_disagree`. It is one try without waiting, so the preparation takes one more download; when that fails nothing changes. Projects prepared before this have no second survey.
+- Done when: a photo with a location in it no longer has one after the upload - yes (first part).
+- Not tried with real surveys of one real house yet, only with made-up points.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.
