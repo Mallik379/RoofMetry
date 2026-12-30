@@ -49,6 +49,13 @@ Action = Literal[
     "payment_asked",
     "company_brought",
     "alert_closed",
+    "project_erased",
+    "company_erased",
+    "company_closing",
+    "company_kept",
+    "retention_changed",
+    "data_exported",
+    "data_downloaded",
     # By the operator (app/operator.py).
     "credits_granted",
     "credits_returned",

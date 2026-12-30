@@ -5,6 +5,7 @@ Keys look like "<project_id>/<image_id>/original" and are always relative.
 """
 
 import shutil
+from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 
 
@@ -37,6 +38,33 @@ class LocalStorage:
         if not path.is_file():
             raise FileNotFoundError(key)
         return path.read_bytes()
+
+    def put_file(self, key: str, source: Path) -> None:
+        """Like `put`, for a file that is too large for the memory. It is moved."""
+        path = self._path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_name(path.name + ".part")
+        shutil.move(source, temp)
+        temp.replace(path)
+
+    def read(self, key: str, piece: int = 1024 * 1024) -> Iterator[bytes]:
+        """The file in pieces."""
+        path = self._path(key)
+        if not path.is_file():
+            raise FileNotFoundError(key)
+
+        def pieces() -> Iterator[bytes]:
+            with path.open("rb") as file:
+                while data := file.read(piece):
+                    yield data
+
+        return pieces()
+
+    def keys(self, folder: str) -> list[str]:
+        """Every file under a folder key. None when there is no such folder."""
+        path = self._path(folder)
+        found = (p for p in path.rglob("*") if p.is_file() and p.suffix != ".part")
+        return sorted(p.relative_to(self.root).as_posix() for p in found)
 
     def exists(self, key: str) -> bool:
         return self._path(key).exists()

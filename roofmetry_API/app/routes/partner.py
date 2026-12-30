@@ -182,7 +182,7 @@ def add_company(body: NewCompany, request: Request, db: Db, user: Partner) -> Br
             expires_at=func.now() + timedelta(days=INVITE_DAYS),
         )
     )
-    letters.invited(db, body.owner_email, company.name, partner.name, token)
+    letters.invited(db, body.owner_email, company, partner.name, token)
     log_action(db, user, "company_brought", company.name)
     db.commit()
     db.refresh(company)

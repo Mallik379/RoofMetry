@@ -158,7 +158,7 @@ class WebsiteChecks:
                 log.info("the form of website %s was switched off", site_id)
                 company = db.get(Company, site.company_id)
                 for to in who_is_told(db, company):
-                    letters.form_switched_off(db, to, domain, problem)
+                    letters.form_switched_off(db, to, company, domain, problem)
             db.commit()
         return True
 

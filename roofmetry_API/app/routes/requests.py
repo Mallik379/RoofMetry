@@ -6,15 +6,16 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.audit import log as log_action
-from app.customer_requests import STATE, STATES, follow_token, follow_url, with_state
+from app.customer_requests import STATE, STATES, follow_url, with_state
 from app.deps import CurrentUser, Db
+from app.erasing import erase_request
 from app.errors import ApiError
-from app.models import Company, CustomerRequest, Email, Invite, Project, Website
+from app.models import Company, CustomerRequest, Project, Website
 from app.request_projects import give_to_customer, project_of
 from app.routes.address import Finder, not_stored
 from app.routes.projects import (
@@ -204,26 +205,6 @@ def erase(
     name of the customer; delete it as well when its address should go."""
     row, _, _ = _one(db, company_id, request_id, lock=True)
     company = db.get(Company, company_id)
-    # The emails about it hold the same details. Each has one of the two links in it.
-    db.execute(
-        delete(Email).where(
-            Email.body.contains(follow_token(row.id)) | Email.body.contains(f"/requests/{row.id}")
-        )
-    )
-    # Sent emails have no text any more, but still an address and the name of the company.
-    db.execute(
-        delete(Email).where(
-            func.lower(Email.to_email) == row.contact_email.lower(),
-            Email.from_name == " ".join(company.name.split()),
-        )
-    )
-    db.execute(
-        delete(Invite).where(
-            Invite.company_id == company_id,
-            Invite.role == "customer",
-            func.lower(Invite.email) == row.contact_email.lower(),
-        )
-    )
     if row.project_id is not None:
         project = db.execute(
             select(Project).where(Project.id == row.project_id).with_for_update()
@@ -231,12 +212,8 @@ def erase(
         if project.customer_name == row.contact_name[:200]:
             project.customer_name = ""
         project.customer_user_id = None
-    upload = row.upload_key
-    row.address = row.note = row.contact_name = row.contact_email = row.contact_phone = ""
-    row.lon = row.lat = row.building = row.building_id = None
-    row.upload_key = row.upload_name = row.customer_user_id = None
-    row.erased_at = func.now()
+    folders = erase_request(db, company, row)
     log_action(db, user, "request_erased", str(row.id))
     db.commit()
-    if upload:
-        storage.delete(f"requests/{row.id}")
+    for folder in folders:
+        storage.delete(folder)

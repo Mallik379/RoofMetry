@@ -303,7 +303,7 @@ def invite(body: InviteNew, db: Db, user: Manager) -> InviteOut:
     db.add(row)
     log(db, user, "invite_sent", body.email, role=body.role)
     # Only the email holds the link: whoever joins has shown that the mailbox is theirs.
-    letters.invited(db, body.email, db.get(Company, user.company_id).name, user.email, token)
+    letters.invited(db, body.email, db.get(Company, user.company_id), user.email, token)
     db.commit()
     db.refresh(row)
     return InviteOut.model_validate(row, from_attributes=True)

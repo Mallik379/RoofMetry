@@ -118,7 +118,7 @@ class Company(Base):
     commission_bp: Mapped[int] = _count()
     # How long projects are kept; empty keeps them. And closing the company (DB-13).
     retention_days: Mapped[int | None] = mapped_column(Integer)
-    closing_at: Mapped[datetime | None] = _time()
+    closing_at: Mapped[datetime | None] = _time()  # the day on which everything is erased
     closed_at: Mapped[datetime | None] = _time()
 
 
@@ -1077,9 +1077,49 @@ class Email(Base):
     attempts: Mapped[int] = _count()
     run_after: Mapped[datetime] = _now()
     # Emails to customers carry the name of the company (API-25).
+    # Whose customer it goes to, if it does. Erasing needs it (API-36).
+    company_id: Mapped[uuid.UUID | None] = _ref("companies.id")
     from_name: Mapped[str] = _words()
     reply_to: Mapped[str] = _words()
     last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now()
+
+
+class Export(Base):
+    """Everything of a company as a ZIP. The row is the job: a worker makes it."""
+
+    __tablename__ = "exports"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'running', 'ready', 'failed')", name="exports_status_check"
+        ),
+        CheckConstraint("size_bytes > 0", name="exports_size_bytes_check"),
+        Index(
+            "exports_one_running",
+            "company_id",
+            unique=True,
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    company_id: Mapped[uuid.UUID] = _ref("companies.id", nullable=False)
+    requested_by: Mapped[uuid.UUID | None] = _ref("users.id", "SET NULL")
+    status: Mapped[str] = _words("queued")
+    attempts: Mapped[int] = _count()
+    run_after: Mapped[datetime] = _now()
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    expires_at: Mapped[datetime | None] = _time()
+    created_at: Mapped[datetime] = _now()
+
+
+class FileDeletion(Base):
+    """Files, or a folder, of something that was erased. Gone when the files are."""
+
+    __tablename__ = "file_deletions"
+
+    storage_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    run_after: Mapped[datetime] = _now()
     created_at: Mapped[datetime] = _now()
 
 

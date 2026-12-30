@@ -41,6 +41,7 @@ from app.routes import (
     visitors,
     webhooks,
     websites,
+    your_data,
 )
 from app.routes.v1 import make_v1
 from app.scanner import Scan, scanner_from
@@ -100,6 +101,7 @@ def create_app(
     app.include_router(keys.router)
     app.include_router(webhooks.router)
     app.include_router(billing.router)
+    app.include_router(your_data.router)
     app.include_router(partner.router)
     app.include_router(platform.router)
     app.include_router(payments.router)

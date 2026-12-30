@@ -145,6 +145,7 @@ def tell_received(db: Session, company: Company, request: CustomerRequest) -> No
         letters.new_request(
             db,
             to,
+            company,
             request.contact_name,
             request.address or request.upload_name or "",
             words_for(request.products),

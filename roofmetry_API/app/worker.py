@@ -32,6 +32,7 @@ from app.engine import Outline as OutlineShape
 from app.grid import Grid, grid_for
 from app.health_checks import HealthChecks, all_checks
 from app.heights.simplify import simplify
+from app.keeping import DataKeeper
 from app.logs import set_up_logs
 from app.mail import Mailer, sender_from
 from app.measuring import automatic_drawing, measure_on, selected_image, working_key
@@ -443,7 +444,8 @@ def main(argv: list[str] | None = None) -> None:
     if settings.METRICS_ADDRESS:
         serve(settings.METRICS_ADDRESS, worker.sessions, worker.storage)
     # Software of others can be slow to answer: it must not hold up the emails.
-    for work in (jobs, [webhooks], [] if args.sources else [checks.work_one]):
+    keeper = DataKeeper(worker.sessions, worker.storage)
+    for work in (jobs, [webhooks], [keeper.work_one], [] if args.sources else [checks.work_one]):
         threading.Thread(target=side_jobs, args=(work, stop), daemon=True).start()
     try:
         worker.run()

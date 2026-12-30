@@ -154,14 +154,19 @@ def customer_paid(db: Session, payment: Payment) -> None:
         page = f"projects/{payment.project_id}"
     link = f"{get_settings().APP_URL.rstrip('/')}/{page}"
     for to in who_is_told(db, company):
-        letters.customer_paid(db, to, money(payment.currency, payment.amount_minor), link)
+        letters.customer_paid(db, to, company, money(payment.currency, payment.amount_minor), link)
 
 
 def paid_twice(db: Session, payment: Payment, ref: str) -> None:
     company = db.get(Company, payment.company_id)
     for to in who_is_told(db, company):
         letters.customer_paid_twice(
-            db, to, money(payment.currency, payment.amount_minor), payment.provider.title(), ref
+            db,
+            to,
+            company,
+            money(payment.currency, payment.amount_minor),
+            payment.provider.title(),
+            ref,
         )
 
 
@@ -174,4 +179,4 @@ def account_gone(db: Session, account: PaymentAccount) -> None:
     if db.execute(left).first() is None:
         company.customer_payment = False
     for to in who_is_told(db, company):
-        letters.payment_account_gone(db, to, account.provider.title())
+        letters.payment_account_gone(db, to, company, account.provider.title())

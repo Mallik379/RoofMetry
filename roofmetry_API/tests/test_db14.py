@@ -20,6 +20,7 @@ APP = "roof_app"
 SAME_FOR_ALL = {"credit_packs", "plans"}
 # The app login cannot open these at all.
 CLOSED = {"password_resets", "emails", "payment_events", "schedules", "check_runs", "alerts"}
+CLOSED |= {"file_deletions"}
 ONLY_ADDED = ("measurements", "checked_values", "credit_ledger", "audit_log")
 
 # One row per table for one company. `:c` is the company, `:n` a text that differs per
@@ -78,6 +79,8 @@ ROWS = {
     "schedules": "(name, every) VALUES (:n, '1 day')",
     "check_runs": "(name, status, output, ms) VALUES (:n, 'ok', '{}', 1)",
     "alerts": "(source, detail) VALUES (:n, '{}')",
+    "exports": "(company_id) VALUES (:c)",
+    "file_deletions": "(storage_key) VALUES (:n)",
 }
 PROTECTED = sorted(set(ROWS) - SAME_FOR_ALL - CLOSED)
 IDS = ("user", "grp", "project", "measurement", "website", "request", "endpoint", "payment")

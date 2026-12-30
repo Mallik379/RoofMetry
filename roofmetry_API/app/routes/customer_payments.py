@@ -15,7 +15,7 @@ from app.audit import log as log_action
 from app.customer_requests import follow_url, request_of
 from app.deps import Db, Owner
 from app.errors import ApiError
-from app.models import Company, CustomerRequest, Payment, PaymentAccount, Project
+from app.models import Company, CustomerRequest, Payment, PaymentAccount
 from app.payments import Order, ProviderDown
 from app.payments.customers import (
     account_for,
@@ -319,7 +319,8 @@ def _asked(db: Session, token: str, lock: bool = False) -> tuple[Payment, Compan
         else None
     )
     company = db.get(Company, row.company_id) if row and row.company_id else None
-    if company is None or company.closing_at or company.closed_at or row.status == "failed":
+    gone = row is None or (row.status == "pending" and not (row.project_id or row.request_id))
+    if gone or company is None or company.closing_at or company.closed_at or row.status == "failed":
         raise ApiError(404, "payment_not_found", "This link is not valid, or no longer.")
     return row, company
 
@@ -343,6 +344,4 @@ def pay(token: Token, request: Request, db: Db, providers: Providers) -> PayAt:
     row, company = _asked(db, token, lock=True)
     if row.status != "pending":
         raise ApiError(409, "paid_already", "This is paid already.")
-    if row.project_id is not None and db.get(Project, row.project_id) is None:
-        raise ApiError(404, "payment_not_found", "This link is not valid, or no longer.")
     return _start(db, row, company, pay_url(row.id), providers)

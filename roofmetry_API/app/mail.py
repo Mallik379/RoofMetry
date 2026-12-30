@@ -28,11 +28,27 @@ LEASE = timedelta(minutes=5)
 
 
 def send_email(
-    db: Session, to: str, subject: str, body: str, *, from_name: str = "", reply_to: str = ""
+    db: Session,
+    to: str,
+    subject: str,
+    body: str,
+    *,
+    from_name: str = "",
+    reply_to: str = "",
+    company_id: uuid.UUID | None = None,
 ) -> None:
     """The caller commits. Without `from_name` it comes from the product itself."""
     subject = " ".join(subject.split())[:200]
-    db.add(Email(to_email=to, subject=subject, body=body, from_name=from_name, reply_to=reply_to))
+    db.add(
+        Email(
+            to_email=to,
+            subject=subject,
+            body=body,
+            from_name=from_name,
+            reply_to=reply_to,
+            company_id=company_id,
+        )
+    )
 
 
 class Refused(Exception):

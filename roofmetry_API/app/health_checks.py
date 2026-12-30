@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app import cleaning
 from app.alerts import raise_alert
 from app.grid import grid_for
+from app.keeping import overdue
 from app.models import (
     Alert,
     CheckRun,
@@ -245,12 +246,12 @@ def _websites(db: Session) -> Result:
 
 
 def _old_data(db: Session) -> Result:
-    left = cleaning.left_over(db)
+    left = cleaning.left_over(db) | overdue(db)
     if not left:
         return fine("Nothing old is left.")
     return problem(
         "Old data was not removed: " + ", ".join(f"{n} {what}" for what, n in left.items()) + ".",
-        "Look at the log of the worker for the daily cleaning.",
+        "Look at the log of the worker.",
         **left,
     )
 

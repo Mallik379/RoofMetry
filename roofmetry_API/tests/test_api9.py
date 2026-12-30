@@ -88,6 +88,7 @@ def project_calls(project_id, image_id):
         ("get", "/takeoffs/{product}"): lambda c: c.get(f"{root}/takeoffs/gutter"),
         ("put", "/takeoffs/{product}"): lambda c: c.put(f"{root}/takeoffs/gutter", json={}),
         ("get", "/proposals"): lambda c: c.get(f"{root}/proposals"),
+        ("post", "/erase"): lambda c: c.post(f"{root}/erase", json={"password": "x"}),
         ("post", "/payment-link"): lambda c: c.post(
             f"{root}/payment-link", json={"amount_minor": 100, "currency": "USD"}
         ),
@@ -186,6 +187,7 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
                 "delivery_id",
                 "check_name",
                 "alert_id",
+                "export_id",
             ):
                 url = url.replace(f"{{{name}}}", str(uuid.uuid4()))
             url = (

@@ -147,7 +147,7 @@ def reset(body: Reset, request: Request, db: Db) -> None:
 # --- password and sessions ------------------------------------------------------------------
 
 
-def _me_again(db: Session, request: Request, user: SignedIn, password: str) -> User:
+def me_again(db: Session, request: Request, user: SignedIn, password: str) -> User:
     """The person's row, locked, after they typed their password again."""
     guard: Guard = request.app.state.guard
     place = place_in(request)
@@ -189,7 +189,7 @@ def account(db: Db, user: CurrentUser) -> AccountOut:
 def change_password(body: PasswordChange, request: Request, db: Db, user: CurrentUser) -> None:
     """Every other browser is signed out."""
     new_hash = hash_password(body.new_password)
-    row = _me_again(db, request, user, body.old_password)
+    row = me_again(db, request, user, body.old_password)
     row.password_hash = new_hash
     end_all_sessions(db, user.id, keep=request.cookies[COOKIE])
     db.execute(delete(PasswordReset).where(PasswordReset.user_id == user.id))
@@ -212,7 +212,7 @@ def sign_out_everywhere(request: Request, response: Response, db: Db, user: Curr
 def start_two_step(
     body: WithPassword, request: Request, db: Db, user: CurrentUser
 ) -> TwoStepSecret:
-    row = _me_again(db, request, user, body.password)
+    row = me_again(db, request, user, body.password)
     if row.totp_on:
         db.rollback()
         raise ApiError(409, "already_on", "Two-step sign-in is on already.")
@@ -245,7 +245,7 @@ def two_step_on(body: WithCode, request: Request, db: Db, user: CurrentUser) -> 
 
 
 def _both(body: WithBoth, request: Request, db: Session, user: SignedIn) -> User:
-    row = _me_again(db, request, user, body.password)
+    row = me_again(db, request, user, body.password)
     if not row.totp_on:
         db.rollback()
         raise ApiError(409, "not_on", "Two-step sign-in is not on.")

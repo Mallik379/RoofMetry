@@ -143,6 +143,14 @@ RULES = {
     "POST /api/keys": OWNER,
     "DELETE /api/keys/{key_id}": OWNER,
     "GET /api/usage": OWNER,
+    "GET /api/data": OWNER,
+    "POST /api/data/exports": OWNER,
+    "GET /api/data/exports/{export_id}/file": OWNER,
+    "POST /api/projects/{project_id}/erase": OWNER,
+    "GET /api/data/keep": OWNER,
+    "PUT /api/data/keep": OWNER,
+    "POST /api/data/close": OWNER,
+    "POST /api/data/keep-company": OWNER,
     "GET /api/partner": PARTNER,
     "GET /api/platform": PLATFORM,
     "GET /api/platform/checks": PLATFORM,
@@ -291,6 +299,7 @@ def test_every_route_lets_in_who_the_table_says(app, person, db, route):
         "delivery_id",
         "check_name",
         "alert_id",
+        "export_id",
     ):
         path = path.replace(f"{{{name}}}", str(uuid.uuid4()))
     path = (

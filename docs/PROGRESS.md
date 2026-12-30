@@ -647,6 +647,17 @@
 - When the worker itself stands still, no check can say so: the platform page then shows `worker_running: false`. Backups themselves come with API-39.
 - Done when: switching off one photo source opens one alert, and a second failure does not open another - tested.
 
+### API-36: your data
+- For owners. `GET /api/data`; `POST /api/data/exports` (the worker makes a ZIP with JSON and all files, 5 a day; the email leads to `/settings/data`, and the ZIP can be downloaded for 7 days by a signed-in owner only: `GET /api/data/exports/{id}/file`). Secrets are not in it.
+- `POST /api/projects/{id}/erase` with the password: the project, its files and reports, the customer's request, their account when nothing else here is theirs, webhook messages, remembered API answers, sent emails, names in the log of actions, older ZIPs, and the reports of its group (make them again). The simple `DELETE` still exists; it keeps the name in the log.
+- `PUT /api/data/keep` (30 to 3,650 days after the project was last used, or no limit), with `GET /api/data/keep?days=…` to see before what would go. `POST /api/data/close` and `/keep-company`: everything is erased after 30 days; the request pages close at once; a running plan has to be ended first.
+- What stays for the books: payments, credits (with the project id they were charged for), commissions, and the name of a company that has paid orders.
+- `app/erasing.py`, `app/exporting.py`, `app/keeping.py` (the worker). Files to delete are noted in `file_deletions` together with the erased rows, so none is forgotten. The health check `old_data` sees what should have gone.
+- Migration 0019: `exports`, `file_deletions`, `emails.company_id`.
+- Done when: after erasing, a search through all tables and all files for the project id and the customer's email finds only the entry in the credits - tested, also for a closed company.
+- When photos were just being collected during the erasing, the folder is emptied a second time 15 minutes later. Until then its id stands in `file_deletions`.
+- **Open:** backups made before still hold what was erased, until they are too old themselves (API-39: say how long they are kept). On a computer without a mail server the folder `data/mail` keeps the emails as files. For API-38: erasing changes the log of actions, which the login `roof_app` may not; it needs a function in the database.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.
