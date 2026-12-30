@@ -133,15 +133,31 @@ class SignedIn:
     role: str
 
 
-def start_session(db: Session, user_id: uuid.UUID, company_id: uuid.UUID) -> str:
+def start_session(
+    db: Session, user_id: uuid.UUID, company_id: uuid.UUID, second_factor: bool = False
+) -> str:
     """Remember this browser, for one company. Returns the token for its cookie."""
     db.execute(delete(LoginSession).where(LoginSession.expires_at <= func.now()))
     token, token_hash = new_login_token()
     ends = func.now() + timedelta(days=SESSION_DAYS)
     db.add(
-        LoginSession(token_hash=token_hash, user_id=user_id, company_id=company_id, expires_at=ends)
+        LoginSession(
+            token_hash=token_hash,
+            user_id=user_id,
+            company_id=company_id,
+            expires_at=ends,
+            second_factor=second_factor,
+        )
     )
     return token
+
+
+def end_all_sessions(db: Session, user_id: uuid.UUID, keep: str | None = None) -> None:
+    """Sign a person out in every browser and company, except the one with token `keep`."""
+    old = delete(LoginSession).where(LoginSession.user_id == user_id)
+    if keep is not None:
+        old = old.where(LoginSession.token_hash != hash_token(keep))
+    db.execute(old)
 
 
 def end_session(db: Session, token: str) -> None:
@@ -224,6 +240,11 @@ class Guard:
         self.account = Attempts(100, quarter, clock)
         self.place = Attempts(50, quarter, clock)
         self.sign_ups = Attempts(10, 60 * 60, clock)
+        # Codes of the second step. Whoever gets this far knows the password already, so
+        # few tries for the account as a whole.
+        self.codes = Attempts(10, quarter, clock)
+        self.resets = Attempts(5, 60 * 60, clock)
+        self.resets_here = Attempts(20, 60 * 60, clock)
 
     def _all(self, email: str, place: str) -> list[tuple[Attempts, str]]:
         name = email.lower()

@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import quote, unquote
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 API_DIR = Path(__file__).resolve().parent.parent
@@ -44,6 +44,29 @@ class Settings(BaseSettings):
     DB_SCHEMA: str = "roof"
     # Uploaded files and working images. The folder `data/` is ignored by git.
     STORAGE_DIR: Path = API_DIR.parent / "data"
+
+    # Where people open the app. Links in emails start with it.
+    APP_URL: str = "http://localhost:5173"
+    # Encrypts the secrets of two-step sign-in. Without it that cannot be switched on.
+    SECRET_KEY: SecretStr | None = None
+
+    # Without SMTP_HOST, emails are written to `data/mail` (only in development).
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_SECURITY: Literal["starttls", "tls", "none"] = "starttls"
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: SecretStr = SecretStr("")
+    # The sender, such as hello@example.com.
+    SMTP_FROM: str = ""
+
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def _long_enough(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or not value.get_secret_value():
+            return None
+        if len(value.get_secret_value()) < 32:
+            raise ValueError("SECRET_KEY needs at least 32 random characters.")
+        return value
 
     @field_validator("DATABASE_URL")
     @classmethod

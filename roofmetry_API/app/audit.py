@@ -22,6 +22,10 @@ Action = Literal[
     "measurement_confirmed",
     "project_deleted",
     "report_made",
+    "password_changed",
+    "two_step_on",
+    "two_step_off",
+    "recovery_codes_made",
 ]
 
 

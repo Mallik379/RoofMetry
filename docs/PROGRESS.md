@@ -469,6 +469,16 @@
 - The log keeps the email of the person and the name of the project. API-36 has to clear those when somebody or something is erased.
 - Done when: every route with every role as in the table, and a new route without a rule fails - yes; the last owner cannot be removed or demoted - yes, also when two owners leave at the same moment, and an owner who is switched off does not count.
 
+### API-16: Email, password reset and two-step sign-in
+- `send_email` (`app/mail.py`) stores an email with the change it belongs to; the worker sends it in a thread of its own, so a link does not wait for a long roof. Six attempts, with pauses from 1 minute to 12 hours. A sent or failed email loses its body. The words are in `app/letters.py`.
+- Without `SMTP_HOST`, emails become files in `data/mail` (development) or wait in the queue (production). **Not tried with a real mail service yet**: that needs the owner's SMTP settings, then `uv run python scripts/send_test_mail.py you@example.com`.
+- Routes under `/api/auth`: `forgot`, `reset`, `password`, `logout-everywhere`, `account`, `two-step/start`, `two-step/on`, `two-step/off`, `two-step/recovery-codes`. Signing in answers `401 code_needed` when the account has a second step; the page then sends the same request again with `code`.
+- Links in emails: `APP_URL/invite#<token>` and `APP_URL/new-password#<token>`. UI-15 has to build these two pages. Changed from API-15: the inviter no longer gets the token, so whoever joins has shown that the mailbox is theirs.
+- `SECRET_KEY` in `.env` encrypts the secrets of the second step (`cryptography` is new). If it is lost, nobody with two-step sign-in gets in.
+- Wrong codes: 10 per account in 15 minutes, apart from wrong passwords. The limits are still kept in the memory of one server process (API-9).
+- The antivirus of this computer crashes Python's default encryption setup (`SSLKEYLOGFILE`), so SMTP uses `secure()` like the map services.
+- Done when: the same code or recovery code twice is refused - yes, also at the same moment; a password reset does not switch the second step off - yes.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

@@ -171,7 +171,9 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
         ("get", "/api/health"),
         ("post", "/api/auth/signup"),
         ("post", "/api/auth/login"),
-        # Whoever has the private link of an invite.
+        ("post", "/api/auth/forgot"),
+        # Whoever has the private link from an email.
+        ("post", "/api/auth/reset"),
         ("post", "/api/invites/open"),
         ("post", "/api/invites/accept"),
     }

@@ -15,6 +15,7 @@ again, and its half-written files are removed first. No address appears in a log
 import argparse
 import importlib
 import logging
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -29,6 +30,7 @@ from app.db import get_engine
 from app.engine import Outline as OutlineShape
 from app.grid import Grid, grid_for
 from app.heights.simplify import simplify
+from app.mail import Mailer, sender_from
 from app.measuring import automatic_drawing, measure_on, selected_image, working_key
 from app.models import Image, Location, Outline, Project
 from app.photos import ROUGH, WAITS_S, collect, collect_rough, png_quality
@@ -337,6 +339,21 @@ class Worker:
         log.info("project %s is %s", project_id, status)
 
 
+def side_jobs(jobs: list[Callable[[], bool]], stop: threading.Event) -> None:
+    """Small jobs, such as emails. They have their own thread: collecting the heights of one
+    roof takes minutes, and a link to sign in cannot wait that long."""
+    while not stop.is_set():
+        worked = False
+        for job in jobs:
+            try:
+                worked = job() or worked
+            except Exception:
+                # Such as a database that is down for a moment. The job is still there.
+                log.exception("a side job failed")
+        if not worked:
+            stop.wait(IDLE_SLEEP_S)
+
+
 def load_sources(path: str) -> list:
     """A list of sources given as "module:name" (used by tests)."""
     module, _, name = path.partition(":")
@@ -360,10 +377,22 @@ def main(argv: list[str] | None = None) -> None:
         rough=None if args.sources else ROUGH_PHOTOS,
     )
     log.info("worker started with %d photo sources", len(worker.sources))
+    send = sender_from(settings)
+    jobs = [Mailer(worker.sessions, send, settings).work_one] if send else []
+    if args.once:
+        for job in jobs:
+            while job():
+                pass
+        worker.run(once=True)
+        return
+    stop = threading.Event()
+    threading.Thread(target=side_jobs, args=(jobs, stop), daemon=True).start()
     try:
-        worker.run(once=args.once)
+        worker.run()
     except KeyboardInterrupt:
         log.info("worker stopped")
+    finally:
+        stop.set()
 
 
 if __name__ == "__main__":

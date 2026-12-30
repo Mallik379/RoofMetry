@@ -27,6 +27,10 @@ from app.tokens import new_login_token
 
 # The test client speaks plain http.
 os.environ["ENVIRONMENT"] = "development"
+# Only for the tests. Never send a real email from a test.
+os.environ["SECRET_KEY"] = "tests-only-tests-only-tests-only-tests"
+os.environ["SMTP_HOST"] = ""
+os.environ["APP_URL"] = "http://localhost:5173"
 
 API_DIR = Path(__file__).resolve().parent.parent
 

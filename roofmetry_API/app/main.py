@@ -12,7 +12,7 @@ from app.errors import install_error_handlers
 from app.other_sites import RefuseOtherSites
 from app.overture_index import index_path
 from app.privacy import hide_addresses_in_access_log
-from app.routes import address, auth, health, projects, reports, side_photos, team
+from app.routes import account, address, auth, health, projects, reports, side_photos, team
 from app.settings import get_settings
 from app.sources import PHOTO_SOURCES, ROUGH_PHOTOS
 from app.sources.census import CensusGeocoder
@@ -45,6 +45,7 @@ def create_app(
     hide_addresses_in_access_log()
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(account.router)
     app.include_router(team.router)
     team_only = [Depends(require(*TEAM))]
     app.include_router(address.router, dependencies=team_only)

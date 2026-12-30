@@ -10,6 +10,7 @@ from sqlalchemy import Text, cast, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import letters
 from app.accounts import (
     COOKIE,
     MAX_PASSWORD,
@@ -26,7 +27,7 @@ from app.audit import log
 from app.deps import CurrentUser, Db, Manager, Owner
 from app.errors import ApiError
 from app.models import AuditEntry, Company, Invite, LoginSession, Membership, User
-from app.routes.auth import Me, me_out, place_in, remember, too_many
+from app.routes.auth import Me, me_out, place_in, remember, second_step, too_many
 from app.tokens import hash_token, new_login_token
 
 router = APIRouter(prefix="/api", tags=["team"])
@@ -72,11 +73,6 @@ class InviteNew(BaseModel):
         return value
 
 
-class InviteSent(InviteOut):
-    # The private part of the link. Shown once; the database keeps only its hash.
-    token: str
-
-
 class RoleChange(BaseModel):
     role: Role
 
@@ -95,6 +91,7 @@ class InviteSeen(BaseModel):
 
 class InviteAccept(InviteToken):
     password: Annotated[str, Field(max_length=MAX_PASSWORD, repr=False)]
+    code: Annotated[str | None, Field(max_length=40, repr=False)] = None
 
 
 class CompanyRow(BaseModel):
@@ -247,7 +244,7 @@ def remove_member(user_id: uuid.UUID, db: Db, user: Manager) -> None:
 
 
 @router.post("/team/invites", status_code=201, summary="Invite somebody by email")
-def invite(body: InviteNew, db: Db, user: Manager) -> InviteSent:
+def invite(body: InviteNew, db: Db, user: Manager) -> InviteOut:
     _only_owners_touch_owners(user, body.role)
     # One after the other, so two clicks do not leave two open invites.
     db.execute(select(Company.id).where(Company.id == user.company_id).with_for_update())
@@ -293,11 +290,11 @@ def invite(body: InviteNew, db: Db, user: Manager) -> InviteSent:
     )
     db.add(row)
     log(db, user, "invite_sent", body.email, role=body.role)
+    # Only the email holds the link: whoever joins has shown that the mailbox is theirs.
+    letters.invited(db, body.email, db.get(Company, user.company_id).name, user.email, token)
     db.commit()
     db.refresh(row)
-    return InviteSent(
-        **InviteOut.model_validate(row, from_attributes=True).model_dump(), token=token
-    )
+    return InviteOut.model_validate(row, from_attributes=True)
 
 
 @router.delete("/team/invites/{invite_id}", status_code=204, summary="Withdraw an invite")
@@ -355,8 +352,8 @@ def accept_invite(body: InviteAccept, request: Request, response: Response, db: 
     person = find_user(db, email)
     person_id, stored = (person.id, person.password_hash) if person else (None, None)
     db.rollback()  # hold no connection while the password is worked on
+    guard: Guard = request.app.state.guard
     if person_id is not None:
-        guard: Guard = request.app.state.guard
         wait = guard.before_sign_in(email, place_in(request))
         if wait:
             raise too_many(wait)
@@ -379,13 +376,16 @@ def accept_invite(body: InviteAccept, request: Request, response: Response, db: 
             db.add(person)
             db.flush()
         else:
-            person = db.get(User, person_id, populate_existing=True)
+            person = db.get(User, person_id, populate_existing=True, with_for_update=True)
             if person is None or person.password_hash != stored:
                 db.rollback()
                 raise ApiError(409, "account_changed", "Your account just changed. Try again.")
         if person.disabled:
             db.rollback()
             raise ApiError(403, "account_disabled", "This account is switched off.")
+        second = False
+        if new_hash is None:
+            second = second_step(db, guard, person, body.code)
         member = db.get(Membership, (found.company_id, person.id), with_for_update=True)
         if member is None:
             member = Membership(company_id=found.company_id, user_id=person.id, role=found.role)
@@ -394,7 +394,7 @@ def accept_invite(body: InviteAccept, request: Request, response: Response, db: 
             member.role = found.role  # a customer who now works here
         found.accepted_at = func.now()
         db.flush()
-        remember(request, response, db, member)
+        remember(request, response, db, member, second)
         who = SignedIn(person.id, member.company_id, person.email, member.role)
         log(db, who, "invite_accepted", role=member.role)
         me = me_out(db, person.email, member)

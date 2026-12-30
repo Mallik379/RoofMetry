@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import two_step
 from app.accounts import (
     COOKIE,
     MAX_PASSWORD,
@@ -59,6 +60,8 @@ class SignUp(BaseModel):
 class SignIn(BaseModel):
     email: str = Field(max_length=1000)
     password: Annotated[str, Field(max_length=MAX_PASSWORD, repr=False)]
+    # For accounts with two-step sign-in: from the authenticator app, or a recovery code.
+    code: Annotated[str | None, Field(max_length=40, repr=False)] = None
 
 
 class UserOut(BaseModel):
@@ -85,7 +88,7 @@ def me_out(db: Session, email: str, member: Membership) -> Me:
     )
 
 
-def _cookie_rules(request: Request) -> dict:
+def cookie_rules(request: Request) -> dict:
     return {
         "httponly": True,
         "samesite": "lax",
@@ -98,13 +101,19 @@ def _signed(member: Membership, email: str) -> SignedIn:
     return SignedIn(member.user_id, member.company_id, email, member.role)
 
 
-def remember(request: Request, response: Response, db: Session, member: Membership) -> None:
+def remember(
+    request: Request,
+    response: Response,
+    db: Session,
+    member: Membership,
+    second_factor: bool = False,
+) -> None:
     """Sign this browser in. Whoever was signed in here before is signed out."""
     before = request.cookies.get(COOKIE)
     if before:
         end_session(db, before)
-    token = start_session(db, member.user_id, member.company_id)
-    response.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, **_cookie_rules(request))
+    token = start_session(db, member.user_id, member.company_id, second_factor)
+    response.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, **cookie_rules(request))
 
 
 def too_many(wait: int) -> ApiError:
@@ -119,6 +128,23 @@ def too_many(wait: int) -> ApiError:
 
 def place_in(request: Request) -> str:
     return place_of(request.client.host if request.client else None)
+
+
+def second_step(db: Session, guard: Guard, user: User, code: str | None) -> bool:
+    """The second step, after the right password. False when the account has none.
+    The user's row is locked by the caller, so a code cannot be used twice at once."""
+    if not user.totp_on:
+        return False
+    if not code:
+        raise ApiError(401, "code_needed", "Enter the code from your authenticator app.")
+    wait = guard.codes.take(str(user.id))
+    if wait:
+        raise too_many(wait)
+    if not two_step.use_code(user, code):
+        db.rollback()
+        raise ApiError(401, "wrong_code", "This code is not right, or it was used already.")
+    guard.codes.forget(str(user.id))
+    return True
 
 
 def _email_taken() -> ApiError:
@@ -164,10 +190,11 @@ def sign_in(body: SignIn, request: Request, response: Response, db: Db) -> Me:
     # Also without such an account a password is checked, so both take the same time.
     if not password_fits(body.password, stored):
         raise ApiError(401, "wrong_sign_in", "The email or the password is not right.")
-    guard.signed_in(email, place)
-    user = db.get(User, user_id, populate_existing=True)
-    if user is None:  # removed in this very moment
+    guard.signed_in(email, place)  # the second step has its own limit
+    user = db.get(User, user_id, populate_existing=True, with_for_update=True)
+    if user is None or user.password_hash != stored:  # removed or changed in this very moment
         raise ApiError(401, "wrong_sign_in", "The email or the password is not right.")
+    second = second_step(db, guard, user, body.code)
     if needs_new_hash(user.password_hash):
         user.password_hash = hash_password(body.password)
     member = first_company(db, user.id)
@@ -178,7 +205,7 @@ def sign_in(body: SignIn, request: Request, response: Response, db: Db) -> Me:
             "no_company",
             "This account has no access to a company at the moment. Ask the owner of your company.",
         )
-    remember(request, response, db, member)
+    remember(request, response, db, member, second)
     me = me_out(db, user.email, member)
     log_action(db, _signed(member, user.email), "signed_in")
     db.commit()
@@ -189,7 +216,7 @@ def sign_in(body: SignIn, request: Request, response: Response, db: Db) -> Me:
 def sign_out(request: Request, response: Response, db: Db, user: CurrentUser) -> None:
     end_session(db, request.cookies[COOKIE])
     db.commit()
-    response.delete_cookie(COOKIE, **_cookie_rules(request))
+    response.delete_cookie(COOKIE, **cookie_rules(request))
 
 
 @router.get("/me", summary="Who is signed in")

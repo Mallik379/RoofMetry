@@ -1,5 +1,6 @@
 """API-15: team and roles."""
 
+import re
 import threading
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -42,6 +43,15 @@ RULES = {
     "POST /api/auth/login": OPEN,
     "POST /api/invites/open": OPEN,
     "POST /api/invites/accept": OPEN,
+    "POST /api/auth/forgot": OPEN,
+    "POST /api/auth/reset": OPEN,
+    "GET /api/auth/account": EVERYBODY,
+    "POST /api/auth/password": EVERYBODY,
+    "POST /api/auth/logout-everywhere": EVERYBODY,
+    "POST /api/auth/two-step/start": EVERYBODY,
+    "POST /api/auth/two-step/on": EVERYBODY,
+    "POST /api/auth/two-step/off": EVERYBODY,
+    "POST /api/auth/two-step/recovery-codes": EVERYBODY,
     "GET /api/auth/me": EVERYBODY,
     "POST /api/auth/logout": EVERYBODY,
     "GET /api/companies": EVERYBODY,
@@ -82,7 +92,7 @@ RULES = {
 def app(engine, tmp_path):
     yield create_app(engine, LocalStorage(tmp_path / "data"))
     with engine.begin() as conn:
-        for table in ("projects", "audit_log", "invites", "users"):
+        for table in ("projects", "audit_log", "invites", "emails", "users"):
             conn.execute(text(f"DELETE FROM {table}"))
         conn.execute(text("DELETE FROM companies WHERE id <> :id"), {"id": DEFAULT_COMPANY_ID})
         conn.execute(text("UPDATE companies SET name = 'My company'"))
@@ -129,6 +139,16 @@ def code(answer):
 
 def invite(client, email="new@example.com", role="staff"):
     return client.post("/api/team/invites", json={"email": email, "role": role})
+
+
+def link_for(db, email="new@example.com") -> str:
+    """The private part of the newest link sent to this person."""
+    db.expire_all()
+    body = db.execute(
+        text("SELECT body FROM emails WHERE lower(to_email) = lower(:e) ORDER BY created_at DESC"),
+        {"e": email},
+    ).scalars()
+    return re.search(r"/invite#(\S+)", body.first()).group(1)
 
 
 def accept(client, token, password=PASSWORD):
@@ -288,18 +308,19 @@ def test_a_new_person_joins_with_an_invite(db, person, visitor):
     row = sent.json()
     days = datetime.fromisoformat(row["expires_at"]) - datetime.fromisoformat(row["created_at"])
     assert days == timedelta(days=7)
-    assert row["token"] not in owner.get("/api/team").text
-    assert len(row["token"]) >= 43  # 32 random bytes
+    token = link_for(db)
+    assert token not in sent.text + owner.get("/api/team").text  # only in the email
+    assert len(token) >= 43  # 32 random bytes
 
-    seen = visitor.post("/api/invites/open", json={"token": row["token"]}).json()
+    seen = visitor.post("/api/invites/open", json={"token": token}).json()
     assert seen == {
         "company": "My company",
         "email": "New@example.com",
         "role": "manager",
         "has_account": False,
     }
-    assert code(accept(visitor, row["token"], "short")) == (422, "password_too_short")
-    joined = accept(visitor, row["token"])
+    assert code(accept(visitor, token, "short")) == (422, "password_too_short")
+    joined = accept(visitor, token)
     assert joined.status_code == 200
     assert joined.json()["user"]["role"] == "manager"
     assert visitor.get("/api/projects").status_code == 200
@@ -309,7 +330,7 @@ def test_a_new_person_joins_with_an_invite(db, person, visitor):
     assert visitor.post("/api/auth/login", json=login).status_code == 200
     # The database never held the link.
     for table in ("invites", "audit_log"):
-        assert row["token"] not in str(db.execute(text(f"SELECT t::text FROM {table} t")).all())
+        assert token not in str(db.execute(text(f"SELECT t::text FROM {table} t")).all())
 
 
 def test_somebody_with_an_account_uses_their_own_password(db, person, visitor):
@@ -317,7 +338,8 @@ def test_somebody_with_an_account_uses_their_own_password(db, person, visitor):
     db.add(other)
     db.commit()
     owner, ann = person("owner"), person("staff", other.id, "ann")
-    token = invite(owner, ann.email.upper()).json()["token"]
+    invite(owner, ann.email.upper())
+    token = link_for(db, ann.email)
     seen = visitor.post("/api/invites/open", json={"token": token}).json()
     assert seen["has_account"] is True
     assert code(accept(visitor, token, "another password")) == (401, "wrong_password")
@@ -331,22 +353,25 @@ def test_somebody_with_an_account_uses_their_own_password(db, person, visitor):
     assert len(db.execute(count).scalars().all()) == 1
 
 
-def test_a_link_is_no_way_to_guess_a_password(person, visitor):
+def test_a_link_is_no_way_to_guess_a_password(db, person, visitor):
     owner, ann = person("owner"), person("customer")
-    token = invite(owner, ann.email).json()["token"]
+    invite(owner, ann.email)
+    token = link_for(db, ann.email)
     answers = [accept(visitor, token, f"wrong password {i}").status_code for i in range(12)]
     assert answers == [401] * 10 + [429] * 2
 
 
-def test_an_invite_works_once(person, visitor):
-    token = invite(person("owner")).json()["token"]
+def test_an_invite_works_once(db, person, visitor):
+    invite(person("owner"))
+    token = link_for(db)
     assert accept(visitor, token).status_code == 200
     assert code(accept(visitor, token)) == (404, "invite_not_valid")
     assert code(visitor.post("/api/invites/open", json={"token": token}))[0] == 404
 
 
 def test_an_invite_clicked_twice_at_once_makes_one_account(app, db, person):
-    token = invite(person("owner")).json()["token"]
+    invite(person("owner"))
+    token = link_for(db)
     start, answers = threading.Barrier(2), []
 
     def click():
@@ -368,7 +393,7 @@ def test_an_invite_clicked_twice_at_once_makes_one_account(app, db, person):
 def test_links_that_do_not_work(db, person, visitor, how):
     owner = person("owner")
     row = invite(owner).json()
-    token = row["token"]
+    token = link_for(db)
     if how == "too old":
         db.execute(text("UPDATE invites SET expires_at = now()"))
         db.commit()
@@ -391,9 +416,10 @@ def test_who_cannot_be_invited(person):
         assert invite(owner, role=role).status_code == 422
 
 
-def test_a_customer_can_become_a_colleague(person, visitor):
+def test_a_customer_can_become_a_colleague(db, person, visitor):
     owner, customer = person("owner"), person("customer")
-    token = invite(owner, customer.email, "staff").json()["token"]
+    invite(owner, customer.email, "staff")
+    token = link_for(db, customer.email)
     assert accept(visitor, token).json()["user"]["role"] == "staff"
 
 
@@ -458,7 +484,8 @@ def test_what_the_log_holds(db, person, visitor):
     owner, staff = person("owner"), person("staff")
     row = invite(owner).json()
     owner.delete(f"/api/team/invites/{row['id']}")
-    token = invite(owner).json()["token"]
+    invite(owner)
+    token = link_for(db)
     accept(visitor, token)
     visitor.post("/api/auth/login", json={"email": "new@example.com", "password": PASSWORD})
     owner.put(f"/api/team/{staff.id}", json={"role": "manager"})
@@ -490,7 +517,7 @@ def test_what_the_log_holds(db, person, visitor):
     assert (change["actor"], change["target"]) == (owner.email, staff.email)
     assert (change["detail"]["before"], change["detail"]["after"]) == ("staff", "manager")
     everything = str(db.execute(text("SELECT t::text FROM audit_log t")).all())
-    for secret in (PASSWORD, token, row["token"], owner.cookies[COOKIE], visitor.cookies[COOKIE]):
+    for secret in (PASSWORD, token, owner.cookies[COOKIE], visitor.cookies[COOKIE]):
         assert secret not in everything
 
     seen = {m["email"]: m["last_sign_in"] for m in owner.get("/api/team").json()["members"]}
