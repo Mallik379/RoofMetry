@@ -208,12 +208,9 @@ def test_somebody_removed_from_a_company_is_out_at_once(engine, ann):
     [
         "UPDATE users SET disabled = true",
         "DELETE FROM memberships",
-        "UPDATE memberships SET role = 'customer'",
-        "UPDATE memberships SET role = 'partner'",
     ],
 )
 def test_who_may_not_work_with_projects_does_not_get_in(engine, ann, change):
-    """Customers and partners have no rules of their own yet, so they see nothing."""
     browser, _ = ann
     client = browser()
     login(client)
@@ -225,6 +222,18 @@ def test_who_may_not_work_with_projects_does_not_get_in(engine, ann, change):
     # Without the right password nobody learns about it.
     wrong = client.post("/api/auth/login", json={"email": "ann@example.com", "password": "no"})
     assert (wrong.status_code, wrong.json()["code"]) == (401, "wrong_sign_in")
+
+
+@pytest.mark.parametrize("role", ["customer", "partner"])
+def test_customers_and_partners_sign_in_but_see_no_projects(engine, ann, role):
+    browser, _ = ann
+    client = browser()
+    login(client)
+    run(engine, f"UPDATE memberships SET role = '{role}'")
+    for _ in range(2):  # at once in the open browser, and after signing in again
+        answer = client.get("/api/projects")
+        assert (answer.status_code, answer.json()["code"]) == (403, "not_allowed")
+        assert login(client).json()["user"]["role"] == role
 
 
 def test_a_manager_gets_in(engine, ann):

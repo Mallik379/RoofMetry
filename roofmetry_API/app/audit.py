@@ -1,0 +1,43 @@
+"""The activity log of a company: who did something important, and when.
+
+Rows are only added, in the transaction of the change itself: either both are stored or
+neither is. Never put a password, a key or a private link in here."""
+
+import uuid
+from typing import Any, Literal
+
+from sqlalchemy.orm import Session
+
+from app.accounts import SignedIn
+from app.models import AuditEntry
+
+Action = Literal[
+    "signed_up",
+    "signed_in",
+    "invite_sent",
+    "invite_withdrawn",
+    "invite_accepted",
+    "role_changed",
+    "member_removed",
+    "measurement_confirmed",
+    "project_deleted",
+    "report_made",
+]
+
+
+def log(
+    db: Session, who: SignedIn, action: Action, target: str = "", **detail: str | int | uuid.UUID
+) -> None:
+    """The caller commits."""
+    facts: dict[str, Any] = {
+        k: str(v) if isinstance(v, uuid.UUID) else v for k, v in detail.items()
+    }
+    db.add(
+        AuditEntry(
+            company_id=who.company_id,
+            actor=who.email,
+            action=action,
+            target=target,
+            detail={"by": str(who.id)} | facts,
+        )
+    )

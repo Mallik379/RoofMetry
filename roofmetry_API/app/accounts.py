@@ -30,8 +30,8 @@ EMAIL = re.compile(
 )
 MAX_EMAIL = 254
 
-# Who may work with a company's projects. Customers and partners get their own, narrower
-# rules (API-15, API-28); until then they cannot sign in.
+# Who works for a company. Its customers and partners can sign in too, but only the routes
+# made for them let them in (see `require` in app/deps.py).
 TEAM = ("owner", "manager", "staff")
 
 
@@ -109,12 +109,13 @@ def create_owner(db: Session, company_name: str, email: str, password_hash: str)
 
 
 def first_company(db: Session, user_id: uuid.UUID) -> Membership | None:
-    """The company a person starts in: the one they have belonged to longest."""
+    """The company a person starts in: one they work for before one they are a customer of,
+    and of those the one they have belonged to longest."""
     return db.execute(
         select(Membership)
         .join(User, User.id == Membership.user_id)
-        .where(Membership.user_id == user_id, Membership.role.in_(TEAM), ~User.disabled)
-        .order_by(Membership.created_at, Membership.company_id)
+        .where(Membership.user_id == user_id, ~User.disabled)
+        .order_by(Membership.role.not_in(TEAM), Membership.created_at, Membership.company_id)
         .limit(1)
     ).scalar_one_or_none()
 
@@ -159,7 +160,6 @@ def who_is(db: Session, token: str) -> SignedIn | None:
         .where(
             LoginSession.token_hash == hash_token(token),
             LoginSession.expires_at > func.now(),
-            Membership.role.in_(TEAM),
             ~User.disabled,
         )
     ).one_or_none()

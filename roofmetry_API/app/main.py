@@ -4,15 +4,15 @@ from fastapi import Depends, FastAPI
 from sqlalchemy import Engine
 from sqlalchemy.orm import sessionmaker
 
-from app.accounts import Guard
+from app.accounts import TEAM, Guard
 from app.address import AddressFinder
 from app.db import make_engine
-from app.deps import current_user
+from app.deps import require
 from app.errors import install_error_handlers
 from app.other_sites import RefuseOtherSites
 from app.overture_index import index_path
 from app.privacy import hide_addresses_in_access_log
-from app.routes import address, auth, health, projects, reports, side_photos
+from app.routes import address, auth, health, projects, reports, side_photos, team
 from app.settings import get_settings
 from app.sources import PHOTO_SOURCES, ROUGH_PHOTOS
 from app.sources.census import CensusGeocoder
@@ -45,11 +45,12 @@ def create_app(
     hide_addresses_in_access_log()
     app.include_router(health.router)
     app.include_router(auth.router)
-    signed_in = [Depends(current_user)]
-    app.include_router(address.router, dependencies=signed_in)
-    app.include_router(projects.router, dependencies=signed_in)
-    app.include_router(reports.router, dependencies=signed_in)
-    app.include_router(side_photos.router, dependencies=signed_in)
+    app.include_router(team.router)
+    team_only = [Depends(require(*TEAM))]
+    app.include_router(address.router, dependencies=team_only)
+    app.include_router(projects.router, dependencies=team_only)
+    app.include_router(reports.router, dependencies=team_only)
+    app.include_router(side_photos.router, dependencies=team_only)
     return app
 
 

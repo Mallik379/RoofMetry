@@ -14,6 +14,7 @@ from app.accounts import (
     MIN_PASSWORD,
     SESSION_DAYS,
     Guard,
+    SignedIn,
     create_owner,
     end_session,
     find_user,
@@ -25,6 +26,7 @@ from app.accounts import (
     place_of,
     start_session,
 )
+from app.audit import log as log_action
 from app.deps import CurrentUser, Db
 from app.errors import ApiError
 from app.models import Company, Membership, User
@@ -75,7 +77,7 @@ class Me(BaseModel):
     company: CompanyOut
 
 
-def _me(db: Session, email: str, member: Membership) -> Me:
+def me_out(db: Session, email: str, member: Membership) -> Me:
     company = db.get(Company, member.company_id)
     return Me(
         user=UserOut(id=member.user_id, email=email, role=member.role),
@@ -92,7 +94,11 @@ def _cookie_rules(request: Request) -> dict:
     }
 
 
-def _remember(request: Request, response: Response, db: Session, member: Membership) -> None:
+def _signed(member: Membership, email: str) -> SignedIn:
+    return SignedIn(member.user_id, member.company_id, email, member.role)
+
+
+def remember(request: Request, response: Response, db: Session, member: Membership) -> None:
     """Sign this browser in. Whoever was signed in here before is signed out."""
     before = request.cookies.get(COOKIE)
     if before:
@@ -101,7 +107,7 @@ def _remember(request: Request, response: Response, db: Session, member: Members
     response.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, **_cookie_rules(request))
 
 
-def _too_many(wait: int) -> ApiError:
+def too_many(wait: int) -> ApiError:
     minutes = -(-wait // 60)
     return ApiError(
         429,
@@ -111,7 +117,7 @@ def _too_many(wait: int) -> ApiError:
     )
 
 
-def _place(request: Request) -> str:
+def place_in(request: Request) -> str:
     return place_of(request.client.host if request.client else None)
 
 
@@ -124,17 +130,18 @@ def _email_taken() -> ApiError:
 @router.post("/signup", status_code=201, summary="Create a company and its owner")
 def sign_up(body: SignUp, request: Request, response: Response, db: Db) -> Me:
     guard: Guard = request.app.state.guard
-    wait = guard.sign_ups.take(_place(request))
+    wait = guard.sign_ups.take(place_in(request))
     if wait:
-        raise _too_many(wait)
+        raise too_many(wait)
     if find_user(db, body.email) is not None:
         raise _email_taken()
     db.rollback()  # hashing takes a moment: hold no connection meanwhile
     password_hash = hash_password(body.password)
     try:
         member = create_owner(db, body.company_name, body.email, password_hash)
-        _remember(request, response, db, member)
-        me = _me(db, body.email, member)
+        remember(request, response, db, member)
+        me = me_out(db, body.email, member)
+        log_action(db, _signed(member, body.email), "signed_up")
         db.commit()
     except IntegrityError as error:
         db.rollback()
@@ -147,10 +154,10 @@ def sign_up(body: SignUp, request: Request, response: Response, db: Db) -> Me:
 @router.post("/login", summary="Sign in")
 def sign_in(body: SignIn, request: Request, response: Response, db: Db) -> Me:
     guard: Guard = request.app.state.guard
-    email, place = body.email.strip(), _place(request)
+    email, place = body.email.strip(), place_in(request)
     wait = guard.before_sign_in(email, place)
     if wait:
-        raise _too_many(wait)
+        raise too_many(wait)
     user = find_user(db, email)
     user_id, stored = (user.id, user.password_hash) if user else (None, None)
     db.rollback()  # hold no connection while the password is checked
@@ -171,8 +178,9 @@ def sign_in(body: SignIn, request: Request, response: Response, db: Db) -> Me:
             "no_company",
             "This account has no access to a company at the moment. Ask the owner of your company.",
         )
-    _remember(request, response, db, member)
-    me = _me(db, user.email, member)
+    remember(request, response, db, member)
+    me = me_out(db, user.email, member)
+    log_action(db, _signed(member, user.email), "signed_in")
     db.commit()
     return me
 
@@ -189,4 +197,4 @@ def me(db: Db, user: CurrentUser) -> Me:
     row = db.get(Membership, (user.company_id, user.id))
     if row is None:
         raise ApiError(401, "not_signed_in", "Sign in first.")
-    return _me(db, user.email, row)
+    return me_out(db, user.email, row)

@@ -151,14 +151,14 @@ def test_a_picture_id_of_another_company_does_not_work_in_an_own_project(browser
 # --- every endpoint needs a signed-in user -------------------------------------------------
 
 
-def test_every_endpoint_but_three_needs_a_signed_in_user(app, browser):
+def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
     """Reads the list of endpoints from the app, so a new one is checked too."""
     open_to_all = set()
     checked = 0
     for path, methods in app.openapi()["paths"].items():
         for method in methods:
             url = path
-            for name in ("project_id", "report_id"):
+            for name in ("project_id", "report_id", "user_id", "invite_id"):
                 url = url.replace(f"{{{name}}}", str(uuid.uuid4()))
             url = url.replace("{side}", "north")
             assert "{" not in url
@@ -171,6 +171,9 @@ def test_every_endpoint_but_three_needs_a_signed_in_user(app, browser):
         ("get", "/api/health"),
         ("post", "/api/auth/signup"),
         ("post", "/api/auth/login"),
+        # Whoever has the private link of an invite.
+        ("post", "/api/invites/open"),
+        ("post", "/api/invites/accept"),
     }
     assert checked > 15
 

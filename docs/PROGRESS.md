@@ -460,6 +460,15 @@
 - Tests: the seven backend files that use uploads, reports or accounts, 177 pass; unit 103 pass; browser `report.spec.ts` passes. The full set was not run again.
 - **Open in API-19:** values checked on site, second height survey. **Open in API-17:** colour, contact line, logo page, virus scan, material settings.
 
+### API-15: Team and roles
+- `require(...)` in `app/deps.py` is the one rule about who may use a route; `Team`, `Manager` and `Owner` are its short forms. `RULES` in `tests/test_api15.py` is the table of the plan, route by route.
+- Routes: `/api/team` (list, change a role, remove), `/api/team/invites` (invite, withdraw), `/api/invites/open` and `/api/invites/accept` (for the person with the link), `/api/companies`, `/api/session/company`, `/api/audit` (owner; filter by `action` and `actor`, older pages with `before`).
+- Added to the plan: only an owner can make, change, remove or invite an owner; otherwise a manager could become one. A new invite to the same email replaces the old one. At most 100 open invites.
+- Changed: customers and partners can sign in now, but get `403 not_allowed` everywhere except their own account and companies, until API-28 and API-34. The DB-7 test about this follows the new rule.
+- **The invite is not emailed yet.** `POST /api/team/invites` answers with `token` once, for the link. API-16 sends it.
+- The log keeps the email of the person and the name of the project. API-36 has to clear those when somebody or something is erased.
+- Done when: every route with every role as in the table, and a new route without a rule fails - yes; the last owner cannot be removed or demoted - yes, also when two owners leave at the same moment, and an owner who is switched off does not count.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

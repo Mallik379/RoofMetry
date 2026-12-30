@@ -1,13 +1,13 @@
 """Request dependencies."""
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Annotated
 
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
-from app.accounts import COOKIE, SignedIn, who_is
+from app.accounts import COOKIE, TEAM, SignedIn, who_is
 from app.errors import ApiError
 from app.storage import LocalStorage
 
@@ -40,6 +40,28 @@ def current_user(request: Request) -> SignedIn:
 
 
 CurrentUser = Annotated[SignedIn, Depends(current_user)]
+
+
+def require(*roles: str) -> Callable[[SignedIn], SignedIn]:
+    """The one rule about who may use a route. Every route has it, or is open to everybody
+    or to every signed-in person on purpose: tests/test_api15.py lists them all."""
+
+    def allowed(user: CurrentUser) -> SignedIn:
+        if user.role not in roles:
+            raise ApiError(
+                403, "not_allowed", "Your role in this company does not allow this. Ask its owner."
+            )
+        return user
+
+    return allowed
+
+
+# "Who may do what" in docs/prompts/05-backend-more.md.
+MANAGERS = ("owner", "manager")
+OWNER = ("owner",)
+Team = Annotated[SignedIn, Depends(require(*TEAM))]
+Manager = Annotated[SignedIn, Depends(require(*MANAGERS))]
+Owner = Annotated[SignedIn, Depends(require(*OWNER))]
 
 
 def current_company_id(user: CurrentUser) -> uuid.UUID:

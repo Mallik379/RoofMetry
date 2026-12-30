@@ -10,7 +10,8 @@ from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from app.deps import Db, current_company_id, get_storage
+from app.audit import log as log_action
+from app.deps import CurrentUser, Db, current_company_id, get_storage
 from app.engine import Outline as OutlineShape
 from app.engine import Result
 from app.errors import ApiError
@@ -61,7 +62,12 @@ def _out(report: Report, measurement_version: int) -> ReportOut:
 
 @router.post("/projects/{project_id}/reports", status_code=201, summary="Make the PDF report")
 def make_report(
-    project_id: uuid.UUID, body: ReportRequest, db: Db, storage: Storage, company_id: CompanyId
+    project_id: uuid.UUID,
+    body: ReportRequest,
+    db: Db,
+    storage: Storage,
+    company_id: CompanyId,
+    user: CurrentUser,
 ) -> ReportOut:
     # Locked: two reports asked for at once get two versions.
     project = get_project(db, company_id, project_id, for_update=True)
@@ -142,6 +148,15 @@ def make_report(
     storage.put(key, data)
     try:
         db.add(report)
+        log_action(
+            db,
+            user,
+            "report_made",
+            project.name,
+            project_id=project.id,
+            product=body.product,
+            version=version,
+        )
         db.commit()
     except BaseException:
         db.rollback()

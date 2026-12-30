@@ -13,6 +13,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.audit import log as log_action
 from app.deps import CurrentUser, Db, current_company_id, get_storage
 from app.engine import Outline as OutlineShape
 from app.engine.edges import edge_keys
@@ -352,8 +353,11 @@ def read(project_id: uuid.UUID, db: Db, company_id: CompanyId) -> ProjectDetail:
 
 
 @router.delete("/{project_id}", status_code=204, summary="Delete a project and its files")
-def remove(project_id: uuid.UUID, db: Db, storage: Storage, company_id: CompanyId) -> None:
+def remove(
+    project_id: uuid.UUID, db: Db, storage: Storage, company_id: CompanyId, user: CurrentUser
+) -> None:
     project = get_project(db, company_id, project_id, for_update=True)
+    log_action(db, user, "project_deleted", project.name, project_id=project.id)
     db.execute(delete(Project).where(Project.id == project.id))
     db.commit()
     # Files go after the rows are gone: a failure here leaves unused files, never a
@@ -704,6 +708,14 @@ def confirm(
         confirmed_by=user.id,
     )
     db.add(row)
+    log_action(
+        db,
+        user,
+        "measurement_confirmed",
+        project.name,
+        project_id=project.id,
+        version=row.version,
+    )
     saved.result = row.result  # the stored result is the confirmed one
     project.status = "confirmed"
     project.updated_at = func.now()
