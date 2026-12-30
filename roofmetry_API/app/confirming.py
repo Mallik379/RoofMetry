@@ -12,6 +12,7 @@ from app.measuring import based_on
 from app.models import Image, Location, Measurement, Outline, Project
 from app.product_takeoffs import again as products_again
 from app.product_takeoffs import newest_roof
+from app.webhooks import tell_confirmed
 
 
 def store_measurement(
@@ -52,4 +53,5 @@ def store_measurement(
     db.flush()
     products_again(db, before, row)
     tell_if_done(db, project.id)
+    tell_confirmed(db, project, row)
     return row

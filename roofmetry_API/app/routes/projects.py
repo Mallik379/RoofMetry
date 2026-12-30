@@ -37,6 +37,7 @@ from app.scanner import Scan, read_upload
 from app.site_checks import checked_edges
 from app.storage import LocalStorage
 from app.uploads import MAX_BYTES, UploadRefused, detect_kind, make_working_image, sha256
+from app.webhooks import tell_needs_review
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -317,6 +318,7 @@ def project_from_file(
         db.flush()
         storage.put(original_key(image), data)  # the original, unchanged
         storage.put(working_key(image), working.png)
+        tell_needs_review(db, project)
         db.commit()
     except BaseException:
         db.rollback()

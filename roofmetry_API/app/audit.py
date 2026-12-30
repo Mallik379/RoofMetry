@@ -41,6 +41,9 @@ Action = Literal[
     "project_shared",
     "key_made",
     "key_stopped",
+    "webhook_added",
+    "webhook_changed",
+    "webhook_removed",
 ]
 
 

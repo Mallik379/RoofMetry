@@ -587,6 +587,15 @@
 - Two identical orders at the same moment create one project - tested with 2 and with 6 at once.
 - `test_db11.py` expects 34 secret characters now (32 before), because the keys became longer.
 
+### API-30: webhooks
+- For owners: `GET` and `POST /api/webhooks`, `PUT` (off and on) and `DELETE /api/webhooks/{id}`, `GET …/deliveries`, `POST …/test`, `POST …/deliveries/{id}/again`. At most 10 addresses.
+- Events: `project.needs_review`, `measurement.confirmed`, `project.failed`, `group.finished`, `request.created`. They hold ids, states and confirmed numbers, no names and no addresses. An event is stored together with what happened (`app/webhooks.py`).
+- Signed in the header `Webhook-Signature: t=…,v1=…`. The secret is made from the id of the address and `SECRET_KEY`, is stored nowhere and shown once. **Another `SECRET_KEY` changes all secrets.**
+- Six attempts: at once, then after 1 and 5 and 30 minutes, 2 and 12 hours. The worker sends them in a thread of its own, so a slow receiver does not hold up emails.
+- Done when: `127.0.0.1`, private networks and metadata addresses are refused when added, and also at sending when the DNS changed since. Tested with 17 such addresses in IPv4 and IPv6. The connection goes to exactly the address that was checked, and redirects are not followed.
+- Not tried with a real receiver on the internet.
+- Old deliveries are not deleted yet; that comes with the cleaning jobs of API-36.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

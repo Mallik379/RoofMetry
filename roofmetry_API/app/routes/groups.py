@@ -29,6 +29,7 @@ from app.routes.address import (
     readable,
 )
 from app.storage import LocalStorage
+from app.webhooks import tell_if_finished
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/groups", tags=["several buildings"])
@@ -318,6 +319,8 @@ def take_out(group_id: uuid.UUID, project_id: uuid.UUID, db: Db, company_id: Com
     if project.group_id != group.id:
         raise ApiError(404, "project_not_found", "This building is not part of the job.")
     project.group_id, project.group_label = None, ""
+    if project.status != "confirmed":  # perhaps it was the last open one
+        tell_if_finished(db, company_id, group.id)
     db.commit()
     return _detail(db, group)
 

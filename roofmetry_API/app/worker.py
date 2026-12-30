@@ -26,14 +26,14 @@ import numpy as np
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.automatic import confirm_alone
+from app.automatic import confirm_alone, switched_on
 from app.db import get_engine
 from app.engine import Outline as OutlineShape
 from app.grid import Grid, grid_for
 from app.heights.simplify import simplify
 from app.mail import Mailer, sender_from
 from app.measuring import automatic_drawing, measure_on, selected_image, working_key
-from app.models import Image, Location, Outline, Project
+from app.models import Company, Image, Location, Outline, Project
 from app.outside import Outside
 from app.photos import ROUGH, WAITS_S, collect, collect_rough, png_quality
 from app.preparation import claim_next_location
@@ -44,6 +44,7 @@ from app.settings import get_settings
 from app.sources import PHOTO_SOURCES, ROUGH_PHOTOS, PhotoSource
 from app.sources.lidar import HeightSource, height_sources, official_elevation
 from app.storage import LocalStorage
+from app.webhooks import WebhookSender, tell, tell_needs_review
 from app.websites import WebsiteChecks
 
 log = logging.getLogger("app.worker")
@@ -148,10 +149,26 @@ class Worker:
             elif step == "drawing":
                 self._drawing(project_id, attempt)
         self._finish(project_id, attempt, "ready", note)
+        with self.sessions() as s:
+            project = s.get(Project, project_id)
+            if project is None or not switched_on(s.get(Company, project.company_id)):
+                return
         try:
-            confirm_alone(self.sessions, self.storage, project_id, self.today)
+            done = confirm_alone(self.sessions, self.storage, project_id, self.today)
         except Exception:  # the project is ready; it only waits for a person
             log.exception("project %s could not be confirmed automatically", project_id)
+            done = False
+        if not done:
+            with self.sessions() as s:
+                project = s.get(Project, project_id)
+                if project is not None:
+                    self._ask_for_a_person(s, project)
+                    s.commit()
+
+    @staticmethod
+    def _ask_for_a_person(s: Session, project: Project) -> None:
+        if project.status != "confirmed":
+            tell_needs_review(s, project)
 
     def _photos(self, project_id: uuid.UUID, attempt: int, next_step: str) -> str | None:
         with self.sessions() as s:
@@ -342,6 +359,14 @@ class Worker:
             if status == "ready":
                 location.prep_step = ""
             location.prep_changed_at = func.now()
+            project = s.get(Project, project_id)
+            if status == "failed":
+                tell(
+                    s, project.company_id, "project.failed",
+                    project_id=str(project_id), reason=note,
+                )  # fmt: skip
+            elif not switched_on(s.get(Company, project.company_id)):
+                self._ask_for_a_person(s, project)
             s.commit()
         log.info("project %s is %s", project_id, status)
 
@@ -387,14 +412,19 @@ def main(argv: list[str] | None = None) -> None:
     send = sender_from(settings)
     jobs = [Mailer(worker.sessions, send, settings).work_one] if send else []
     jobs.append(WebsiteChecks(worker.sessions, Outside()).work_one)
+    webhooks = WebhookSender(worker.sessions, Outside()).work_one
     if args.once:
         for job in jobs:
             while job():
                 pass
         worker.run(once=True)
+        while webhooks():
+            pass
         return
     stop = threading.Event()
-    threading.Thread(target=side_jobs, args=(jobs, stop), daemon=True).start()
+    # Software of others can be slow to answer: it must not hold up the emails.
+    for work in (jobs, [webhooks]):
+        threading.Thread(target=side_jobs, args=(work, stop), daemon=True).start()
     try:
         worker.run()
     except KeyboardInterrupt:

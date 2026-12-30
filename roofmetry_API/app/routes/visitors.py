@@ -39,6 +39,7 @@ from app.routes.projects import Storage, clean_file_name
 from app.routes.reports import report_file
 from app.scanner import Scan, read_upload
 from app.uploads import UploadRefused, make_working_image
+from app.webhooks import tell_request
 
 router = APIRouter(prefix="/api/public", tags=["for visitors"])
 
@@ -232,6 +233,7 @@ def receive(
     db.add(row)
     db.flush()
     tell_received(db, db.get(Company, company_id), row)
+    tell_request(db, row)
     try:
         if upload is not None:
             storage.put(row.upload_key, upload)

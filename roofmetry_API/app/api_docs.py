@@ -20,7 +20,7 @@ table{border-collapse:collapse;width:100%;margin:10px 0;font-size:15px}td,th{tex
 GUIDE = """
 <p>Order roof measurements from your own software and read the results.</p>
 <nav><a href="#start">Start</a><a href="#order">Order a measurement</a><a href="#once">Send safely twice</a>
-<a href="#limits">Limits</a><a href="#errors">Errors</a><a href="#calls">All calls</a></nav>
+<a href="#limits">Limits</a><a href="#webhooks">Webhooks</a><a href="#errors">Errors</a><a href="#calls">All calls</a></nav>
 
 <h2 id="start">Start</h2>
 <p>An owner of your company makes a key in the app under "API". It starts with <code>rk_</code> and is
@@ -90,6 +90,30 @@ kept for 7 days.</p>
 <h2 id="limits">Limits</h2>
 <p>{calls} calls a minute for each key, and {looks} address lookups a minute. Above that the answer is
 <code>429</code>, and the header <code>Retry-After</code> says how many seconds to wait.</p>
+
+<h2 id="webhooks">Webhooks</h2>
+<p>Instead of asking again and again, let us tell you. An owner adds an <code>https://</code> address in the
+app under "API" and gets its secret once. We send a <code>POST</code> with JSON:</p>
+<pre>{{"id": "…", "event": "measurement.confirmed", "created_at": "…",
+ "data": {{"project_id": "…", "version": 1, "automatic": false, "area_m2": 212.4, "estimated_share": 0.0}}}}</pre>
+<table><tr><th>Event</th><th>When</th></tr>
+<tr><td><code>project.needs_review</code></td><td>A project is prepared and waits for a person.</td></tr>
+<tr><td><code>measurement.confirmed</code></td><td>A roof is confirmed. Again with the next <code>version</code> when it is corrected.</td></tr>
+<tr><td><code>project.failed</code></td><td>A project could not be prepared.</td></tr>
+<tr><td><code>group.finished</code></td><td>Every building of a job is confirmed.</td></tr>
+<tr><td><code>request.created</code></td><td>A customer sent a request.</td></tr></table>
+<p>Answer with any status from 200 to 299 within 10 seconds. Otherwise we try again after 1 minute, 5 minutes,
+30 minutes, 2 hours and 12 hours. A message can arrive twice; its <code>id</code> stays the same. Redirects are
+not followed.</p>
+<p>Check that a message is from us: the header <code>Webhook-Signature</code> is <code>t=…,v1=…</code>, where
+<code>v1</code> is HMAC-SHA256 of the time, a dot and the body as it arrived.</p>
+<pre>import hashlib, hmac, time
+
+def is_from_us(secret: str, header: str, body: bytes) -> bool:
+    parts = dict(part.split("=", 1) for part in header.split(","))
+    sign = hmac.new(secret.encode(), parts["t"].encode() + b"." + body, hashlib.sha256)
+    fresh = abs(time.time() - int(parts["t"])) &lt; 300
+    return fresh and hmac.compare_digest(sign.hexdigest(), parts["v1"])</pre>
 
 <h2 id="errors">Errors</h2>
 <p>Every error is <code>{{"code": "…", "message": "…"}}</code>. The code never changes; the message is for people.</p>
