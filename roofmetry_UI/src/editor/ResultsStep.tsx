@@ -9,6 +9,7 @@ import { formatArea, formatSquares } from '../units.ts'
 import { STEP_NAMES, useEditor, useTool } from './context.ts'
 import { placeOfIssue, readWaste, stepOf, textOf, whyMissing } from './issues.ts'
 import { BigArea, EstimatedNote, LengthsTable } from './Numbers.tsx'
+import { Reports } from './Reports.tsx'
 import { edgesOf } from './outline.ts'
 import { Arrow, SectionLetter, SectionShape, TypedEdges } from './RoofLines.tsx'
 import type { Issue } from './types.ts'
@@ -260,6 +261,7 @@ export function ResultsStep() {
             : 'You can confirm once everything under “Left to do” is settled.'}
         </p>
       )}
+      <Reports projectId={project.id} latest={latest?.version ?? null} confirmed={confirmed} />
       {history.error && (
         <p className="advice" role="alert">
           The history could not be loaded.{' '}

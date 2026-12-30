@@ -80,6 +80,8 @@ def project_calls(project_id, image_id):
         ),
         ("post", "/confirm"): lambda c: c.post(f"{root}/confirm", json={"revision": 1}),
         ("post", "/draft"): lambda c: c.post(f"{root}/draft", json={"revision": 1}),
+        ("post", "/reports"): lambda c: c.post(f"{root}/reports", json={}),
+        ("get", "/reports"): lambda c: c.get(f"{root}/reports"),
         ("post", "/prepare"): lambda c: c.post(f"{root}/prepare"),
         ("delete", ""): lambda c: c.delete(root),
     }
@@ -150,7 +152,7 @@ def test_every_endpoint_but_three_needs_a_signed_in_user(app, browser):
     for path, methods in app.openapi()["paths"].items():
         for method in methods:
             url = path
-            for name in ("project_id",):
+            for name in ("project_id", "report_id"):
                 url = url.replace(f"{{{name}}}", str(uuid.uuid4()))
             assert "{" not in url
             for client in (browser(), browser()):

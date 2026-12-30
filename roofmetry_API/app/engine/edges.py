@@ -128,7 +128,7 @@ def _collect(outline: Outline, sections: list[Section]) -> dict[str, _Edge]:
     return edges
 
 
-def _downhill(outline: Outline, section: Section, polygon: Polygon) -> Vec | None:
+def downhill(outline: Outline, section: Section, polygon: Polygon) -> Vec | None:
     """Unit vector pointing downhill, from low_edge or downhill_deg."""
     if section.downhill_deg is not None:
         angle = math.radians(section.downhill_deg)
@@ -203,7 +203,7 @@ def measure_edges(
         if section.pitch12 is None:
             slopes[section.id] = None
             continue
-        d = _downhill(outline, section, polygons[section.id])
+        d = downhill(outline, section, polygons[section.id])
         if d is None:
             if section.pitch12 > 0:
                 issues.append(

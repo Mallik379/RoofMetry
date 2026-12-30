@@ -432,6 +432,17 @@
 - Done when: no company sees nothing, and B never sees A, for every table - yes, 30 tables, for reading, adding, changing and deleting; a new table without a rule makes the test fail - yes; `roof_app` cannot change a confirmed measurement or a ledger row - yes.
 - Tested on a temporary PostgreSQL 18. The two speed tests for saving (API-6 and API-7, under 300 ms) failed at times on the busy computer, the API-7 one also with the code from before DB-14.
 
+### API-18 (first part): the roof report as a PDF
+- Built early because a client asked for it, laid out like the owner's sample: cover, summary table, 3D diagram with waste chart, lengths, pitches, areas, side photos (when there are any), and how it was measured. `app/reports/roof.py`, `app/routes/reports.py`; in the UI "PDF report" under Results.
+- Only from a roof that is confirmed as it is now. Each report is a new version; old files stay.
+- Parapets, chimneys, skylights and solar panels are called "not measured", not 0 as in the sample. Pitches are rounded to whole numbers in the report; areas use the exact pitch.
+- `reportlab` is new. `uv add` needed `--system-certs` on this computer.
+- Tested: test_api18 13 pass; browser test `report.spec.ts` passes. In the full set 901 passed and 5 failed: one needed the new address in a list, three were read while DB-14 was being merged, one is the 300 ms speed test on a busy computer. Those files run again: 262 pass.
+- Looked at page by page: the Gainesville roof only. A simple roof still has to be looked at by the owner.
+- **Open in API-18:** materials page, older photo, 3D views from four sides, downloads as JSON, CSV, GeoJSON and DXF. Letters outside western European languages are written without accents or as "?".
+- **Needed for the full sample:** uploading the logo, contact line and colour (API-17, UI-16) and the side photos (API-19, UI-17). The report shows them already once they are stored.
+- **Found on the sample's own house, 6804 NW 81 Blvd:** the automatic drawing has sections that touch themselves and edges shared by three sections, so there is no total. The sample says 58.80 squares and 8:12; our heights give about 9:12.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

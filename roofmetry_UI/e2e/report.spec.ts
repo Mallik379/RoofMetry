@@ -1,0 +1,48 @@
+import { readFile } from 'node:fs/promises'
+import { GABLE, getProject, saveOutline } from './editor.ts'
+import { png } from './files.ts'
+import { expect, makeProject, test } from './test.ts'
+
+const roof = (x: number, y: number): [number, number, number] =>
+  x > 200 && x < 600 && y > 200 && y < 520 ? (y < 360 ? [170, 160, 150] : [120, 112, 105]) : [110, 170, 80]
+
+const low = { s1: ['c1', 'c2'], s2: ['c5', 'c6'] } as Record<string, string[]>
+const READY = {
+  ...GABLE,
+  sections: GABLE.sections.map((s) => ({ ...s, pitch12: 6, low_edge: low[s.id] })),
+  edge_notes: { 'c5|c6': { type: null, review: 'estimated' } },
+}
+
+test('confirm, make the PDF report, download it, and see when it is out of date', async ({
+  page, account: _,
+}) => {
+  const id = await makeProject(page.request, png(900, 700, roof), { address: '18 Alder Lane' })
+  await saveOutline(page, id, READY)
+  await page.goto(`/projects/${id}`)
+  await page.getByRole('button', { name: 'Results', exact: true }).click()
+  const report = page.getByRole('region', { name: 'Report' })
+  await expect(report.getByText('You can make the report once the roof is confirmed.')).toBeVisible()
+  await expect(report.getByRole('button', { name: 'Make PDF report' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Confirm measurement' }).click()
+  await report.getByLabel('Prepared for (optional)').fill('Dana Reed\n352-555-0100')
+  await report.getByRole('button', { name: 'Make PDF report' }).click()
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    report.getByRole('link', { name: 'Download report 1' }).click(),
+  ])
+  expect(file.suggestedFilename()).toBe('18 Alder Lane - Roof Report 1.pdf')
+  expect((await readFile(await file.path())).subarray(0, 5).toString()).toBe('%PDF-')
+  await page.screenshot({ path: 'test-results/report.png' })
+
+  const now = await getProject(page, id)
+  await saveOutline(page, id, { ...now.outline, waste_pct: 15 }, now.revision)
+  await page.reload()
+  await page.getByRole('button', { name: 'Results', exact: true }).click()
+  await expect(report.getByText(/that report is out of date/)).toBeVisible()
+  await page.getByRole('button', { name: 'Confirm measurement' }).click()
+  await expect(report.getByLabel('Prepared for (optional)')).toHaveValue('Dana Reed\n352-555-0100')
+  await report.getByRole('button', { name: 'Make PDF report' }).click()
+  await expect(report.getByRole('listitem')).toHaveCount(2)
+  await expect(report.getByText(/out of date/)).toHaveCount(0)
+})

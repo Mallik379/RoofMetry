@@ -260,6 +260,7 @@ main:focus {
 }
 
 .field input,
+.field textarea,
 .field select {
   width: 100%;
   min-height: 46px;
