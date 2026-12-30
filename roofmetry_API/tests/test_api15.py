@@ -75,6 +75,7 @@ RULES = {
     "GET /api/projects/{project_id}/reports": TEAM,
     "POST /api/projects/{project_id}/reports": TEAM,
     "GET /api/reports/{report_id}/download": TEAM,
+    "GET /api/projects/{project_id}/export/{kind}": TEAM,
     "GET /api/projects/{project_id}/side-photos": TEAM,
     "GET /api/projects/{project_id}/side-photos/{side}": TEAM,
     "PUT /api/projects/{project_id}/side-photos/{side}": TEAM,
@@ -182,7 +183,7 @@ def test_every_route_lets_in_who_the_table_says(app, person, route):
     method, path = route.split(" ")
     for name in ("project_id", "report_id", "user_id", "invite_id"):
         path = path.replace(f"{{{name}}}", str(uuid.uuid4()))
-    path = path.replace("{side}", "north")
+    path = path.replace("{side}", "north").replace("{kind}", "json")
     let_in = set()
     for role in ROLES:
         answer = person(role).request(method, path)

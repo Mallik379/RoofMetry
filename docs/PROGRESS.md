@@ -486,6 +486,14 @@
 - ClamAV is off until `CLAMAV_HOST` is set. When it is set and does not answer clearly, uploads are refused (`503 scanner_down`). clamd needs `StreamMaxLength 50M`, because drawings may have 40 MB.
 - Done when: the EICAR test file is refused with a clear message - yes, at every upload, against a stand-in that speaks clamd's language. **Not tried with a real ClamAV**: it is not installed on this computer.
 
+### API-18 (second part): materials, 3D views, older photo, files
+- New pages in the PDF: 3D views from four sides, materials for every waste level, an older photo beside the one that was measured. The order is now: cover, summary, 3D diagram, lengths, pitches, areas, 3D views, side photos, materials, older photo, how measured. The layout of the owner's sample stays.
+- `app/shape3d.py` works out how high each corner lies from borders and pitches. Without all pitches, or when the faces miss each other by more than 0.6 m, the views are left out. Walls are never drawn, because their height is not known.
+- `app/materials.py`: the numbers follow the company's own settings (API-17). Starter and drip edge follow eaves and rakes, ice and water barrier eaves and valleys, cap ridges and hips.
+- The older photo is the oldest one of the project that shows the whole roof and is at least a year older. Only projects from an address have one.
+- `GET /api/projects/{id}/export/{json|csv|geojson|dxf}`, with `?version=` for an older one: only confirmed roofs. JSON and GeoJSON are in metres; CSV and DXF in the units of the project. GeoJSON needs a project from an address. `ezdxf` is new.
+- Done when: the materials of the test roof (32, 2, 2, 2, 1, 13) - yes; an unconfirmed project cannot make a report - yes; **looking at the PDF of a simple and of a complicated roof page by page is for the owner**. The new pages were looked at here with two test roofs.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

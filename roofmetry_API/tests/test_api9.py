@@ -88,6 +88,7 @@ def project_calls(project_id, image_id):
         ),
         ("post", "/reports"): lambda c: c.post(f"{root}/reports", json={}),
         ("get", "/reports"): lambda c: c.get(f"{root}/reports"),
+        ("get", "/export/{kind}"): lambda c: c.get(f"{root}/export/json"),
         ("post", "/prepare"): lambda c: c.post(f"{root}/prepare"),
         ("delete", ""): lambda c: c.delete(root),
     }
@@ -160,7 +161,7 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
             url = path
             for name in ("project_id", "report_id", "user_id", "invite_id"):
                 url = url.replace(f"{{{name}}}", str(uuid.uuid4()))
-            url = url.replace("{side}", "north")
+            url = url.replace("{side}", "north").replace("{kind}", "json")
             assert "{" not in url
             for client in (browser(), browser()):
                 answer = client.request(method, url)

@@ -22,6 +22,8 @@ from shapely.geometry import Polygon
 from app.engine import Outline
 from app.engine.contract import Result
 from app.engine.edges import downhill
+from app.materials import MaterialSettings, materials
+from app.shape3d import corner_heights
 
 WIDTH, HEIGHT = 842.0, 595.0  # A4 on its side, as in the sample
 MARGIN = 36.0
@@ -92,6 +94,17 @@ class ReportFacts:
     colour: str = "#1b1d1a"
     logo: bytes | None = None
     side_views: tuple[SideView, ...] = ()
+    materials: MaterialSettings = field(default_factory=MaterialSettings)
+    older: "OlderPhoto | None" = None
+
+
+@dataclass(frozen=True)
+class OlderPhoto:
+    """Another photo of the same place on the same grid, so the borders fit on it too."""
+
+    picture: bytes
+    days: dict  # captured_from and captured_to, as in `source`
+    attribution: str = ""
 
 
 # --- words and numbers ----------------------------------------------------------------
@@ -250,6 +263,7 @@ class Pages:
         self.box = min(xs), min(ys), max(xs), max(ys)
         self.estimated = any(e.review == "estimated" for e in facts.result.edges)
         self.has_sides = bool(facts.side_views)
+        self.heights = corner_heights(facts.outline, facts.result)
 
     # small helpers
 
@@ -379,10 +393,7 @@ class Pages:
     # the pages themselves
 
     def contents(self) -> list[str]:
-        names = ["Report summary", "3D diagram and waste", "Lengths", "Pitches", "Areas"]
-        if self.has_sides:
-            names.append("Side photos")
-        return [*names, "How this was measured"]
+        return [name for name, _ in self.steps()]
 
     def cover(self) -> None:
         f, c = self.f, self.c
@@ -487,19 +498,20 @@ class Pages:
             self.text(left, y - 6, words, 10, BOLD, HexColor("#a03000"))
         self.end()
 
+    def light(self, section) -> float:
+        """How bright a section is, from 0 to 1. The light comes from the upper left, as on
+        maps."""
+        down = downhill(self.f.outline, section, self.shapes[section.id])
+        slope = math.atan((section.pitch12 or 0) / 12)
+        facing = 0.0 if down is None else -(float(down[0]) + float(down[1])) / math.sqrt(2)
+        light = 0.62 * math.cos(slope) + 0.75 * math.sin(slope) * facing
+        return min(0.95, max(0.38, 0.12 + light))
+
     def diagram_3d(self, number: int) -> None:
         self.start("3D DIAGRAM", number)
         at = self.place(MARGIN + 60, 158, WIDTH - 2 * MARGIN - 120, HEIGHT - 158 - 76)
-        given = {s.id: s for s in self.f.result.sections}
         for s in self.f.outline.sections:
-            down = downhill(self.f.outline, s, self.shapes[s.id])
-            slope = math.atan((given[s.id].pitch12 or 0) / 12)
-            # Light from the upper left, as on maps.
-            facing = 0.0
-            if down is not None:
-                facing = -(float(down[0]) + float(down[1])) / math.sqrt(2)
-            light = 0.62 * math.cos(slope) + 0.75 * math.sin(slope) * facing
-            grey = min(0.95, max(0.38, 0.12 + light))
+            grey = self.light(s)
             self.c.setFillColor(Color(grey, grey, grey))
             corners = [self.points[c] for c in s.corners]
             self.c.drawPath(self.outline_path(corners, at), stroke=0, fill=1)
@@ -661,12 +673,165 @@ class Pages:
             y = self.wrapped(x, y - 14, words, wide) - 7
         self.end()
 
+    def views(self, number: int) -> None:
+        """The roof seen from four sides, half from above. Only the roof is known, so no
+        walls are drawn."""
+        self.start("3D VIEWS", number)
+        m = self.f.result.scale.m_per_px
+        compass = bool(self.f.source.get("photo"))
+        tilt = math.radians(35)
+        # Seen from there: what lies to the right, and what lies farther away. In picture
+        # directions, where y grows downwards.
+        looks = {
+            ("north", "top"): ((-1, 0), (0, 1)),
+            ("east", "right side"): ((0, -1), (-1, 0)),
+            ("south", "bottom"): ((1, 0), (0, -1)),
+            ("west", "left side"): ((0, 1), (1, 0)),
+        }
+        wide, high = (WIDTH - 2 * MARGIN - 24) / 2, 205
+        for i, ((side, part), (right, away)) in enumerate(looks.items()):
+            faces = []
+            for s in self.f.outline.sections:
+                spots, far = [], []
+                for corner in s.corners:
+                    x, y = self.points[corner]
+                    depth = (x * away[0] + y * away[1]) * m
+                    z = self.heights[s.id, corner]
+                    across = (x * right[0] + y * right[1]) * m
+                    spots.append((across, z * math.cos(tilt) + depth * math.sin(tilt)))
+                    far.append(depth)
+                faces.append((sum(far) / len(far), self.light(s), spots))
+            xs, ys = zip(*(p for _, _, spots in faces for p in spots), strict=True)
+            k = min((wide - 20) / max(max(xs) - min(xs), 0.1), high / max(max(ys) - min(ys), 0.1))
+            left = MARGIN + (wide + 24) * (i % 2) + (wide - k * (max(xs) - min(xs))) / 2
+            top = HEIGHT - 82 - (high + 28) * (i // 2)
+            bottom = top - 8 - high + (high - k * (max(ys) - min(ys))) / 2
+            x0, y0 = min(xs), min(ys)
+            words = (
+                f"FROM THE {side.upper()}" if compass else f"FROM THE {part.upper()} OF THE PICTURE"
+            )
+            middle = MARGIN + (wide + 24) * (i % 2) + wide / 2
+            self.text(middle, top, words, 10, BOLD, align="centre")
+            self.c.setStrokeColor(HexColor("#333333"))
+            self.c.setLineWidth(0.7)
+            self.c.setLineJoin(1)
+            for _, grey, spots in sorted(faces, key=lambda f: -f[0]):
+                self.c.setFillColor(Color(grey, grey, grey))
+                path = self.outline_path(
+                    spots,
+                    lambda p, left=left, k=k, bottom=bottom, x0=x0, y0=y0: (
+                        left + k * (p[0] - x0),
+                        bottom + k * (p[1] - y0),
+                    ),
+                )
+                self.c.drawPath(path, stroke=1, fill=1)
+        words = "Drawn from the borders and pitches. The height above the ground is not known."
+        self.text(MARGIN, 42, words, 8, colour=SOFT)
+        self.end()
+
+    def material_page(self, number: int) -> None:
+        self.start("MATERIALS", number)
+        levels = waste_levels(self.f.outline.waste_pct)
+        rows = materials(self.f.result, levels, self.f.materials)
+        left, first = MARGIN, 250
+        col = (WIDTH - 2 * MARGIN - first) / len(levels)
+        y = HEIGHT - 100
+        self.text(left + 8, y, "Estimated quantities at this waste", 10, BOLD, self.brand)
+        for i, level in enumerate(levels):
+            x = left + first + col * (i + 0.5)
+            self.text(x, y, f"{level:g}%", 10, BOLD, self.brand, "centre")
+        y -= 9
+        for i, row in enumerate(rows):
+            y -= 30
+            if i % 2 == 0:
+                self.c.setFillColor(PALE)
+                self.c.rect(left, y, WIDTH - 2 * MARGIN, 30, stroke=0, fill=1)
+            self.text(left + 8, y + 11, f"{row.name} ({row.unit})", 10, BOLD, room=first - 12)
+            for k, amount in enumerate(row.amounts):
+                x = left + first + col * (k + 0.5)
+                font = BOLD if levels[k] == self.f.outline.waste_pct else NORMAL
+                self.text(x, y + 11, f"{amount:,}", 11, font, align="centre")
+        s = self.f.materials
+        y -= 24
+        for words in (
+            (
+                "These are estimates, rounded up to whole units. Check them before you order. Waste "
+                "is added to what covers area, not to lengths."
+            ),
+            (
+                f"Counted with: {s.bundles_per_square:g} bundles per square; underlayment "
+                f"{s.underlayment_sqft_per_roll:,g} sq ft per roll; cap {s.cap_ft_per_bundle:g} ft and "
+                f"starter {s.starter_ft_per_bundle:g} ft per bundle; ice and water barrier "
+                f"{s.ice_water_ft_per_roll:g} ft per roll; drip edge {s.drip_edge_ft_per_piece:g} ft "
+                "per piece."
+            ),
+            (
+                "Cap covers ridges and hips. Starter and drip edge follow eaves and rakes. Ice and "
+                "water barrier follows eaves and valleys, one width."
+            ),
+        ):
+            y = self.wrapped(left, y, words, WIDTH - 2 * MARGIN, 9, SOFT, 12) - 4
+        if self.estimated:
+            words = "Some borders are estimated. Measure them on site first."
+            self.text(left, y - 4, words, 10, BOLD, HexColor("#a03000"))
+        self.end()
+
+    def older_page(self, number: int) -> None:
+        self.start("OLDER PHOTO", number)
+        older, now = self.f.older, self.f.source.get("photo") or {}
+        wide, high = (WIDTH - 2 * MARGIN - 24) / 2, 380
+        newest = self.photo
+        shown = (
+            (older.picture, older.days, older.attribution),
+            (None, now, now.get("attribution")),
+        )
+        for i, (data, days, credit) in enumerate(shown):
+            if data is not None:
+                self.photo = Picture.open(io.BytesIO(data)).convert("RGB")
+            image, left, top, k, (w, h) = self.photo_part(wide, high, 0.12)
+            self.photo = newest
+            x, y = MARGIN + (wide + 24) * i, HEIGHT - 98 - h
+            self.text(x, HEIGHT - 90, _days(days), 10.5, BOLD, room=wide)
+            self.c.drawImage(image, x, y, w, h)
+            self.c.saveState()
+            path = self.c.beginPath()
+            path.rect(x, y, w, h)
+            self.c.clipPath(path, stroke=0)
+            self.edges(
+                lambda p, x=x, y=y, h=h, k=k, left=left, top=top: (
+                    x + (p[0] - left) / k,
+                    y + h - (p[1] - top) / k,
+                ),
+                HexColor("#ffe000"),
+            )
+            self.c.restoreState()
+            if credit:
+                self.text(x, y - 11, f"Photo: {credit}", 7.5, colour=SOFT, room=wide)
+        words = "The borders of today on both photos. Only the newer photo was measured."
+        self.text(MARGIN, 42, words, 8, colour=SOFT)
+        self.end()
+
+    def steps(self) -> list:
+        """Every page after the cover, in order, with its name in the contents."""
+        pages = [
+            ("Report summary", self.summary_page),
+            ("3D diagram and waste", self.diagram_3d),
+            ("Lengths", self.lengths),
+            ("Pitches", self.pitch_page),
+            ("Areas", self.area_page),
+        ]
+        if self.heights is not None:
+            pages.append(("3D views", self.views))
+        if self.has_sides:
+            pages.append(("Side photos", self.sides))
+        pages.append(("Materials", self.material_page))
+        if self.f.older is not None:
+            pages.append(("Older photo", self.older_page))
+        return [*pages, ("How this was measured", self.how)]
+
     def make(self) -> bytes:
         self.cover()
-        steps = [self.summary_page, self.diagram_3d, self.lengths, self.pitch_page, self.area_page]
-        if self.has_sides:
-            steps.append(self.sides)
-        for number, step in enumerate([*steps, self.how], 1):
+        for number, (_, step) in enumerate(self.steps(), 1):
             step(number)
         self.c.save()
         return self.file.getvalue()
