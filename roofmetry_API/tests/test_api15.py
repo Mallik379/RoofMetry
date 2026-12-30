@@ -35,6 +35,7 @@ MANAGERS = {"owner", "manager"}
 OWNER = {"owner"}
 CUSTOMER = {"customer"}
 PARTNER = {"partner"}
+PLATFORM = "platform staff"  # no role in a company opens it (tests/test_api35.py)
 OPEN = None  # also without signing in
 
 # "Who may do what" in docs/prompts/05-backend-more.md, for every route of the app.
@@ -143,6 +144,13 @@ RULES = {
     "DELETE /api/keys/{key_id}": OWNER,
     "GET /api/usage": OWNER,
     "GET /api/partner": PARTNER,
+    "GET /api/platform": PLATFORM,
+    "GET /api/platform/checks": PLATFORM,
+    "GET /api/platform/checks/{check_name}": PLATFORM,
+    "POST /api/platform/checks/{check_name}/run": PLATFORM,
+    "GET /api/platform/sources": PLATFORM,
+    "GET /api/platform/alerts": PLATFORM,
+    "POST /api/platform/alerts/{alert_id}/close": PLATFORM,
     "GET /api/partner/commissions": PARTNER,
     "POST /api/partner/companies": PARTNER,
     "GET /api/payment-accounts": OWNER,
@@ -281,6 +289,8 @@ def test_every_route_lets_in_who_the_table_says(app, person, db, route):
         "payment_id",
         "endpoint_id",
         "delivery_id",
+        "check_name",
+        "alert_id",
     ):
         path = path.replace(f"{{{name}}}", str(uuid.uuid4()))
     path = (
@@ -298,7 +308,7 @@ def test_every_route_lets_in_who_the_table_says(app, person, db, route):
             let_in.add(role)
         else:
             assert answer.json()["code"] == "not_allowed"
-    assert let_in == (RULES[route] or EVERYBODY)
+    assert let_in == (set() if RULES[route] is PLATFORM else RULES[route] or EVERYBODY)
     stranger = TestClient(app, raise_server_exceptions=False).request(method, path)
     assert (stranger.status_code == 401) == (RULES[route] is not OPEN)
 

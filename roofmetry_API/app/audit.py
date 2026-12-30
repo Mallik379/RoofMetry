@@ -48,6 +48,7 @@ Action = Literal[
     "plan_ended",
     "payment_asked",
     "company_brought",
+    "alert_closed",
     # By the operator (app/operator.py).
     "credits_granted",
     "credits_returned",

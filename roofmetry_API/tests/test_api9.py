@@ -184,6 +184,8 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
                 "payment_id",
                 "endpoint_id",
                 "delivery_id",
+                "check_name",
+                "alert_id",
             ):
                 url = url.replace(f"{{{name}}}", str(uuid.uuid4()))
             url = (

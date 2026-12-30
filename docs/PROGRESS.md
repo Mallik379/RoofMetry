@@ -636,6 +636,17 @@
 - Done when: a partner's answers contain no address, customer name or project id - tested on a company with projects, customers, reports and a payment.
 - For API-38: counting measurements of other companies and inviting their owner needs functions in the database, because `roof_app` cannot see other companies.
 
+### API-35: platform page and health checks
+- `app/health_checks.py`: checks on a timetable (`schedules`), run by the worker in its own thread. Each photo and height source, the two address services (every 6 hours), waiting projects, emails, webhooks (10 minutes), room for files and in the database, backups, payments against credits (every hour), websites, old data.
+- A failed check opens one alert and the next failures only update it. It stays open until a person closes it with a note, also when it works again (`works_again`). After that the same problem is quiet for 7 days or until it had worked in between. Checks only report.
+- `app/cleaning.py`: once a day old sign-ins, links, invites, sent emails, webhook messages, API answers and check results are removed. The check `old_data` sees when that does not happen.
+- `GET /api/platform`, `/checks`, `/checks/{name}`, `POST /checks/{name}/run`, `/sources`, `/alerts`, `POST /alerts/{id}/close`. Only for `platform_role` (`python -m app.operator staff EMAIL admin`) in a browser that signed in with two steps. It opens no projects.
+- Prometheus: `METRICS_ADDRESS=127.0.0.1:9100`, then `/metrics`. An address that the internet could reach is refused. With `ENVIRONMENT=production` the logs are JSON without emails, network addresses, questions in web addresses or the words of errors.
+- Settings: `BACKUP_DIR`, `DATABASE_MAX_GB`, `METRICS_ADDRESS`.
+- Tried with the real sources on 2026-12-30: all answer except Florida's server, which is still down.
+- When the worker itself stands still, no check can say so: the platform page then shows `worker_running: false`. Backups themselves come with API-39.
+- Done when: switching off one photo source opens one alert, and a second failure does not open another - tested.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

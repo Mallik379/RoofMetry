@@ -17,16 +17,8 @@ import cv2
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.grid import draw_on_grid, grid_for
+from app.health_checks import PLACES
 from app.sources import PHOTO_SOURCES, SourceDown
-
-PLACES = {  # town halls and other public buildings
-    "kyfromabove-ortho": (-84.4956, 38.0448),
-    "njogis-ortho": (-74.7701, 40.2202),
-    "missouri-msdis-ortho": (-93.2923, 37.2090),
-    "vermont-vcgi-ortho": (-73.2121, 44.4759),
-    "palm-beach-county-ortho": (-80.0534, 26.7153),
-    "florida-fdot-ortho": (-81.3792, 28.5384),
-}
 
 
 def check(source, newest: int, save: Path | None) -> tuple[bool, list[str]]:

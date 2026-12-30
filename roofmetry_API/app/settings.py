@@ -87,6 +87,18 @@ class Settings(BaseSettings):
     RAZORPAY_PARTNER_ID: str = ""
     RAZORPAY_PARTNER_SECRET: SecretStr | None = None
 
+    # The folder with the backups of the database. The newest has to be from the last day.
+    BACKUP_DIR: Path | None = None
+    # How large the database may grow, if there is a limit. 0: no limit.
+    DATABASE_MAX_GB: float = 0
+    # The worker shows its numbers for Prometheus there, such as 127.0.0.1:9100.
+    METRICS_ADDRESS: str = ""
+
+    @field_validator("BACKUP_DIR", mode="before")
+    @classmethod
+    def _no_folder(cls, value: object) -> object:
+        return value or None
+
     @field_validator("SECRET_KEY")
     @classmethod
     def _long_enough(cls, value: SecretStr | None) -> SecretStr | None:

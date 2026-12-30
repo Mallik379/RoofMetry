@@ -30,11 +30,15 @@ from app.automatic import confirm_alone, switched_on
 from app.db import get_engine
 from app.engine import Outline as OutlineShape
 from app.grid import Grid, grid_for
+from app.health_checks import HealthChecks, all_checks
 from app.heights.simplify import simplify
+from app.logs import set_up_logs
 from app.mail import Mailer, sender_from
 from app.measuring import automatic_drawing, measure_on, selected_image, working_key
+from app.metrics import serve
 from app.models import Company, Image, Location, Outline, Project
 from app.outside import Outside
+from app.overture_index import index_path
 from app.photos import ROUGH, WAITS_S, collect, collect_rough, png_quality
 from app.preparation import claim_next_location
 from app.projects import save_outline
@@ -42,7 +46,9 @@ from app.rating import realign
 from app.roof_heights import find_roof
 from app.settings import get_settings
 from app.sources import PHOTO_SOURCES, ROUGH_PHOTOS, PhotoSource
+from app.sources.census import CensusGeocoder
 from app.sources.lidar import HeightSource, height_sources, official_elevation
+from app.sources.overture import Overture
 from app.storage import LocalStorage
 from app.webhooks import WebhookSender, tell, tell_needs_review
 from app.websites import WebsiteChecks
@@ -399,8 +405,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--once", action="store_true", help="prepare at most one project")
     parser.add_argument("--sources", help='other photo sources, as "module:name"; no heights')
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     settings = get_settings()
+    set_up_logs(settings.ENVIRONMENT == "production")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     worker = Worker(
         sessionmaker(get_engine(), expire_on_commit=False),
         LocalStorage(settings.STORAGE_DIR),
@@ -422,8 +429,21 @@ def main(argv: list[str] | None = None) -> None:
             pass
         return
     stop = threading.Event()
+    checks = HealthChecks(
+        worker.sessions,
+        all_checks(
+            settings,
+            worker.storage,
+            [*worker.sources, ROUGH_PHOTOS],
+            worker.height_sources or [],
+            CensusGeocoder(),
+            Overture(index_path(settings.STORAGE_DIR)),
+        ),
+    )
+    if settings.METRICS_ADDRESS:
+        serve(settings.METRICS_ADDRESS, worker.sessions, worker.storage)
     # Software of others can be slow to answer: it must not hold up the emails.
-    for work in (jobs, [webhooks]):
+    for work in (jobs, [webhooks], [] if args.sources else [checks.work_one]):
         threading.Thread(target=side_jobs, args=(work, stop), daemon=True).start()
     try:
         worker.run()

@@ -131,6 +131,7 @@ class SignedIn:
     company_id: uuid.UUID
     email: str
     role: str
+    second_factor: bool = False  # this browser signed in with two steps
 
 
 def start_session(
@@ -167,7 +168,13 @@ def end_session(db: Session, token: str) -> None:
 def who_is(db: Session, token: str) -> SignedIn | None:
     # The membership is looked up every time: somebody removed from a company is out at once.
     found = db.execute(
-        select(User.id, Membership.company_id, User.email, Membership.role)
+        select(
+            User.id,
+            Membership.company_id,
+            User.email,
+            Membership.role,
+            LoginSession.second_factor,
+        )
         .join(LoginSession, LoginSession.user_id == User.id)
         .join(
             Membership,

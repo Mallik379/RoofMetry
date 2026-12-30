@@ -9,6 +9,7 @@ from app.address import AddressFinder
 from app.db import make_engine
 from app.deps import require
 from app.errors import install_error_handlers
+from app.logs import set_up_logs
 from app.other_sites import RefuseOtherSites
 from app.outside import Outside
 from app.overture_index import index_path
@@ -28,6 +29,7 @@ from app.routes import (
     keys,
     partner,
     payments,
+    platform,
     projects,
     proposals,
     reports,
@@ -99,6 +101,7 @@ def create_app(
     app.include_router(webhooks.router)
     app.include_router(billing.router)
     app.include_router(partner.router)
+    app.include_router(platform.router)
     app.include_router(payments.router)
     app.include_router(payments.messages)
     app.include_router(customer_payments.router)
@@ -109,4 +112,5 @@ def create_app(
     return app
 
 
+set_up_logs(get_settings().ENVIRONMENT == "production")
 app = create_app()
