@@ -8,6 +8,10 @@ The backend: FastAPI and PostgreSQL. The plan is in `../docs/prompts/`.
     uv run alembic upgrade head
     uv run uvicorn app.main:app --reload
 
+Before the first `alembic upgrade head`, run `../roofmetry_db/app_login.sql` once per PostgreSQL
+server as the user `postgres` (for example in pgAdmin), with a password of your own. It makes
+the login `roof_app` for the protection between companies (DB-14); the tests need it too.
+
 Copy `.env.example` to `.env` first and fill in the password. `ENVIRONMENT=development` lets
 the sign-in work without HTTPS on your own computer; leave it out on a server.
 

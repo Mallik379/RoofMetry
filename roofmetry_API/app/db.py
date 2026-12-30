@@ -1,5 +1,6 @@
 """Database engine, sessions and clear connection errors."""
 
+import uuid
 from collections.abc import Iterator
 from functools import lru_cache
 
@@ -92,3 +93,17 @@ def get_session() -> Iterator[Session]:
     """One session per unit of work, closed afterwards."""
     with _session_factory()() as session:
         yield session
+
+
+def act_for(session: Session, company_id: uuid.UUID, customer_id: uuid.UUID | None = None) -> None:
+    """Say which company this transaction is for, and for a signed-in customer also who.
+
+    PostgreSQL then shows the login `roof_app` nothing else (DB-14). It lasts until the next
+    commit or rollback. For the owner of the tables it changes nothing."""
+    session.execute(
+        text(
+            "SELECT set_config('app.company_id', :company, true),"
+            " set_config('app.customer_id', :customer, true)"
+        ),
+        {"company": str(company_id), "customer": str(customer_id or "")},
+    )

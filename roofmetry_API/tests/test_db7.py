@@ -97,6 +97,9 @@ def test_everybody_from_before_keeps_their_company_and_role(engine, before):
 @pytest.mark.parametrize("problem", ["several companies", "no company", "a new role"])
 def test_going_down_is_refused_when_something_would_be_lost(engine, migrated_url, problem):
     cfg = alembic_config(migrated_url)
+    version = text("SELECT version_num FROM alembic_version")
+    with engine.connect() as conn:
+        before = conn.execute(version).scalar_one()
     try:
         with Session(engine) as s:
             user = add_user(s, role="manager" if problem == "a new role" else "owner")
@@ -109,7 +112,7 @@ def test_going_down_is_refused_when_something_would_be_lost(engine, migrated_url
         with pytest.raises(DBAPIError, match="cannot go back"):
             command.downgrade(cfg, "0013")
         with engine.connect() as conn:  # nothing was half done
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0014"
+            assert conn.execute(version).scalar_one() == before
             assert conn.execute(text("SELECT count(*) FROM users")).scalar() == 1
             conn.execute(text("SELECT * FROM audit_log"))
     finally:

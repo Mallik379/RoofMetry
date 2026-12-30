@@ -399,6 +399,18 @@
 - Compared on five real roofs. Gainesville: 32 sections and 372 edges became 20 and 68, without overlaps; still needs correcting. Farmington (Louisville): 11 faces became 8, clean, and now has a total area. The three Lexington roofs kept their sections. Total areas changed by at most 0.1%.
 - A larger limit (12 m2) was tried and refused: it removed a real porch roof and a real hip.
 
+### DB-14: Protection between companies
+- Built earlier than the build order says, because it was asked for. Migration `0015`. PostgreSQL shows the login `roof_app` only rows of the company named in `app.company_id`; without a company, nothing. A signed-in customer (`app.customer_id`) sees only their own projects, requests and payments, and nothing else of the company except its name and prices.
+- **The app does not use it yet.** It still signs in as the owner `roof`, which is not limited. API-38 switches it over; until then this protects nothing in daily use.
+- The user `roof` may not create logins, so `roofmetry_db/app_login.sql` has to be run once by hand as `postgres`. Without it the migration stops with a clear message and changes nothing.
+- `roof_app` can only add to `measurements`, `checked_values`, `credit_ledger` and `audit_log`. It cannot change a platform role or a partner's share.
+- Ten functions answer the questions across companies: sign-in (4), sign-up, the worker's next job, website, request page and API key, and counts for the platform page. The old code was not available, so they are written fresh.
+- `act_for` in `app/db.py` names the company for one transaction. It ends with every commit.
+- Choices the plan leaves open: a commission is seen by the partner, not by the company it is about. `password_resets`, `emails`, `payment_events`, `schedules`, `check_runs` and `alerts` belong to no company and are closed to `roof_app`; API-15, API-16, API-30, API-32 and API-35 have to add functions for what they need.
+- A report's measurement must belong to the same project. PostgreSQL now checks it for `roof_app`.
+- Done when: no company sees nothing, and B never sees A, for every table - yes, 30 tables, for reading, adding, changing and deleting; a new table without a rule makes the test fail - yes; `roof_app` cannot change a confirmed measurement or a ledger row - yes.
+- Tested on a temporary PostgreSQL 18. The two speed tests for saving (API-6 and API-7, under 300 ms) failed at times on the busy computer, the API-7 one also with the code from before DB-14.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.
