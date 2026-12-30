@@ -443,6 +443,16 @@
 - **Needed for the full sample:** uploading the logo, contact line and colour (API-17, UI-16) and the side photos (API-19, UI-17). The report shows them already once they are stored.
 - **Found on the sample's own house, 6804 NW 81 Blvd:** the automatic drawing has sections that touch themselves and edges shared by three sections, so there is no total. The sample says 58.80 squares and 8:12; our heights give about 9:12.
 
+### API-13 and API-14: a better automatic drawing when the map outline is wrong
+- Checked on the house of the owner's sample report, 6804 NW 81 Blvd, Gainesville. Before: 24 sections, three of them broken, no total. Now: 14 valid sections, 5,457 sq ft, against about 4,990 on the map outline. The sample report says 5,880 sq ft; nobody has measured the roof itself, so neither is proven.
+- The computer-drawn map outline there is wrong (fit 0.67). When the survey names building points and they fit the map outline by less than 0.80, the outline is traced from them (`_better_outline`). In every doubt the map stays: several parts, much larger or smaller, too few points, no building class.
+- The photo is then matched again on ridges and hips too (`realign`). On the outer border alone it was about 3 m off.
+- A dot-sized hole made the search run for ever, which ended as "no clear roof faces". Fixed. `simplify(mend=True)` repairs slivers, only when the drawing would be broken.
+- `fill` was slow: 6731 NW 81 Blvd took 77 s, now 13 s with the same drawing (8,379 sq ft, 20 sections).
+- Pitch at 6804: all large faces give 8.9 to 9.1 in 12. The sample says 8:12. Check it on site.
+- Limits 0.80, 0.6 to 1.5 and 9 m were set on two houses only.
+- Tests: all files run in two parts, 1,071 tests; all pass except the 300 ms speed test, which fails at times on this computer, also with the code from before.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

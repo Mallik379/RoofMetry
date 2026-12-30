@@ -32,8 +32,19 @@ def draw(
     `faces` are those of API-13, `shift_px` is where the photo shows the roof beside its
     place on the map."""
     rings = building_rings(building, grid)
-    found = _from_faces(faces, rings, grid, shift_px) if faces else None
+    found = _from_faces(simplify(faces), rings, grid, shift_px) if faces else None
+    if found and _broken(found):
+        # Only then: on a plain roof the first way keeps the borders straighter.
+        mended = _from_faces(simplify(faces, mend=True), rings, grid, shift_px)
+        if mended and _broken(mended) < _broken(found):
+            found = mended
     return found or _from_building(rings, shift_px)
+
+
+def _broken(outline: dict[str, Any]) -> int:
+    """How many sections or edges are drawn in a way that cannot be measured."""
+    result = measure(Outline.model_validate(outline), photo_scale=PhotoScale(1.0))
+    return sum(i.code in ("bad_shape", "crowded_edge") for i in result.issues)
 
 
 def _from_building(rings: list[np.ndarray], shift_px: Spot) -> dict[str, Any] | None:
@@ -57,7 +68,7 @@ def _from_faces(
         for r in rings
         for x, y in zip(*grid.pixel_to_metres(r[:, 0], r[:, 1]), strict=True)
     ]
-    faces = _without_slivers(simplify(faces))
+    faces = _without_slivers(faces)
     spots, shapes = join_corners([[tuple(c) for c in f["corners"]] for f in faces], fixed)
     names = {n: f"c{i + 1}" for i, n in enumerate(dict.fromkeys(n for s in shapes for n in s))}
     corners = {}

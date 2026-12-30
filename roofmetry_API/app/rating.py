@@ -142,6 +142,21 @@ def _along(rings: list[np.ndarray], step: float) -> tuple[np.ndarray, np.ndarray
     return np.concatenate(points), np.concatenate(normals)
 
 
+def realign(
+    rating: dict, gray: np.ndarray, rings: list[np.ndarray], m_per_px: float, source_m_per_px: float
+) -> dict:
+    """The rating of a photo with its shift found again, on the borders of the roof faces (in
+    pixels). Ridges and hips are often clear where trees hide the outer border."""
+    shift, match = find_shift(gray, rings, m_per_px, source_m_per_px)
+    fits = match >= MIN_MATCH
+    reasons = [r for r in rating.get("reasons", []) if r != "not_aligned"]
+    return rating | {
+        "shift_px": list(shift) if fits else [0, 0],
+        "match": round(match, 2),
+        "reasons": reasons if fits else [*reasons, "not_aligned"],
+    }
+
+
 # --- rating -----------------------------------------------------------------------------
 
 

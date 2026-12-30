@@ -5,6 +5,7 @@ the other), and every piece goes to the face that has most points in it. Neighbo
 therefore share their border exactly.
 """
 
+import heapq
 import math
 from itertools import combinations, pairwise
 
@@ -20,6 +21,7 @@ from app.heights.planes import Plane, connected, spacing
 
 MIN_PIECE_M2 = 0.5  # smaller pieces go to a neighbour
 MIN_FACE_M2 = 3.0
+DOT_M2 = 0.01
 JOIN_M = 0.2  # corners closer together than this are one
 SAME_GRADIENT = 0.08  # faces that differ less never cross in a usable line
 CROSS_WITHIN_M = 1.0  # the crossing line must run this close to where the points change
@@ -159,15 +161,20 @@ def fill(xy: np.ndarray, label: np.ndarray, planes: list[Plane], outline) -> dic
             if shared > 1e-6:
                 touching[i].append((shared, j))
                 touching[j].append((shared, i))
-    while (owner < 0).any():
-        best = max(
-            ((shared, -i, owner[j]) for i in np.flatnonzero(owner < 0)
-             for shared, j in touching[i] if owner[j] >= 0),
-            default=None,
-        )  # fmt: skip
-        if best is None:
-            break
-        owner[-best[1]] = best[2]
+    # The longest shared border first; a piece that got a face passes it on.
+    waiting = [
+        (-shared, int(i), -int(owner[j])) for i in np.flatnonzero(owner < 0)
+        for shared, j in touching[i] if owner[j] >= 0
+    ]  # fmt: skip
+    heapq.heapify(waiting)
+    while waiting:
+        _, i, face = heapq.heappop(waiting)
+        if owner[i] >= 0:
+            continue
+        owner[i] = -face
+        for shared, j in touching[i]:
+            if owner[j] < 0:
+                heapq.heappush(waiting, (-shared, j, face))
 
     shapes: dict[int, list] = {}
     for face in range(len(planes)):
@@ -180,6 +187,8 @@ def fill(xy: np.ndarray, label: np.ndarray, planes: list[Plane], outline) -> dic
 def _without_holes(shape: Polygon, plane: Plane) -> list[Polygon]:
     """A face around another one (a dormer) is cut downhill through it: a section is one
     ring of corners."""
+    # A hole as small as a dot is only rounding, and a cut could miss it for ever.
+    shape = Polygon(shape.exterior, [r for r in shape.interiors if Polygon(r).area > DOT_M2])
     if not shape.interiors:
         return [shape]
     hole = max((Polygon(r) for r in shape.interiors), key=lambda h: h.area)

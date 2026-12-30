@@ -20,17 +20,21 @@ import uuid
 from collections.abc import Callable
 from datetime import date
 
+import cv2
+import numpy as np
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import get_engine
 from app.engine import Outline as OutlineShape
-from app.grid import grid_for
-from app.measuring import automatic_drawing, measure_on, selected_image
+from app.grid import Grid, grid_for
+from app.heights.simplify import simplify
+from app.measuring import automatic_drawing, measure_on, selected_image, working_key
 from app.models import Image, Location, Outline, Project
 from app.photos import ROUGH, WAITS_S, collect, collect_rough, png_quality
 from app.preparation import claim_next_location
 from app.projects import save_outline
+from app.rating import realign
 from app.roof_heights import find_roof
 from app.settings import get_settings
 from app.sources import PHOTO_SOURCES, ROUGH_PHOTOS, PhotoSource
@@ -225,10 +229,11 @@ class Worker:
             location = s.get(Location, project_id)
             lon, lat, building = location.lon, location.lat, location.building
             had_note = location.prep_error
+        grid = grid_for(lon, lat, building)
         found = find_roof(
             lon,
             lat,
-            grid_for(lon, lat, building),
+            grid,
             building,
             self.height_sources,
             self.waits,
@@ -246,9 +251,23 @@ class Worker:
         with self.sessions() as s:
             location = self._mine(s, project_id, attempt)
             location.heights = found.as_json()
+            if found.roof and found.roof.outline is not None:
+                self._realign(s, project_id, location.heights["faces"], grid)
             location.prep_step, location.prep_error = next_step, note
             s.commit()
         return note
+
+    def _realign(self, s: Session, project_id: uuid.UUID, faces: list[dict], grid: Grid) -> None:
+        """The map outline was wrong, so the photos were laid on it wrongly too."""
+        rings = [
+            np.column_stack(grid.metres_to_pixel(*np.array(face["corners"], dtype=float).T))
+            for face in simplify(faces)
+        ]
+        for image in s.execute(select(Image).where(Image.project_id == project_id)).scalars():
+            data = np.frombuffer(self.storage.get(working_key(image)), np.uint8)
+            gray = cv2.imdecode(data, cv2.IMREAD_GRAYSCALE)
+            source = image.source_m_per_px or image.m_per_px
+            image.rating = realign(image.rating or {}, gray, rings, image.m_per_px, source)
 
     def _drawing(self, project_id: uuid.UUID, attempt: int) -> None:
         """Store the automatic drawing, unless a person was faster.

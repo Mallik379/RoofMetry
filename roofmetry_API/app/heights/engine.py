@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.spatial import cKDTree
 from shapely import contains_xy
+from shapely.affinity import translate
 from shapely.geometry import MultiPolygon, Polygon
 
 from app.heights.planes import Plane, find_planes, local_slopes
@@ -27,6 +28,10 @@ MIN_PER_M2 = 2.0  # fewer points than this cannot show a pitch
 MIN_SEEN = 0.60  # share of the outline that must lie on a face that was found
 MAX_OFF_M = 2.0  # how far the map outline may be beside the laser points
 MAX_PITCH12 = 24.0
+BUILDING = 6
+POOR_FIT = 0.80  # below this the map outline is not the roof: 1 is a perfect fit
+BESIDE_M = 9.0  # further out than this the photo (12 m past the map outline) may end
+AS_LARGE = (0.6, 1.5)  # outside this the points show another building, or a whole row
 FLAT_PITCH12 = 0.25  # flatter than this has no downhill direction
 MOST_POINTS = 250_000
 
@@ -68,6 +73,7 @@ class Roof:
     faces: list[Face] = field(default_factory=list)
     reason: str | None = None  # why there are no faces
     traced: bool = False  # the outline came from the points, not from the map
+    outline: Polygon | None = None  # the traced outline, when a map outline did not fit
     off_m: tuple[float, float] = (0.0, 0.0)  # how far the points were beside the map outline
 
 
@@ -89,6 +95,9 @@ def roof_from_heights(
     ground = ground_height(points, building, place)
     if ground is None:
         return Roof(reason=NO_GROUND)
+    better = _better_outline(points, building, ground)
+    if better is not None:
+        building = better
     use = points.last & (points.xyz[:, 2] > ground + ABOVE_GROUND_M)
     use &= ~np.isin(points.kind, (GROUND, WATER, *NOISE, *PLANTS))
     if building is not None:
@@ -108,7 +117,7 @@ def roof_from_heights(
         building = trace(high[flat, :2], place)
         if building is None:
             return Roof(reason=NO_ROOF)
-    else:
+    elif better is None:
         off = _beside(high[flat, :2], building)
     # From here on the points lie on the map outline, as the photo's shift expects.
     moved = high - np.array([off[0], off[1], 0.0])
@@ -153,7 +162,34 @@ def roof_from_heights(
     if not faces:
         return Roof(reason=NO_FACES, traced=traced, off_m=off)
     faces.sort(key=lambda f: -f.points)
-    return Roof(faces=faces, traced=traced, off_m=off)
+    return Roof(faces=faces, traced=traced or better is not None, outline=better, off_m=off)
+
+
+def _better_outline(points: Points, building, ground: float) -> Polygon | None:
+    """The outline of the points the survey calls a building, when the map outline clearly
+    does not fit them: maps drawn by a computer are sometimes wrong under trees. None keeps
+    the map outline, also whenever the points leave a doubt."""
+    if not isinstance(building, Polygon):
+        return None  # several parts: the points of one part would never fit them all
+    xyz = points.xyz
+    use = points.last & (points.kind == BUILDING) & (xyz[:, 2] > ground + ABOVE_GROUND_M)
+    use &= contains_xy(building.buffer(GROUND_WITHIN_M), xyz[:, 0], xyz[:, 1])
+    if np.count_nonzero(use) < MIN_PER_M2 * building.area * AS_LARGE[0]:
+        return None
+    mine = xyz[use]
+    mine = mine[:: math.ceil(len(mine) / MOST_POINTS)]
+    _, rough = local_slopes(mine - np.array([*mine[:, :2].mean(axis=0), ground]))
+    flat = mine[rough < 0.10, :2]
+    traced = trace(flat, (building.centroid.x, building.centroid.y))
+    if traced is None or not traced.is_valid:
+        return None
+    if not AS_LARGE[0] <= traced.area / building.area <= AS_LARGE[1]:
+        return None
+    if not building.buffer(BESIDE_M).contains(traced):
+        return None
+    moved = translate(building, *_beside(flat, building))
+    fit = traced.intersection(moved).area / traced.union(moved).area
+    return traced if fit < POOR_FIT else None
 
 
 def _seen(xy: np.ndarray, label: np.ndarray, building) -> float:

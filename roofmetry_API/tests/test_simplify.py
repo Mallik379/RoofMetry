@@ -97,3 +97,21 @@ def test_faces_that_overlap_are_left_alone():
     ]
     assert simplify(faces) == faces
     assert simplify([]) == []
+
+
+def test_a_sliver_does_not_stop_the_cleaning():
+    """A face that crosses itself by a hair, and a gap as thin: both on real roofs."""
+    ridge = jagged()
+    north = [(0, 0), (12, 0), (12.001, -0.001), (12.001, 0.001), (12, 0), (20, 0)]
+    south = [(x, y + 0.002) if x == 10 else (x, y) for x, y in ridge]
+    faces = [face("N", *north, *ridge[::-1]), face("S", *south, (20, 10), (0, 10))]
+    assert not Polygon(faces[0]["corners"]).is_valid
+    after = shapes(simplify(faces, mend=True))
+    assert [len(s.exterior.coords) - 1 for s in after] == [4, 4]
+    assert all(s.is_valid for s in after) and shapely.coverage_is_valid(after)
+    assert sum(s.area for s in after) == pytest.approx(200, abs=0.05)
+
+
+def test_faces_that_really_overlap_are_left_alone():
+    faces = [face("A", (0, 0), (6, 0), (6, 5), (0, 5)), face("B", (4, 0), (9, 0), (9, 5), (4, 5))]
+    assert simplify(faces) == faces and simplify(faces, mend=True) == faces

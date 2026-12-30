@@ -19,13 +19,18 @@ NARROW_M = 1.0  # a strip narrower than this is no roof face
 STRAIGHT_M = 1.2  # a border bends only where it is further from a straight line
 SAME_CORNER_M = 0.6  # corners closer together than this are one, where that is possible
 ON_LINE_M = 0.01
+SLIVER_M2 = 0.05  # faces may overlap this much by rounding
 
 Face = dict[str, Any]
 
 
-def simplify(faces: list[Face]) -> list[Face]:
-    """The same roof with small faces joined to their neighbours and straight borders."""
-    shapes = _sharing_borders([Polygon(f["corners"]) for f in faces])
+def simplify(faces: list[Face], mend: bool = False) -> list[Face]:
+    """The same roof with small faces joined to their neighbours and straight borders.
+
+    Faces that do not fit together exactly are left alone, unless `mend` allows to repair
+    slivers between them first."""
+    outlines = [Polygon(f["corners"]) for f in faces]
+    shapes = _mended(outlines) if mend else _sharing_borders(outlines)
     if shapes is None:
         return faces
     kept = _join_small(shapes)
@@ -49,8 +54,56 @@ def _sharing_borders(shapes: list[Polygon]) -> list[Polygon] | None:
         if mine:
             owner.setdefault(mine[0], []).append(piece)
     out = [unary_union(owner.get(n, [])) for n in range(len(shapes))]
+    return _if_plain(out)
+
+
+def _if_plain(out: list) -> list[Polygon] | None:
     whole = all(isinstance(s, Polygon) and not s.is_empty and not s.interiors for s in out)
     return out if whole and shapely.coverage_is_valid(out) else None
+
+
+def _mended(shapes: list[Polygon]) -> list[Polygon] | None:
+    """The same after a repair. Slivers where
+    faces overlap, cross themselves or leave a gap go to a face beside them. None when the
+    faces do not make one plain roof even then: then nothing is changed."""
+    whole = [shapely.make_valid(s) for s in shapes]
+    pieces = list(polygonize(unary_union([s.boundary for s in shapes])))
+    owner: list[int | None] = []
+    for piece in pieces:
+        at = piece.representative_point()
+        mine = [n for n, s in enumerate(whole) if s.contains(at)]
+        if len(mine) > 1 and piece.area > SLIVER_M2:
+            return None
+        owner.append(mine[0] if len(mine) == 1 else None)
+    # Of a face in several parts the largest stays; the others are given away like slivers.
+    for n in range(len(shapes)):
+        parts = shapely.get_parts(
+            unary_union([p for p, o in zip(pieces, owner, strict=True) if o == n])
+        )
+        if len(parts) > 1:
+            largest = max(parts, key=lambda p: p.area)
+            for k, piece in enumerate(pieces):
+                if owner[k] == n and not largest.contains(piece.representative_point()):
+                    owner[k] = None
+    waiting = [
+        k for k, o in enumerate(owner)
+        if o is None and (pieces[k].area <= SMALL_M2)
+    ]  # fmt: skip
+    while waiting:
+        best = max(
+            ((pieces[k].boundary.intersection(pieces[m].boundary).length, -k, owner[m])
+             for k in waiting for m in range(len(pieces)) if owner[m] is not None),
+            default=(0.0, 0, None),
+        )  # fmt: skip
+        if best[0] <= 0:
+            break
+        owner[-best[1]] = best[2]
+        waiting.remove(-best[1])
+    out = [
+        unary_union([p for p, o in zip(pieces, owner, strict=True) if o == n])
+        for n in range(len(shapes))
+    ]
+    return _if_plain(out)
 
 
 def _join_small(shapes: list[Polygon]) -> list[int]:
@@ -100,9 +153,12 @@ def _straighten(shapes: list[Polygon]) -> list[Polygon]:
         if out[n] is not None:
             break
         out[n] = piece
-    # Straight lines may cross where many faces meet; then the borders stay as they were.
+    # Straight lines may cross where many faces meet. Then a gentler way, which never lets
+    # borders cross.
     if len(pieces) != len(shapes) or any(p is None or p.interiors for p in out):
-        out = shapes
+        out = list(shapely.coverage_simplify(shapes, STRAIGHT_M, simplify_boundary=False))
+        if any(not isinstance(p, Polygon) or p.is_empty or not p.is_valid for p in out):
+            out = shapes
     return _join_corners(_without_needless_corners(out))
 
 

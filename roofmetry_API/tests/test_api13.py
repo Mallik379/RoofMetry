@@ -2,24 +2,30 @@
 
 import json
 import socket
+from dataclasses import replace
 from datetime import date
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from shapely.affinity import rotate, translate
 from shapely.geometry import MultiPolygon, Polygon
 from shapely.ops import unary_union
 from sqlalchemy import text, update
 from sqlalchemy.orm import Session, sessionmaker
 
+import app.worker as worker_module
 from app.grid import grid_for
 from app.heights import Points, roof_from_heights
 from app.heights.engine import NO_FACES, NO_GROUND, NO_ROOF, TOO_THIN
 from app.heights.gps import flown
+from app.heights.planes import Plane
+from app.heights.shapes import _without_holes
 from app.heights.units import metres_per_unit
 from app.main import create_app
 from app.models import DEFAULT_COMPANY_ID, Location
 from app.projects import create_project
+from app.rating import realign
 from app.roof_heights import NO_SURVEY, UNKNOWN_UNITS, find_roof
 from app.sources import SourceDown
 from app.sources.lidar import KyFromAbove, Survey, Usgs3dep, height_sources, official_elevation
@@ -163,6 +169,51 @@ def test_without_a_map_outline_it_is_traced_from_the_points():
     assert roof.traced and len(roof.faces) == 2
     assert area(roof.faces) == pytest.approx(80, rel=0.1)
     assert [f.pitch12 for f in roof.faces] == pytest.approx([6, 6], abs=0.1)
+
+
+def surveyed(house, roof=gable, **kw) -> Points:
+    """Points of a survey that names buildings, as most do."""
+    points = scan(house, roof, **kw)
+    return Points(points.xyz, np.where(points.kind == 1, 6, points.kind), points.last)
+
+
+WRONG = Polygon([(-9, -2), (-3, -7), (0, -3), (3, -6), (5, 0), (3, 5), (0, 1), (-6, 4)])
+
+
+def test_a_map_outline_that_is_clearly_wrong_is_replaced():
+    house = rectangle(12, 8)
+    roof = roof_from_heights(surveyed(house, turn=20), WRONG)
+    assert roof.traced and roof.off_m == (0.0, 0.0) and len(roof.faces) == 2
+    true = rotate(house, 20, origin=(0, 0))
+    assert roof.outline.symmetric_difference(true).area < 0.08 * true.area
+    assert area(roof.faces) == pytest.approx(96, rel=0.06)
+
+
+@pytest.mark.parametrize(
+    ("map_outline", "why"),
+    [
+        (rectangle(12, 8), "it fits"),
+        (rectangle(13, 9), "a little too large"),
+        (translate(rectangle(12, 8), 1.5, -1), "only beside its place"),
+        (rectangle(6, 8), "one house of a pair: the points show both"),
+        (MultiPolygon([rectangle(12, 8), translate(rectangle(4, 4), 15, 0)]), "several parts"),
+    ],
+)
+def test_a_map_outline_is_kept_in_every_other_case(map_outline, why):
+    roof = roof_from_heights(surveyed(rectangle(12, 8)), map_outline)
+    assert roof.outline is None and not roof.traced, why
+
+
+def test_points_without_a_building_class_never_replace_the_map():
+    """They may just as well be a tree."""
+    assert roof_from_heights(scan(rectangle(12, 8), gable), WRONG).outline is None
+
+
+def test_a_hole_as_small_as_a_dot_does_not_stop_the_search():
+    dot = [(2, 2), (2.00001, 2), (2.00001, 2.00001)]
+    shape = Polygon([(0, 0), (10, 0), (10, 10), (0, 10)], [dot])
+    [whole] = _without_holes(shape, Plane(0.5, 0.0, 0.0))
+    assert not whole.interiors and whole.area == pytest.approx(100)
 
 
 def test_a_house_of_two_buildings():
@@ -558,6 +609,52 @@ def test_the_worker_stores_the_faces(client, engine, tmp_path, caplog):
     # Drawn on the photo at once, also when that is not a good one (API-14).
     assert body["revision"] == 1 and len(body["outline"]["sections"]) == 2
     assert "Secret" not in caplog.text
+
+
+def test_a_photo_is_laid_on_the_better_outline(client, engine, tmp_path, monkeypatch):
+    """Shifts found with a wrong map outline are found again."""
+    project_id = new_project(engine)
+    traced = rectangle(12, 9)
+    real = worker_module.find_roof
+
+    def with_outline(*args, **kw):
+        found = real(*args, **kw)
+        found.roof = replace(found.roof, outline=traced)
+        return found
+
+    seen = []
+
+    def spy(rating, gray, rings, *scale):
+        seen.append(rings)
+        return rating | {"shift_px": [7, -4]}
+
+    monkeypatch.setattr(worker_module, "find_roof", with_outline)
+    monkeypatch.setattr(worker_module, "realign", spy)
+    prepare(engine, tmp_path, good_kentucky())
+    [image] = client.get(f"/api/projects/{project_id}").json()["images"]
+    assert image["rating"]["shift_px"] == [7, -4]
+    [rings] = seen  # along the ridge too, not only the outer border
+    assert len(rings) == 2
+    size = sum(Polygon(r).area for r in rings) * grid_for(*CENTRE, HOUSE).m_per_px ** 2
+    assert size == pytest.approx(80, rel=0.03)
+
+
+def test_ridges_place_the_roof_where_trees_hide_the_border():
+    """The photo shows only ridge and hips, 12 pixels right of and 8 below the map."""
+    a, b, c, d, r, s = (100, 100), (340, 100), (340, 260), (100, 260), (180, 180), (260, 180)
+    faces = [np.array(f, float) for f in ((a, b, s, r), (b, c, s), (c, d, r, s), (d, a, r))]
+    # Every side has its own brightness, and goes on past the border: that is not to be seen.
+    y, x = np.mgrid[0:400, 0:480] + 0.5
+    x, y = x - 12, y - 8
+    side = np.argmin([y - 100, 340 - x, 260 - y, x - 100], axis=0)
+    leaves = np.random.default_rng(4).normal(0, 12, side.shape)
+    photo = (np.array([60, 120, 190, 140])[side] + leaves).clip(0, 255).astype(np.uint8)
+    before = {"shift_px": [-40, 0], "reasons": ["coarse", "not_aligned"], "score": 40}
+    after = realign(before, photo, faces, 0.05, 0.05)
+    assert after["shift_px"] == pytest.approx([12, 8], abs=2)
+    assert after["reasons"] == ["coarse"] and after["score"] == 40
+    empty = realign(before, np.full((400, 480), 90, np.uint8), faces, 0.05, 0.05)
+    assert empty["shift_px"] == [0, 0] and "not_aligned" in empty["reasons"]
 
 
 def test_no_heights_is_ready_with_a_sentence(client, engine, tmp_path):
