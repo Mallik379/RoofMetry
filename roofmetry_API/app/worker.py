@@ -45,6 +45,9 @@ ROUGH_NOTE = (
     "The aerial photo server for this area is not answering right now. Only a rough national "
     "photo is here."
 )
+NO_BETTER_NOTE = (
+    "There is no detailed aerial photo of this place. Only a rough national photo is here."
+)
 
 
 class StepFailed(Exception):
@@ -74,7 +77,7 @@ class Worker:
         self.today = today  # a photo's age counts in its rating
         self.height_sources = height_sources  # None: the heights step is left out
         self.elevation = elevation
-        self.rough = rough  # only asked when the sources of a place are down
+        self.rough = rough  # the last choice: only asked when no other source has a photo
 
     # --- the loop -----------------------------------------------------------------------
 
@@ -159,8 +162,9 @@ class Worker:
             today=self.today(),
         )
         note = collected.note()
-        if not collected.photos and collected.down and self.rough is not None:
-            collected.photos = collect_rough(
+        if not collected.photos and self.rough is not None:
+            no_better = not collected.down
+            last = collect_rough(
                 lon,
                 lat,
                 grid,
@@ -169,8 +173,13 @@ class Worker:
                 on_progress=lambda: self._heartbeat(project_id, attempt),
                 building=building,
                 today=self.today(),
+                no_better=no_better,
             )
-            note = ROUGH_NOTE
+            collected.photos = last.photos
+            collected.down += last.down
+            note = NO_BETTER_NOTE if no_better else ROUGH_NOTE
+            if not collected.photos:
+                note = None
         if not collected.photos and collected.down:
             # Never report a source that is down as "no photo here".
             raise StepFailed("The photo sources could not be reached right now. Try again later.")

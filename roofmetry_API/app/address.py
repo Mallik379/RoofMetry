@@ -2,7 +2,7 @@
 
 import re
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 
 import cv2
@@ -42,7 +42,9 @@ class Place:
 class QuickPhoto:
     jpeg: bytes
     attribution: str
-    rough: bool = False  # good enough to pick the building, not to measure
+    rough: bool = False  # good enough to pick the building and for a rough estimate
+    # Why there is only a rough one: "server_down" or "no_better". None for a good photo.
+    rough_because: str | None = None
 
 
 def has_house_number(text: str) -> bool:
@@ -69,7 +71,7 @@ class AddressFinder:
         self.geocoder = geocoder
         self.overture = overture
         self.photos = photos
-        self.rough = rough  # only asked while the source of the place is down
+        self.rough = rough  # the last choice: only asked when no other source has a photo
         self._good = lru_cache(maxsize=32)(self._photo)  # a source that is down is not kept
         self._backup = lru_cache(maxsize=32)(self._rough_photo)
 
@@ -116,18 +118,24 @@ class AddressFinder:
             return buildings.result(), photo.result()
 
     def photo(self, lon: float, lat: float) -> QuickPhoto | None:
-        """The quick photo; a rough one while the source of the place is down. None when no
-        source has one. PhotosDown when even the rough one cannot be had."""
+        """The quick photo: a good one first, the rough national one last. None when nobody
+        has one. PhotosDown when none was found but a source did not answer."""
+        down: PhotosDown | None = None
         try:
-            return self._good(lon, lat)
-        except PhotosDown:
-            try:
-                rough = self._backup(lon, lat)
-            except SourceDown:
-                rough = None
-            if rough is None:
-                raise
-            return rough
+            good = self._good(lon, lat)
+            if good is not None:
+                return good
+        except PhotosDown as error:
+            down = error
+        try:
+            rough = self._backup(lon, lat)
+        except SourceDown:
+            raise down or PhotosDown(self.rough) from None
+        if rough is not None:
+            return replace(rough, rough_because="server_down" if down else "no_better")
+        if down is not None:
+            raise down
+        return None
 
     def _rough_photo(self, lon: float, lat: float) -> QuickPhoto | None:
         if self.rough is None or not self.rough.covers(lon, lat):

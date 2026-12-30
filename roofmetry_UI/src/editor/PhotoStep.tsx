@@ -7,7 +7,7 @@ import { Dialog } from '../components/Dialog.tsx'
 import { MapsLink } from '../components/MapsLink.tsx'
 import { useEditor, useTool } from './context.ts'
 import { edgesOf } from './outline.ts'
-import { isClearest, isRough, pixelSize, reasonsOf, takenOf, visibleOf } from './photos.ts'
+import { isClearest, isLastChoice, isRough, pixelSize, reasonsOf, takenOf, visibleOf } from './photos.ts'
 import { PlainEdges } from './RoofLines.tsx'
 import { versionOf } from './useStore.ts'
 
@@ -26,6 +26,7 @@ export function PhotoStep() {
   const shown = images.find((i) => i.id === look) ?? inUse ?? images[0]!
   const decided = Object.values(outline.edge_notes).some((n) => n.review)
   const drawn = outline.sections.length > 0
+  const onlyRough = images.every(isRough)
   const pixel = shown.source_m_per_px ?? shown.m_per_px
 
   async function use() {
@@ -75,7 +76,7 @@ export function PhotoStep() {
       )}
       <h2>
         {!inUse
-          ? 'Choose a photo yourself'
+          ? onlyRough ? 'Only a rough photo was found' : 'Choose a photo yourself'
           : shown !== inUse
             ? `Looking at ${takenOf(shown)}`
             : isClearest(inUse, images) ? 'This photo shows the borders best' : 'The photo in use'}
@@ -83,7 +84,9 @@ export function PhotoStep() {
       <p className="soft">
         {inUse
           ? 'Click another photo to look at it. Nothing changes until you choose “Use this photo”.'
-          : 'The app picked none, because no photo shows the roof well enough. Below you see what is wrong with each.'}
+          : onlyRough
+            ? 'You can use it for a rough estimate, or upload your own photo for an exact measurement.'
+            : 'The app picked none, because no photo shows the roof well enough. Below you see what is wrong with each.'}
       </p>
       <fieldset className="photos" disabled={busy}>
         <legend className="hidden">Photos of this roof</legend>
@@ -128,7 +131,7 @@ export function PhotoStep() {
           Back to the photo in use
         </button>
       )}
-      {!inUse && images.every(isRough) && state.revision === 0 && (
+      {!inUse && onlyRough && !images.some(isLastChoice) && state.revision === 0 && (
         <button type="button" className="button plain wide" disabled={busy} onClick={() => void lookAgain()}>
           Look for better photos again
         </button>

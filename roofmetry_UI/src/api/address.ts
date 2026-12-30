@@ -25,8 +25,10 @@ export interface Nearby {
     width_px: number
     height_px: number
     attribution: string
-    /** Good enough to pick the building only: the photo server of the area is down. */
+    /** The coarse national photo, the last choice: for a rough estimate only. */
     rough: boolean
+    /** Why there is no better one. Only the first can change by trying again. */
+    rough_because: 'server_down' | 'no_better' | null
   } | null
   buildings: Building[]
   attribution: string

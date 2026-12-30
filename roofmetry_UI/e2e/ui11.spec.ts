@@ -104,7 +104,7 @@ test('a rough national photo is offered with a warning, and better ones can repl
   const id = await addressProject(page.request)
   await prepare(id, { photos_down: true, rough: true })
   await page.goto(`/projects/${id}`)
-  await expect(page.getByRole('heading', { name: 'Choose a photo yourself' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Only a rough photo was found' })).toBeVisible()
   await expect(page.getByText('Date not known')).toBeVisible()
   await expect(page.getByText('Good for a rough estimate only.')).toBeVisible()
   await expect(page.getByText('One pixel is 60 cm (24 in) on the roof.')).toBeVisible()
@@ -120,4 +120,20 @@ test('a rough national photo is offered with a warning, and better ones can repl
   await expect(page.getByText('Good for a rough estimate only.')).toBeVisible()
   await page.getByRole('button', { name: 'Results' }).click()
   await expect(page.getByText(/One pixel of the original photo is 60 cm/)).toBeVisible()
+})
+
+test('without a better photo the rough one is offered, without a useless "look again"', async ({
+  page, account: _,
+}) => {
+  const id = await addressProject(page.request)
+  await prepare(id, { photos: {}, rough: true })
+  await page.goto(`/projects/${id}`)
+  await expect(page.getByRole('heading', { name: 'Only a rough photo was found' })).toBeVisible()
+  await expect(page.getByText('There is no detailed aerial photo of this place.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Look for better photos again' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Upload your own photo or drawing' })).toBeVisible()
+  await page.screenshot({ path: 'test-results/ui11-last.png' })
+  await page.getByRole('button', { name: 'Use this photo' }).click()
+  await page.getByRole('button', { name: 'Next, check the drawing' }).click()
+  await expect(page.getByRole('button', { name: 'A 4 corners' })).toBeVisible()
 })

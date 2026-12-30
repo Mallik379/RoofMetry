@@ -390,7 +390,7 @@ def test_a_rough_photo_helps_while_the_source_is_down(client_for):
     state, national = PhotoService(down=True), PhotoService()
     client = client_for(photo=state, rough=national)
     photo = near(client).json()["photo"]
-    assert photo["rough"] is True
+    assert (photo["rough"], photo["rough_because"]) == (True, "server_down")
     assert client.get(photo["url"]).status_code == 200
     # A building without an outline can be clicked on it.
     assert create(client, building_id=None, x=600, y=600).status_code == 202
@@ -398,12 +398,22 @@ def test_a_rough_photo_helps_while_the_source_is_down(client_for):
     assert near(client).json()["photo"]["rough"] is False
 
 
-def test_the_rough_photo_is_only_for_a_source_that_is_down(client_for):
+def test_a_good_photo_comes_first_and_the_rough_one_last(client_for):
     national = PhotoService()
-    assert near(client_for(rough=national)).json()["photo"]["rough"] is False
-    nothing = client_for(photo=PhotoService(see_through=True), rough=national)
-    assert near(nothing).json()["photo"] is None
-    assert national.calls == []
+    photo = near(client_for(rough=national)).json()["photo"]
+    assert (photo["rough"], photo["rough_because"]) == (False, None)
+    assert national.calls == []  # not even asked
+    client = client_for(photo=PhotoService(see_through=True), rough=national)
+    photo = near(client).json()["photo"]
+    assert (photo["rough"], photo["rough_because"]) == (True, "no_better")
+    assert client.get(photo["url"]).status_code == 200
+
+
+def test_the_last_choice_down_is_never_no_photo(client_for):
+    nothing, down = PhotoService(see_through=True), PhotoService(down=True)
+    assert error(near(client_for(photo=nothing, rough=down))) == (503, "source_down")
+    empty = client_for(photo=nothing, rough=PhotoService(see_through=True))
+    assert near(empty).json()["photo"] is None
 
 
 @pytest.mark.parametrize("rough", [None, PhotoService(down=True), PhotoService(see_through=True)])

@@ -399,6 +399,13 @@
 - Compared on five real roofs. Gainesville: 32 sections and 372 edges became 20 and 68, without overlaps; still needs correcting. Farmington (Louisville): 11 faces became 8, clean, and now has a total area. The three Lexington roofs kept their sections. Total areas changed by at most 0.1%.
 - A larger limit (12 m2) was tried and refused: it removed a real porch roof and a real hip.
 
+### After UI-12: the rough photo is always the last choice
+- Asked for by the owner. Good photos of the state and county sources come first. When none of them has a photo, or they do not answer, the rough USGS photo is offered (before: only when a server was down). It is still never picked by itself.
+- `photo.rough_because` in `GET /api/address/buildings` says why: `server_down` or `no_better`. A project's photo carries `no_better_here` next to `rough`. The screens say which one it is, and offer "Look for better photos again" only where that can help.
+- When the last choice does not answer either, the answer stays `source_down`, never "no photo".
+- Two tests that stated the old rule were rewritten for the new one. API-10 and API-11 files: 109 pass. Browser tests UI-10 and UI-11: 11 pass.
+- Known: the area of a source is a box, so a place just across a state border can be told that the neighbour's server is down.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

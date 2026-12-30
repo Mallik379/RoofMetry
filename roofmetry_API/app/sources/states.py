@@ -124,11 +124,12 @@ FLORIDA = ImageServerSource(
 )
 
 # Covers the whole country, but it is coarse and does not say when a photo was taken. So it
-# is not in the list below. While the source of an area is down it helps to pick the
-# building, and a person may choose it for a rough estimate; it is never picked by itself.
+# is not in the list below. It is the last choice, when no source there has a photo or answers:
+# it helps to pick the building, and a person may choose it for a rough estimate. It is never
+# picked by itself.
 ROUGH_PHOTOS = ImageServerSource(
     name="usgs-naip-plus",
-    area="United States",
+    area="the United States",
     pixel_m=0.60,
     licence="Public domain",
     attribution="USGS The National Map",

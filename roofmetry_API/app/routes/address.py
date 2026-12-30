@@ -57,7 +57,8 @@ class PhotoOut(BaseModel):
     width_px: int
     height_px: int
     attribution: str
-    rough: bool  # for picking the building only; the source of the area is down
+    rough: bool  # the coarse national photo, the last choice
+    rough_because: Literal["server_down", "no_better"] | None
 
 
 class BuildingsOut(BaseModel):
@@ -156,6 +157,7 @@ def buildings(lon: Lon, lat: Lat, finder: Finder) -> BuildingsOut:
             height_px=PHOTO_PX,
             attribution=photo.attribution,
             rough=photo.rough,
+            rough_because=photo.rough_because,
         )
     return BuildingsOut(
         photo=photo_out,
