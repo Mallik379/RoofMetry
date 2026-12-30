@@ -361,6 +361,12 @@
 - `new_api_key` in `app/tokens.py` makes a key, its first 12 letters (to tell keys apart) and its hash. Only the last two are stored; 32 random characters stay unknown.
 - Done when: the plain key appears nowhere in the database - yes, the test searches every row of every table; an unknown scope is refused - yes.
 
+### DB-12: Credits, payments and partners
+- Migration `0012`: tables `credit_prices`, `credit_packs`, `plans`, `credit_ledger` (model `CreditEntry`), `subscriptions`, `payments`, `payment_accounts`, `payment_events`, `commissions`; the counter `receipt_numbers`, from 1001; partner columns on the company.
+- Nothing is for sale: there are no prices, packs or plans in the tables, and new ones start switched off.
+- Done when: the same payment event stored twice is refused - yes; the same purchase cannot add credits twice - yes, also when it arrives four times at once.
+- Closing a company keeps its payments and commissions. A partner that has commissions cannot be deleted; closing one has to be an own step (API-34, API-36).
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

@@ -14,6 +14,7 @@ from sqlalchemy import (
     Index,
     Integer,
     MetaData,
+    Sequence,
     Text,
     UniqueConstraint,
     func,
@@ -84,6 +85,7 @@ class Company(Base):
         CheckConstraint("length(name) BETWEEN 1 AND 120", name="companies_name_check"),
         CheckConstraint("brand_colour ~ '^#[0-9a-fA-F]{6}$'", name="companies_brand_colour_check"),
         CheckConstraint("length(contact) <= 200", name="companies_contact_check"),
+        CheckConstraint("commission_bp BETWEEN 0 AND 10000", name="companies_commission_bp_check"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -102,6 +104,10 @@ class Company(Base):
     customer_reports: Mapped[bool] = _flag()
     customer_payment: Mapped[bool] = _flag()
     auto_confirm: Mapped[bool] = _flag()
+    # Partners bring companies and get a share, in hundredths of a percent (DB-12).
+    is_partner: Mapped[bool] = _flag()
+    partner_id: Mapped[uuid.UUID | None] = _ref("companies.id", "SET NULL")
+    commission_bp: Mapped[int] = _count()
 
 
 class Project(Base):
@@ -713,4 +719,208 @@ class WebhookDelivery(Base):
     attempts: Mapped[int] = _count()
     run_after: Mapped[datetime] = _now()
     last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now()
+
+
+# --- DB-12: credits, payments and partners ------------------------------------------------
+# Money is a whole number in the smallest unit, such as cents, with its currency.
+
+receipt_numbers = Sequence("receipt_numbers", start=1001, metadata=Base.metadata)
+
+
+class CreditPrice(Base):
+    """What a product costs in credits. Without a company it is the list price, with one an
+    agreed price for that company."""
+
+    __tablename__ = "credit_prices"
+    __table_args__ = (
+        UniqueConstraint("company_id", "product", postgresql_nulls_not_distinct=True),
+        CheckConstraint(
+            "product IN ('roof', 'commercial', 'gutter', 'fascia', 'siding', 'drawing')",
+            name="credit_prices_product_check",
+        ),
+        CheckConstraint("credits >= 0", name="credit_prices_credits_check"),
+    )
+
+    id: Mapped[int] = _number()
+    company_id: Mapped[uuid.UUID | None] = _ref("companies.id")
+    product: Mapped[str] = mapped_column(Text, nullable=False)
+    credits: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class CreditPack(Base):
+    """Credits to buy once."""
+
+    __tablename__ = "credit_packs"
+    __table_args__ = (
+        CheckConstraint("credits > 0", name="credit_packs_credits_check"),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'", name="credit_packs_currency_check"),
+        CheckConstraint("amount_minor > 0", name="credit_packs_amount_minor_check"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    credits: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency: Mapped[str] = mapped_column(Text, nullable=False)
+    amount_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    active: Mapped[bool] = _flag()
+
+
+class Plan(Base):
+    """Credits every month or year."""
+
+    __tablename__ = "plans"
+    __table_args__ = (
+        CheckConstraint("period IN ('month', 'year')", name="plans_period_check"),
+        CheckConstraint("credits > 0", name="plans_credits_check"),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'", name="plans_currency_check"),
+        CheckConstraint("amount_minor > 0", name="plans_amount_minor_check"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    period: Mapped[str] = mapped_column(Text, nullable=False)
+    credits: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency: Mapped[str] = mapped_column(Text, nullable=False)
+    amount_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    stripe_price: Mapped[str | None] = mapped_column(Text)
+    razorpay_plan: Mapped[str | None] = mapped_column(Text)
+    active: Mapped[bool] = _flag()
+
+
+class CreditEntry(Base):
+    """One change of a company's credits. Rows are only added. The balance is their sum and
+    is stored nowhere else. The same reason and reference counts once."""
+
+    __tablename__ = "credit_ledger"
+    __table_args__ = (
+        UniqueConstraint("company_id", "reason", "ref"),
+        CheckConstraint("delta <> 0", name="credit_ledger_delta_check"),
+        CheckConstraint(
+            "reason IN ('purchase', 'measurement', 'returned', 'refund', 'grant')",
+            name="credit_ledger_reason_check",
+        ),
+    )
+
+    id: Mapped[int] = _number()
+    company_id: Mapped[uuid.UUID] = _ref("companies.id", nullable=False)
+    delta: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    ref: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = _now()
+
+
+class Subscription(Base):
+    """A company's plan. At most one is running."""
+
+    __tablename__ = "subscriptions"
+    __table_args__ = (
+        UniqueConstraint("provider", "provider_ref"),
+        CheckConstraint("provider IN ('stripe', 'razorpay')", name="subscriptions_provider_check"),
+        CheckConstraint(
+            "status IN ('pending', 'active', 'past_due', 'ended')",
+            name="subscriptions_status_check",
+        ),
+        Index(
+            "subscriptions_one_live",
+            "company_id",
+            unique=True,
+            postgresql_where=text("status IN ('active', 'past_due')"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    company_id: Mapped[uuid.UUID] = _ref("companies.id", nullable=False)
+    plan_id: Mapped[str] = mapped_column(Text, ForeignKey("plans.id"), nullable=False)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)
+    provider_ref: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = _words("pending")
+    ends_at_period_end: Mapped[bool] = _flag()
+    period_end: Mapped[datetime | None] = _time()
+    created_at: Mapped[datetime] = _now()
+
+
+class Payment(Base):
+    """Money received. `platform` is what companies pay us; `customer` goes straight to the
+    company's own account. A payment stays when its company is closed: the books need it."""
+
+    __tablename__ = "payments"
+    __table_args__ = (
+        UniqueConstraint("provider", "provider_ref"),
+        CheckConstraint("kind IN ('platform', 'customer')", name="payments_kind_check"),
+        CheckConstraint("provider IN ('stripe', 'razorpay')", name="payments_provider_check"),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'", name="payments_currency_check"),
+        CheckConstraint("amount_minor > 0", name="payments_amount_minor_check"),
+        CheckConstraint("credits >= 0", name="payments_credits_check"),
+        CheckConstraint(
+            "status IN ('pending', 'paid', 'failed', 'refunded')", name="payments_status_check"
+        ),
+        Index("payments_company", "company_id", text("created_at DESC")),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    company_id: Mapped[uuid.UUID | None] = _ref("companies.id", "SET NULL")
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)
+    provider_ref: Mapped[str | None] = mapped_column(Text)
+    subscription_id: Mapped[uuid.UUID | None] = _ref("subscriptions.id", "SET NULL")
+    request_id: Mapped[uuid.UUID | None] = _ref("requests.id", "SET NULL")
+    project_id: Mapped[uuid.UUID | None] = _ref("projects.id", "SET NULL")
+    currency: Mapped[str] = mapped_column(Text, nullable=False)
+    amount_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    credits: Mapped[int] = _count()
+    status: Mapped[str] = _words("pending")
+    # Taken from `receipt_numbers` when the money has arrived.
+    receipt_no: Mapped[int | None] = mapped_column(BigInteger, unique=True)
+    created_at: Mapped[datetime] = _now()
+    paid_at: Mapped[datetime | None] = _time()
+
+
+class PaymentAccount(Base):
+    """A company's own account, where its customers' payments go."""
+
+    __tablename__ = "payment_accounts"
+    __table_args__ = (
+        UniqueConstraint("provider", "account_ref"),
+        CheckConstraint(
+            "provider IN ('stripe', 'razorpay')", name="payment_accounts_provider_check"
+        ),
+    )
+
+    company_id: Mapped[uuid.UUID] = _ref("companies.id", primary_key=True)
+    provider: Mapped[str] = mapped_column(Text, primary_key=True)
+    account_ref: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class PaymentEvent(Base):
+    """A message from a payment provider. They send some twice; each is stored once."""
+
+    __tablename__ = "payment_events"
+
+    provider: Mapped[str] = mapped_column(Text, primary_key=True)
+    event_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    type: Mapped[str] = mapped_column(Text, nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    outcome: Mapped[str | None] = mapped_column(Text)
+    received_at: Mapped[datetime] = _now()
+
+
+class Commission(Base):
+    """A partner's share of one payment."""
+
+    __tablename__ = "commissions"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('due', 'settled', 'reversed', 'owed_back')",
+            name="commissions_status_check",
+        ),
+    )
+
+    payment_id: Mapped[uuid.UUID] = _ref("payments.id", None, primary_key=True)
+    partner_id: Mapped[uuid.UUID] = _ref("companies.id", None, nullable=False)
+    company_id: Mapped[uuid.UUID | None] = _ref("companies.id", "SET NULL")
+    currency: Mapped[str] = mapped_column(Text, nullable=False)
+    basis_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    rate_bp: Mapped[int] = mapped_column(Integer, nullable=False)
+    amount_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = _words("due")
     created_at: Mapped[datetime] = _now()
