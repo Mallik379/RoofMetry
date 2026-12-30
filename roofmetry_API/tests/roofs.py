@@ -70,6 +70,39 @@ WING = {
     "area": 125.22,
 }
 
+# An L-shaped house, 8 m deep in both legs, with a hip at every end.
+L_HIP = {
+    "corners": {
+        "nw": (0, 0),
+        "ne": (16, 0),
+        "e": (16, 8),
+        "in": (8, 8),
+        "s": (8, 16),
+        "sw": (0, 16),
+        "r0": (4, 4),
+        "r_e": (12, 4),
+        "r_s": (4, 12),
+    },
+    "sections": {
+        "N": ["nw", "ne", "r_e", "r0"],
+        "E": ["ne", "e", "r_e"],
+        "SI": ["e", "in", "r0", "r_e"],
+        "EI": ["in", "s", "r_s", "r0"],
+        "S": ["s", "sw", "r_s"],
+        "W": ["sw", "nw", "r0", "r_s"],
+    },
+    "low_edges": {
+        "N": ["nw", "ne"],
+        "E": ["ne", "e"],
+        "SI": ["e", "in"],
+        "EI": ["in", "s"],
+        "S": ["s", "sw"],
+        "W": ["sw", "nw"],
+    },
+    "plan": 192.0,
+    "area": 214.66,
+}
+
 ROOFS = {"gable": GABLE, "hip": HIP, "wing": WING}
 
 

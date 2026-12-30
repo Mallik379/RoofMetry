@@ -247,6 +247,8 @@ def waste_levels(chosen: float) -> list[float]:
 
 
 class Pages:
+    title = "ROOF REPORT"
+
     def __init__(self, facts: ReportFacts) -> None:
         self.f = facts
         self.file = io.BytesIO()
@@ -397,6 +399,16 @@ class Pages:
     def contents(self) -> list[str]:
         return [name for name, _ in self.steps()]
 
+    def cover_numbers(self) -> list[tuple[str, str]]:
+        f, total = self.f, self.f.result.totals.area_m2
+        main = max(by_pitch(f.result), key=lambda p: p[1])[0]
+        unit = "sq ft" if f.units == "ft" else "m²"
+        return [
+            ("Total roof area", f"{area_number(total, f.units)} {unit}"),
+            ("Squares", squares(total)),
+            ("Main pitch", f"{main}:12"),
+        ]
+
     def cover(self) -> None:
         f, c = self.f, self.c
         if f.logo:
@@ -422,7 +434,7 @@ class Pages:
         self.text(MARGIN, HEIGHT - 142, f"Report {f.version}, {f.made_at:%A}, {day(f.made_at)}", 11)
         c.setFillColor(self.brand)
         c.rect(0, HEIGHT - 212, 480, 56, stroke=0, fill=1)
-        self.text(MARGIN, HEIGHT - 196, "ROOF REPORT", 33, BOLD, self.on_brand)
+        self.text(MARGIN, HEIGHT - 196, self.title, 33, BOLD, self.on_brand)
 
         y = HEIGHT - 246
         self.text(MARGIN, y, "Contents", 11, BOLD)
@@ -430,16 +442,9 @@ class Pages:
             y -= 17
             self.text(MARGIN, y, name, 10)
             self.text(232, y, f"Page {i}", 10, align="right")
-        total = f.result.totals.area_m2
-        main = max(by_pitch(f.result), key=lambda p: p[1])[0]
-        unit = "sq ft" if f.units == "ft" else "m²"
         y = 158
-        for name, words in (
-            ("Total roof area", f"{area_number(total, f.units)} {unit}"),
-            ("Squares", squares(total)),
-            ("Main pitch", f"{main}:12"),
-        ):
-            self.text(MARGIN, y, name, 10, colour=SOFT)
+        for name, words in self.cover_numbers():
+            self.text(MARGIN, y, name, 10, colour=SOFT, room=100)
             self.text(232, y, words, 14, BOLD, align="right")
             y -= 24
 

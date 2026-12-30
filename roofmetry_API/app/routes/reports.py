@@ -19,12 +19,24 @@ from app.exports import Exported, as_csv, as_dxf, as_geojson, as_json
 from app.grid import grid_for
 from app.materials import MaterialSettings
 from app.measuring import selected_image, working_key
-from app.models import Company, Image, Location, Measurement, Outline, Project, Report, SidePhoto
+from app.models import (
+    Company,
+    Image,
+    Location,
+    Measurement,
+    Outline,
+    Project,
+    Report,
+    SidePhoto,
+    Takeoff,
+)
 from app.photos import ROUGH
 from app.projects import get_project
+from app.reports.product import product_pdf
 from app.reports.roof import OlderPhoto, ReportFacts, SideView, plain, roof_pdf
 from app.site_checks import for_report
 from app.storage import LocalStorage
+from app.takeoffs import PRODUCTS
 from app.uploads import sha256
 
 log = logging.getLogger(__name__)
@@ -35,7 +47,7 @@ CompanyId = Annotated[uuid.UUID, Depends(current_company_id)]
 
 
 class ReportRequest(BaseModel):
-    product: Literal["roof"] = "roof"
+    product: Literal["roof", "gutter"] = "roof"
     # Who it is for: name, phone, email. Left out keeps what was given before.
     customer: str | None = Field(default=None, max_length=200)
 
@@ -128,6 +140,18 @@ def make_report(
             "changed_since_confirmed",
             "The roof was changed after it was confirmed. Confirm it again, then make the report.",
         )
+    takeoff = None
+    if body.product != "roof":
+        takeoff = db.execute(
+            select(Takeoff).where(
+                Takeoff.measurement_id == measured.id, Takeoff.product == body.product
+            )
+        ).scalar_one_or_none()
+        if takeoff is None:
+            raise ApiError(409, "takeoff_missing", "Calculate this product first, then print it.")
+        blockers = [i for i in takeoff.result.get("issues", []) if i["level"] == "blocker"]
+        if blockers:
+            raise ApiError(409, "not_ready", " ".join(i["message"] for i in blockers))
     if body.customer is not None:
         project.customer_name = body.customer.strip()
     image = selected_image(db, project.id)
@@ -141,38 +165,40 @@ def make_report(
     ).scalar_one()
     version = (last or 0) + 1
     try:
-        data = roof_pdf(
-            ReportFacts(
-                company=company.name,
-                contact=company.contact,
-                colour=company.brand_colour,
-                logo=storage.get(company.logo_key) if company.logo_key else None,
-                customer=project.customer_name,
-                address=project.address or project.name,
-                units=project.display_units,
-                version=version,
-                made_at=now,
-                measurement_version=measured.version,
-                confirmed_at=measured.created_at,
-                automatic=measured.automatic,
-                outline=OutlineShape.model_validate(measured.outline),
-                result=Result.model_validate(measured.result),
-                source=measured.source,
-                source_kind=image.source_kind,
-                picture=storage.get(working_key(image)),
-                side_views=tuple(
-                    SideView(s.side, storage.get(s.storage_key), s.taken_on) for s in sides
-                ),
-                materials=MaterialSettings.model_validate(company.materials),
-                older=_older(db, storage, image),
-                checks=for_report(
-                    db,
-                    project.id,
-                    OutlineShape.model_validate(measured.outline),
-                    Result.model_validate(measured.result),
-                ),
-            )
+        facts = ReportFacts(
+            company=company.name,
+            contact=company.contact,
+            colour=company.brand_colour,
+            logo=storage.get(company.logo_key) if company.logo_key else None,
+            customer=project.customer_name,
+            address=project.address or project.name,
+            units=project.display_units,
+            version=version,
+            made_at=now,
+            measurement_version=measured.version,
+            confirmed_at=measured.created_at,
+            automatic=measured.automatic,
+            outline=OutlineShape.model_validate(measured.outline),
+            result=Result.model_validate(measured.result),
+            source=measured.source,
+            source_kind=image.source_kind,
+            picture=storage.get(working_key(image)),
+            side_views=tuple(
+                SideView(s.side, storage.get(s.storage_key), s.taken_on) for s in sides
+            ),
+            materials=MaterialSettings.model_validate(company.materials),
+            older=_older(db, storage, image),
+            checks=for_report(
+                db,
+                project.id,
+                OutlineShape.model_validate(measured.outline),
+                Result.model_validate(measured.result),
+            ),
         )
+        if body.product == "roof":
+            data = roof_pdf(facts)
+        else:
+            data = product_pdf(facts, body.product, takeoff.result)
     except FileNotFoundError:
         db.rollback()
         raise ApiError(
@@ -237,7 +263,7 @@ def download(report_id: uuid.UUID, db: Db, storage: Storage, company_id: Company
         data = storage.get(report.storage_key)
     except FileNotFoundError:
         raise ApiError(404, "file_missing", "The file of this report is missing.") from None
-    return _file(project, data, "application/pdf", f"Roof Report {report.version}.pdf")
+    return _file(project, data, "application/pdf", f"{TITLES[report.product]} {report.version}.pdf")
 
 
 def _file(project: Project, data: bytes, media_type: str, ending: str) -> Response:
@@ -253,6 +279,8 @@ def _file(project: Project, data: bytes, media_type: str, ending: str) -> Respon
         },
     )
 
+
+TITLES = {"roof": "Roof Report"} | {k: p.title.title() for k, p in PRODUCTS.items()}
 
 KINDS = {
     "json": "application/json",

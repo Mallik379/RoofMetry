@@ -85,6 +85,8 @@ def project_calls(project_id, image_id):
             f"{root}/checked-values",
             json={"key": "total_area", "value": 1, "unit": "m2", "note": "with a tape"},
         ),
+        ("get", "/takeoffs/{product}"): lambda c: c.get(f"{root}/takeoffs/gutter"),
+        ("put", "/takeoffs/{product}"): lambda c: c.put(f"{root}/takeoffs/gutter", json={}),
         ("get", "/side-photos"): lambda c: c.get(f"{root}/side-photos"),
         ("get", "/side-photos/{side}"): lambda c: c.get(f"{root}/side-photos/north"),
         ("delete", "/side-photos/{side}"): lambda c: c.delete(f"{root}/side-photos/north"),
@@ -166,7 +168,11 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
             url = path
             for name in ("project_id", "report_id", "user_id", "invite_id"):
                 url = url.replace(f"{{{name}}}", str(uuid.uuid4()))
-            url = url.replace("{side}", "north").replace("{kind}", "json")
+            url = (
+                url.replace("{side}", "north")
+                .replace("{kind}", "json")
+                .replace("{product}", "gutter")
+            )
             assert "{" not in url
             for client in (browser(), browser()):
                 answer = client.request(method, url)

@@ -502,6 +502,13 @@
 - Done when: a photo with a location in it no longer has one after the upload - yes (first part).
 - Not tried with real surveys of one real house yet, only with made-up points.
 
+### API-20: extra products, and gutters
+- `app/takeoffs/`: one module per product, one result shape (`lines`, `drawing`, `issues`). Lines are in metres, square metres or pieces; the UI and the PDF turn them into the project's units. `PUT` and `GET /api/projects/{id}/takeoffs/{product}`. Confirming the roof again works every product out again with the same options; the old result stays with the old roof.
+- Gutters: `ft_per_downspout` (10 to 80), `rainfall_in_per_hr`, `downspout` (`2x3` or `3x4`), and `downspouts`: `null` for the app's proposal, or a list of `{edge, t}` from a person. When a border is gone, its downspout is dropped with the warning `downspout_lost`.
+- A section without an eave of its own gives its water to the section below. Eaves that meet on the photo but lie more than 0.3 m apart in height are two runs.
+- Its own PDF: cover, drawing, quantities, how it was measured. `POST /reports` with `{"product": "gutter"}`.
+- Done when: test roof two runs, 65.6 ft, 4 end caps, 2 downspouts, 4 at 20 in/hr - yes. L-shaped hip roof one closed run, 1 inside and 5 outside corners, no end caps - yes, also turned and mirrored.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

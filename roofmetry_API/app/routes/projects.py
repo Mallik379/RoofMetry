@@ -30,6 +30,8 @@ from app.measuring import (
 )
 from app.models import Image, Location, Measurement, Outline, Project
 from app.photos import NO_BETTER, ROUGH
+from app.product_takeoffs import again as products_again
+from app.product_takeoffs import newest_roof
 from app.projects import create_project, get_project, save_outline
 from app.scanner import Scan, read_upload
 from app.site_checks import checked_edges
@@ -719,6 +721,7 @@ def confirm(
         source=based_on(outline, image, location),
         confirmed_by=user.id,
     )
+    before = newest_roof(db, project.id)
     db.add(row)
     log_action(
         db,
@@ -732,6 +735,8 @@ def confirm(
     project.status = "confirmed"
     project.updated_at = func.now()
     try:
+        db.flush()
+        products_again(db, before, row)
         db.commit()
     except IntegrityError:
         # Another confirm of this revision got there first (the lock makes this rare);

@@ -22,6 +22,7 @@ from app.routes import (
     projects,
     reports,
     side_photos,
+    takeoffs,
     team,
 )
 from app.scanner import Scan, scanner_from
@@ -68,6 +69,7 @@ def create_app(
     app.include_router(reports.router, dependencies=team_only)
     app.include_router(side_photos.router, dependencies=team_only)
     app.include_router(checked_values.router, dependencies=team_only)
+    app.include_router(takeoffs.router, dependencies=team_only)
     return app
 
 
