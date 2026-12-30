@@ -414,6 +414,12 @@
 - Tests of the old rule ("a person must choose") were rewritten for the new one. API: the full set gave 888 passed and 2 that listed the exact fields of the answers; after adding the new fields both files pass. Unit 103, browser UI-10 to UI-12 pass.
 - Projects prepared earlier keep the old choice until "Use this photo" is clicked.
 
+### After UI-12: the national photo in its full detail
+- Found by the owner on 6731 NW 81 Blvd: the photo was blurrier than needed. The app asked the national service for 60 cm per pixel everywhere, but in Florida it has 30 cm.
+- `find_detail` in `app/sources/arcgis.py`: ask for 30 cm as original pixels, count how often they repeat, and state the detail that is really there. Live on 2026-12-30: Gainesville 0.3 m, Denver 0.6 m.
+- It is still marked as rough and still the last choice. Files test_api10 and test_api11_sources: 93 pass. The full set was not run again.
+- Projects that already have the old photo keep it. A new project gets the sharper one.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

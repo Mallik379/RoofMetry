@@ -90,10 +90,23 @@ def is_empty(covered: np.ndarray) -> bool:
     return bool(covered[h // 4 : h - h // 4, w // 4 : w - w // 4].mean() < 0.5)
 
 
+def repeated(rgb: np.ndarray) -> int:
+    """How many pixels in a row show one pixel of the original photo (1: it is as fine as
+    the picture). Counted from neighbours that are exactly equal."""
+    a = rgb.astype(np.int16)
+    along = [np.abs(np.diff(a, axis=axis)).sum(axis=2) > 0 for axis in (0, 1)]
+    changes = min(float(x.mean()) for x in along)
+    # Rounded down, unless it is very near: rather keep a little too much than lose detail.
+    return max(1, int(1 / max(changes, 0.25) + 0.25))
+
+
 @dataclass
 class ImageServerSource(PhotoSource):
     root: str = ""  # the address in front of every layer's path
     layers: tuple[Layer, ...] = ()
+    # The detail differs by place and the service does not say it: ask for the finest, as
+    # original pixels, and see how fine they are.
+    find_detail: bool = False
     get: Callable[..., tuple[bytes, str]] = field(default=http.get, repr=False)
 
     # --- which photos are there ---------------------------------------------------------
@@ -172,6 +185,17 @@ class ImageServerSource(PhotoSource):
         if is_empty(covered):
             return None
         rgb = cv2.cvtColor(picture[:, :, :3], cv2.COLOR_BGR2RGB)
+        times = repeated(rgb) if self.find_detail else 1
+        if times > 1:  # the original is coarser: do not claim more than it has
+            size = math.ceil(width / times), math.ceil(height / times)
+            full = cv2.copyMakeBorder(
+                rgb, 0, size[1] * times - height, 0, size[0] * times - width, cv2.BORDER_REPLICATE
+            )
+            rgb = cv2.resize(full, size, interpolation=cv2.INTER_AREA)
+            covered = (
+                cv2.resize(covered.astype(np.uint8), size, interpolation=cv2.INTER_NEAREST) > 0
+            )
+            step *= times
         return GeoImage(rgb, layer.crs, (step, 0.0, left, 0.0, -step, top), covered)
 
     def infrared(self, found: PhotoFound, grid: Grid, photo: GeoImage) -> np.ndarray | None:
@@ -216,8 +240,11 @@ class ImageServerSource(PhotoSource):
             "imageSR": wkid,
             "size": f"{width},{height}",
             "bandIds": bands,
-            "interpolation": "RSP_BilinearInterpolation",
-            "format": "jpgpng",  # a PNG with see-through pixels where there is no photo
+            "interpolation": "RSP_NearestNeighbor"
+            if self.find_detail
+            else "RSP_BilinearInterpolation",
+            # A PNG with see-through pixels where there is no photo.
+            "format": "png32" if self.find_detail else "jpgpng",
             "compressionQuality": "95",
             "f": "image",
         }

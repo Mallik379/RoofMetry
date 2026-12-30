@@ -130,13 +130,14 @@ FLORIDA = ImageServerSource(
 ROUGH_PHOTOS = ImageServerSource(
     name="usgs-naip-plus",
     area="the United States",
-    pixel_m=0.60,
+    pixel_m=0.30,  # in some states; 0.60 or coarser in others
     licence="Public domain",
     attribution="USGS The National Map",
     bounds=(-125.0, 24.4, -66.9, 49.5),
     root="https://imagery.nationalmap.gov/arcgis/rest/services",
+    find_detail=True,
     # The years are never shown or stored.
-    layers=(Layer("USGSNAIPPlus", "EPSG:3857", 0.60, "National", whole_years(2010, 2026)),),
+    layers=(Layer("USGSNAIPPlus", "EPSG:3857", 0.30, "National", whole_years(2010, 2026)),),
 )
 
 PHOTO_SOURCES: list[PhotoSource] = [
