@@ -116,7 +116,7 @@ function PickBuilding({ place, nearby, name, units, photo, start }: Picking & {
             <p>
               <span className="strong">This is only a rough photo.</span> The photo server for this
               area is not answering right now. This photo is good enough to pick the building, but
-              not to measure it. The app looks for better ones next.
+              only for a rough estimate of its roof. The app looks for better ones next.
             </p>
             <Link
               to="/projects/new"

@@ -97,3 +97,27 @@ test('the scale from the map can be checked with a known length', async ({ page,
   await page.getByRole('button', { name: 'Back to the photo' }).click()
   await expect(page.getByRole('heading', { name: 'This photo shows the borders best' })).toBeVisible()
 })
+
+test('a rough national photo is offered with a warning, and better ones can replace it', async ({
+  page, account: _,
+}) => {
+  const id = await addressProject(page.request)
+  await prepare(id, { photos_down: true, rough: true })
+  await page.goto(`/projects/${id}`)
+  await expect(page.getByRole('heading', { name: 'Choose a photo yourself' })).toBeVisible()
+  await expect(page.getByText('Date not known')).toBeVisible()
+  await expect(page.getByText('Good for a rough estimate only.')).toBeVisible()
+  await expect(page.getByText('One pixel is 60 cm (24 in) on the roof.')).toBeVisible()
+  await expect(page.getByText('Only a rough national photo is here.')).toBeVisible()
+  await page.screenshot({ path: 'test-results/ui11-rough.png' })
+
+  // Still down: the rough photo is there again. Then a person draws on it.
+  await page.getByRole('button', { name: 'Look for better photos again' }).click()
+  await expect(page.getByText('waiting for its turn')).toBeVisible()
+  await prepare(id, { photos_down: true, rough: true })
+  await page.getByRole('button', { name: 'Use this photo' }).click()
+  await expect(page.getByRole('button', { name: 'Look for better photos again' })).toHaveCount(0)
+  await expect(page.getByText('Good for a rough estimate only.')).toBeVisible()
+  await page.getByRole('button', { name: 'Results' }).click()
+  await expect(page.getByText(/One pixel of the original photo is 60 cm/)).toBeVisible()
+})

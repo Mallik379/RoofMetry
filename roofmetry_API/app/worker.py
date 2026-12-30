@@ -28,12 +28,12 @@ from app.engine import Outline as OutlineShape
 from app.grid import grid_for
 from app.measuring import automatic_drawing, measure_on, selected_image
 from app.models import Image, Location, Outline, Project
-from app.photos import WAITS_S, collect, png_quality
+from app.photos import ROUGH, WAITS_S, collect, collect_rough, png_quality
 from app.preparation import claim_next_location
 from app.projects import save_outline
 from app.roof_heights import find_roof
 from app.settings import get_settings
-from app.sources import PHOTO_SOURCES, PhotoSource
+from app.sources import PHOTO_SOURCES, ROUGH_PHOTOS, PhotoSource
 from app.sources.lidar import HeightSource, height_sources, official_elevation
 from app.storage import LocalStorage
 
@@ -41,6 +41,10 @@ log = logging.getLogger("app.worker")
 
 STEPS = ("photos", "heights", "drawing")
 IDLE_SLEEP_S = 2.0
+ROUGH_NOTE = (
+    "The aerial photo server for this area is not answering right now. Only a rough national "
+    "photo is here."
+)
 
 
 class StepFailed(Exception):
@@ -61,6 +65,7 @@ class Worker:
         today: Callable[[], date] = date.today,
         height_sources: list[HeightSource] | None = None,
         elevation: Callable[[float, float], float | None] = official_elevation,
+        rough: PhotoSource | None = None,
     ) -> None:
         self.sessions = sessions
         self.storage = storage
@@ -69,6 +74,7 @@ class Worker:
         self.today = today  # a photo's age counts in its rating
         self.height_sources = height_sources  # None: the heights step is left out
         self.elevation = elevation
+        self.rough = rough  # only asked when the sources of a place are down
 
     # --- the loop -----------------------------------------------------------------------
 
@@ -152,6 +158,19 @@ class Worker:
             building=building,
             today=self.today(),
         )
+        note = collected.note()
+        if not collected.photos and collected.down and self.rough is not None:
+            collected.photos = collect_rough(
+                lon,
+                lat,
+                grid,
+                self.rough,
+                self.waits,
+                on_progress=lambda: self._heartbeat(project_id, attempt),
+                building=building,
+                today=self.today(),
+            )
+            note = ROUGH_NOTE
         if not collected.photos and collected.down:
             # Never report a source that is down as "no photo here".
             raise StepFailed("The photo sources could not be reached right now. Try again later.")
@@ -163,6 +182,7 @@ class Worker:
         with self.sessions() as s:
             self._mine(s, project_id, attempt)
             for n, photo in enumerate(collected.photos):
+                dated = ROUGH not in photo.rating.reasons
                 s.add(
                     Image(
                         id=photo.image_id,
@@ -181,11 +201,11 @@ class Worker:
                         source_m_per_px=photo.source_m_per_px,
                         provider=photo.source.name,
                         attribution=photo.source.attribution,
-                        captured_from=photo.found.captured_from,
-                        captured_to=photo.found.captured_to,
+                        captured_from=photo.found.captured_from if dated else None,
+                        captured_to=photo.found.captured_to if dated else None,
                     )
                 )
-            note = collected.note() or had_note
+            note = note or had_note
             location = s.get(Location, project_id)
             location.prep_step, location.prep_error = next_step, note
             s.commit()
@@ -309,6 +329,7 @@ def main(argv: list[str] | None = None) -> None:
         LocalStorage(settings.STORAGE_DIR),
         load_sources(args.sources) if args.sources else PHOTO_SOURCES,
         height_sources=None if args.sources else height_sources(settings.STORAGE_DIR),
+        rough=None if args.sources else ROUGH_PHOTOS,
     )
     log.info("worker started with %d photo sources", len(worker.sources))
     try:

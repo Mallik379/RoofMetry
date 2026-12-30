@@ -388,6 +388,11 @@
 - When the rough photo cannot be had either, the message names the server that is down and the page offers the upload. The page of a failed preparation offers it too when there are no photos.
 - Florida's server was still down on 2026-12-30, on all three of its published addresses. A real address in Gainesville now gets as far as picking the building; its photos for measuring still wait for that server.
 
+### After UI-12: a rough national photo for an estimate
+- When the photo sources of a place are down, the worker stores the USGS photo with the reason `rough` and without dates. It is never picked by itself. The Photo step warns that it is good for a rough estimate only; Results warns about its coarse pixels. This replaces the earlier rule that it is only used for picking the building.
+- "Look for better photos again" (`POST /prepare`) replaces it, as long as nothing was drawn on it.
+- Tried on a real address in Gainesville: photo in 22 s, roof heights (USGS 2019) in about 2 minutes. The automatic drawing came out badly: 32 jagged sections, because the roof has dormers and many small faces. It needs redrawing by hand.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

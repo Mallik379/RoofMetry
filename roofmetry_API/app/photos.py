@@ -5,7 +5,7 @@ import logging
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 import cv2
@@ -21,6 +21,7 @@ log = logging.getLogger(__name__)
 MAX_PHOTOS = 6
 TRIES = 3  # a source that is down is asked this many times
 GIVE_UP_AFTER = 2  # photos of one source that failed; the rest of it is not asked
+ROUGH = "rough"  # the reason that marks a coarse national photo
 WAITS_S = (2.0, 8.0)  # pauses between the tries
 
 
@@ -136,6 +137,25 @@ def collect(
         )
         on_progress()
     return out
+
+
+def collect_rough(
+    lon: float,
+    lat: float,
+    grid: Grid,
+    source: PhotoSource,
+    waits: tuple[float, ...] = WAITS_S,
+    on_progress: Callable[[], None] = lambda: None,
+    building: dict | None = None,
+    today: date | None = None,
+) -> list[CollectedPhoto]:
+    """The coarse photo for an estimate, while the source of the place is down. It is never
+    usable, so only a person can choose it, and its age is not known."""
+    photos = collect(lon, lat, grid, [source], waits, on_progress, building, today).photos
+    for photo in photos:
+        reasons = [r for r in photo.rating.reasons if r not in ("coarse", "old")]
+        photo.rating = replace(photo.rating, usable=False, reasons=[ROUGH, *reasons])
+    return photos
 
 
 def png_quality(png: bytes) -> dict:

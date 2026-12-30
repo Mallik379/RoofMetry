@@ -28,6 +28,7 @@ from app.measuring import (
     working_key,
 )
 from app.models import Image, Location, Measurement, Outline, Project
+from app.photos import ROUGH
 from app.projects import create_project, get_project, save_outline
 from app.storage import LocalStorage
 from app.uploads import MAX_BYTES, UploadRefused, detect_kind, make_working_image, sha256
@@ -712,7 +713,7 @@ def confirm(
 @router.post(
     "/{project_id}/prepare",
     status_code=202,
-    summary="Prepare an address project again, after a failure",
+    summary="Prepare an address project again, after a failure or with only a rough photo",
 )
 def prepare_again(project_id: uuid.UUID, db: Db, company_id: CompanyId) -> ProjectDetail:
     project = get_project(db, company_id, project_id, for_update=True)
@@ -725,9 +726,14 @@ def prepare_again(project_id: uuid.UUID, db: Db, company_id: CompanyId) -> Proje
         )
     if location.prep_status in ("queued", "running"):
         raise ApiError(409, "already_preparing", "The photos are being collected already.")
-    has_photos = db.execute(
-        select(func.count()).select_from(Image).where(Image.project_id == project.id)
-    ).scalar_one()
+    photos = list(db.execute(select(Image).where(Image.project_id == project.id)).scalars())
+    drawn = db.get(Outline, project.id, populate_existing=True).revision > 0
+    if photos and not drawn and all(ROUGH in (p.rating or {}).get("reasons", []) for p in photos):
+        # Look for better ones. The worker removes the files when it starts.
+        for photo in photos:
+            db.delete(photo)
+        photos = []
+    has_photos = bool(photos)
     if location.prep_status == "ready" and has_photos:
         raise ApiError(409, "already_prepared", "This project already has its photos.")
     location.prep_status = "queued"

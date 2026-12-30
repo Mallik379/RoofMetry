@@ -60,6 +60,8 @@ export async function prepare(
     photos?: Record<number, 'clear' | 'half_black'>
     heights?: number | null | 'down'
     photos_down?: boolean
+    /** A coarse national photo is there while the others are down. */
+    rough?: boolean
     stop_before?: 'photos' | 'heights' | 'drawing'
   } = {},
 ) {

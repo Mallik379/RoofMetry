@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link } from 'react-router'
-import { imageUrl, pickPhoto, type ImageChoice } from '../api/projects.ts'
+import { Link, useNavigate } from 'react-router'
+import { imageUrl, pickPhoto, prepareAgain, type ImageChoice } from '../api/projects.ts'
 import { asApiError } from '../api/useLoad.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { MapsLink } from '../components/MapsLink.tsx'
 import { useEditor, useTool } from './context.ts'
 import { edgesOf } from './outline.ts'
-import { isClearest, pixelSize, reasonsOf, takenOf, visibleOf } from './photos.ts'
+import { isClearest, isRough, pixelSize, reasonsOf, takenOf, visibleOf } from './photos.ts'
 import { PlainEdges } from './RoofLines.tsx'
 import { versionOf } from './useStore.ts'
 
@@ -18,6 +18,7 @@ export function PhotoStep() {
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const navigate = useNavigate()
   useTool({ cursor: 'default' })
   useEffect(() => () => setLook(null), [setLook]) // the other steps show the photo in use
 
@@ -40,6 +41,19 @@ export function PhotoStep() {
     } catch (caught) {
       setError(asApiError(caught).message)
     } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Asks the photo server of the area again; the rough photo makes room for its photos. */
+  async function lookAgain() {
+    setBusy(true)
+    setError(null)
+    try {
+      await prepareAgain(project.id)
+      void navigate(0)
+    } catch (caught) {
+      setError(asApiError(caught).message)
       setBusy(false)
     }
   }
@@ -92,6 +106,12 @@ export function PhotoStep() {
           </label>
         ))}
       </fieldset>
+      {isRough(shown) && (
+        <p className="advice warning">
+          <span className="strong">Good for a rough estimate only.</span> Do not order material from
+          it: the borders are blurry, and nobody knows when the photo was taken.
+        </p>
+      )}
       {error && <p className="advice blocker" role="alert">{error}</p>}
       {shown !== inUse && (
         <button
@@ -106,6 +126,11 @@ export function PhotoStep() {
       {inUse && shown !== inUse && (
         <button type="button" className="button plain wide" disabled={busy} onClick={() => setLook(null)}>
           Back to the photo in use
+        </button>
+      )}
+      {!inUse && images.every(isRough) && state.revision === 0 && (
+        <button type="button" className="button plain wide" disabled={busy} onClick={() => void lookAgain()}>
+          Look for better photos again
         </button>
       )}
       {!inUse && (

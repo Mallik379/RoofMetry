@@ -3,6 +3,7 @@
 import json
 import socket
 import uuid
+from dataclasses import replace
 from datetime import date
 
 import cv2
@@ -448,6 +449,41 @@ def test_photos_failed_then_collected_again(app_and_data, engine):
 
     response = client.post(f"{url}/prepare")  # collecting twice would double the photos
     assert (response.status_code, response.json()["code"]) == (409, "already_prepared")
+
+
+def test_better_photos_replace_a_rough_one_until_it_is_used(app_and_data, engine):
+    client, storage = app_and_data
+    url = f"/api/projects/{address_project(engine)}"
+    roof = corners(*PLACES["kyfromabove-ortho"])
+    good = MapServer(catalogue=[(1, "A_2024", 1)], roof=roof)
+    sessions = sessionmaker(engine, expire_on_commit=False)
+
+    def run(server):
+        sources = [with_server(KENTUCKY, server)]
+        rough = with_server(replace(KENTUCKY, name="national"), good)
+        Worker(sessions, storage, sources, waits=(0, 0), rough=rough).work_one()
+        return client.get(url).json()
+
+    body = run(MapServer(down=["ImageServer"]))
+    assert body["image"] is None and {i["provider"] for i in body["images"]} == {"national"}
+    assert client.post(f"{url}/prepare").status_code == 202
+    body = run(good)
+    assert {i["provider"] for i in body["images"]} == {"kyfromabove-ortho"} and body["image"]
+
+
+def test_a_rough_photo_that_was_drawn_on_is_kept(app_and_data, engine):
+    client, storage = app_and_data
+    url = f"/api/projects/{address_project(engine)}"
+    roof = corners(*PLACES["kyfromabove-ortho"])
+    rough = with_server(KENTUCKY, MapServer(catalogue=[(1, "A_2024", 1)], roof=roof))
+    sources = [with_server(KENTUCKY, MapServer(down=["ImageServer"]))]
+    sessions = sessionmaker(engine, expire_on_commit=False)
+    Worker(sessions, storage, sources, waits=(0, 0), rough=rough).work_one()
+    image = client.get(url).json()["images"][0]["id"]
+    used = client.put(f"{url}/image", json={"image_id": image, "revision": 0}).json()
+    assert used["revision"] > 0 and used["image"]
+    assert client.post(f"{url}/prepare").json()["code"] == "already_prepared"
+    assert client.get(url).json()["image"]
 
 
 def test_prepare_again_when_no_photo_was_found(app_and_data, engine):

@@ -54,8 +54,9 @@ def new_location(engine, where=CENTRE, outline=True) -> uuid.UUID:
         return project.id
 
 
-def worker(engine, storage, sources) -> Worker:
-    return Worker(sessionmaker(engine, expire_on_commit=False), storage, sources, waits=(0,))
+def worker(engine, storage, sources, rough=None) -> Worker:
+    sessions = sessionmaker(engine, expire_on_commit=False)
+    return Worker(sessions, storage, sources, waits=(0,), rough=rough)
 
 
 def location(engine, project_id) -> Location:
@@ -153,6 +154,34 @@ def test_one_source_down_and_another_working_continues_with_a_note(engine, stora
     assert loc.prep_status == "ready"
     assert "Fake state" in loc.prep_error and "did not answer" in loc.prep_error
     assert [i.provider for i in images(engine, pid)] == ["Fake county"]
+
+
+def test_a_rough_photo_is_kept_but_never_picked_while_the_sources_are_down(engine, storage):
+    pid = new_location(engine)
+    down = kentucky(years=(2024,), always_down=True)
+    worker(engine, storage, [down], rough=county(years=(2025,))).work_one()
+    loc = location(engine, pid)
+    assert loc.prep_status == "ready" and "Only a rough national photo" in loc.prep_error
+    [photo] = images(engine, pid)
+    assert not photo.selected and photo.rating["usable"] is False
+    assert photo.rating["reasons"][0] == "rough"
+    assert (photo.captured_from, photo.captured_to) == (None, None)  # not known: not claimed
+
+
+def test_the_rough_source_is_not_asked_when_the_others_answer(engine, storage):
+    rough = county(years=(2025,))
+    new_location(engine)
+    worker(engine, storage, [kentucky(years=(2024,))], rough=rough).work_one()
+    new_location(engine)
+    worker(engine, storage, [kentucky()], rough=rough).work_one()  # nothing there, not down
+    assert rough.calls == []
+
+
+def test_the_rough_source_down_too_fails(engine, storage):
+    pid = new_location(engine)
+    down = kentucky(always_down=True)
+    worker(engine, storage, [down], rough=county(always_down=True)).work_one()
+    assert location(engine, pid).prep_status == "failed"
 
 
 def test_every_source_down_fails_and_never_says_no_photo(engine, storage):

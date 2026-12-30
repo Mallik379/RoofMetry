@@ -123,9 +123,9 @@ FLORIDA = ImageServerSource(
     ),
 )
 
-# Covers the whole country, but too coarse to measure from, and it does not say when a photo
-# was taken. So it is not in the list below: it only helps to pick the building while the
-# source of the area is down.
+# Covers the whole country, but it is coarse and does not say when a photo was taken. So it
+# is not in the list below. While the source of an area is down it helps to pick the
+# building, and a person may choose it for a rough estimate; it is never picked by itself.
 ROUGH_PHOTOS = ImageServerSource(
     name="usgs-naip-plus",
     area="United States",
@@ -134,7 +134,7 @@ ROUGH_PHOTOS = ImageServerSource(
     attribution="USGS The National Map",
     bounds=(-125.0, 24.4, -66.9, 49.5),
     root="https://imagery.nationalmap.gov/arcgis/rest/services",
-    # The years are never shown.
+    # The years are never shown or stored.
     layers=(Layer("USGSNAIPPlus", "EPSG:3857", 0.60, "National", whole_years(2010, 2026)),),
 )
 

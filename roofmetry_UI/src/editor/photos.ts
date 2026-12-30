@@ -6,6 +6,7 @@ const REASONS: Record<string, string> = {
   borders_in_shadow: 'Borders in deep shadow',
   borders_hidden: 'Part of the border shows no clear line',
   trees_over_roof: 'Trees over part of the roof',
+  rough: 'A blurry national photo, for a rough estimate only',
   coarse: 'Shows few details',
   blurred: 'Blurred',
   old: 'An old photo',
@@ -15,6 +16,10 @@ const REASONS: Record<string, string> = {
 
 export const reasonsOf = (photo: ImageChoice): string[] =>
   (photo.rating.reasons ?? []).flatMap((code) => REASONS[code] ?? [])
+
+/** The coarse national photo, which stands in while the photo server of the area is down. */
+export const isRough = (photo: ImageChoice): boolean =>
+  photo.rating.reasons?.includes('rough') ?? false
 
 /** "94% of the roof border is visible"; null when that could not be judged. */
 export function visibleOf(photo: ImageChoice): string | null {

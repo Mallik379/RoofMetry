@@ -135,7 +135,7 @@ class Stepwise(Worker):
 
 def prepare(app, project_id: uuid.UUID, plan: dict) -> None:
     """Prepares one project. The plan may hold `photos` (kind by year), `heights` (the
-    year, null for none, or "down"), `photos_down`, and `stop_before` (a step)."""
+    year, null for none, or "down"), `photos_down`, `rough` (a coarse photo is there), and `stop_before` (a step)."""
     photos = {int(y): PICTURES[k]() for y, k in plan.get("photos", {"2025": "clear"}).items()}
     source = RoofPhotos(pictures=photos)
     if plan.get("photos_down"):
@@ -156,6 +156,8 @@ def prepare(app, project_id: uuid.UUID, plan: dict) -> None:
         height_sources=[heights],
         elevation=lambda lon, lat: GROUND_Z,
     )
+    if plan.get("rough"):
+        worker.rough = RoofPhotos(pictures={2025: clear()}, pixel=0.6)
     worker.stop_before = plan.get("stop_before", "")
     with worker.sessions() as s:
         attempt = s.execute(
