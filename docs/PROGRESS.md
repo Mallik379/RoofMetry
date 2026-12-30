@@ -536,6 +536,18 @@
 - Done when: a damaged or hostile file ends in a clear message - yes (a PDF that unpacks to very much, blocks in blocks, cut and broken files, a reader that hangs).
 - **Open: "the same faces, scale and pitches as the old reader" cannot be checked, because the old code and its test drawings are not on this computer.** Instead 4 roofs were drawn as PDF and DXF with known right answers: turned, with gaps in the lines, turned pages, other units. Please try it with some real plans.
 
+### API-25: customer requests
+- For visitors: `POST /api/public/{public_key}/requests` (form field `data` with the answers as JSON, and an optional `file` up to 10 MB), `POST /api/public/follow`, `/follow/logo`, `/follow/report`. The private part of the link is sent in the body, so it stands in no log. For the team: `GET /api/requests?state=…` with counts, `GET /api/requests/{id}`, `/file`, `POST /start`, `DELETE`.
+- States: `new`, `waiting_for_payment`, `in_work`, `done`. The one rule is `STATE` in `app/customer_requests.py`. Done means: the roof is confirmed as it is now, and every other product asked for is calculated without a blocker.
+- The follow link is made from the id of the request and `SECRET_KEY`, so it is not stored and "Copy follow link" can show it again. **Another SECRET_KEY ends all follow links.** Without SECRET_KEY no request can be sent.
+- A price is fixed when the request is sent. No price is shown when one of the products has none. A roof from the customer's own file has the price of `drawing`.
+- Emails to customers carry the name of the company and answer to its `notify_email`. Nothing a visitor typed stands in them. The email "it is ready" goes out once.
+- Limits: 10 requests an hour from one place, 200 to one company, and a hidden field `fax`.
+- Erasing takes away the person's details, their file and the emails. The project stays with its address, without the customer's name.
+- **Migration 0017** (`emails.from_name`, `emails.reply_to`, `requests.done_told_at`).
+- **Changed from API-19:** the notes of checked values are no longer printed in the PDF, because customers get it. They stay in the app.
+- Done when: the follow page never shows a draft, an internal note or a name of the team - tested at every state, also inside the PDF.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

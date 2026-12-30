@@ -9,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
 
+from app.customer_requests import tell_if_done
 from app.deps import Db, current_company_id
 from app.errors import ApiError
 from app.models import Measurement, Takeoff
@@ -57,6 +58,7 @@ def put_takeoff(
     if roof is None:
         raise ApiError(409, "not_confirmed", "Confirm the roof first. Then this can be calculated.")
     row = store(db, roof, product, chosen)
+    tell_if_done(db, project.id)
     db.commit()
     db.refresh(row)
     return _out(row, roof)

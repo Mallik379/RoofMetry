@@ -1,0 +1,313 @@
+"""What people without an account can do: send a request and follow it.
+
+Nobody is signed in here. Answers hold only what the customer may know: never a draft, a note
+of the company, or a name from its team."""
+
+import uuid
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Body, Depends, File, Form, Request, Response, UploadFile
+from fastapi.exceptions import RequestValidationError
+from pydantic import AfterValidator, BaseModel, Field, ValidationError, model_validator
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.accounts import is_email
+from app.audit import log_automatic
+from app.customer_requests import (
+    follow_url,
+    price_of,
+    request_of,
+    tell_received,
+    with_state,
+)
+from app.deps import Db, get_scan
+from app.errors import ApiError
+from app.making_reports import add_report, save_report
+from app.models import Company, CustomerRequest, Project, Report, Website
+from app.product_takeoffs import newest_roof
+from app.routes.address import Finder, Picked, Place, find_spots, readable
+from app.routes.auth import place_in, too_many
+from app.routes.projects import Storage, clean_file_name
+from app.routes.reports import report_file
+from app.scanner import Scan, read_upload
+from app.uploads import UploadRefused, make_working_image
+
+router = APIRouter(prefix="/api/public", tags=["for visitors"])
+
+MAX_FILE_BYTES = 10 * 1024 * 1024
+Product = Literal["roof", "commercial", "gutter", "fascia", "siding"]
+
+
+# --- sending ------------------------------------------------------------------------------
+
+
+def _email(value: str) -> str:
+    value = value.strip()
+    if not is_email(value):
+        raise ValueError("enter an email address such as name@example.com")
+    return value
+
+
+def _line(value: str) -> str:
+    return " ".join("".join(c if c.isprintable() else " " for c in value).split())
+
+
+def _text(value: str) -> str:
+    return "".join(c for c in value if c.isprintable() or c == "\n").strip()
+
+
+class NewRequest(BaseModel):
+    products: list[Product] = Field(min_length=1, max_length=5)
+    # A place from the address search with the building, or a file, or both.
+    place: Place | None = None
+    building: Picked | None = None
+    note: Annotated[str, AfterValidator(_text)] = Field(default="", max_length=1000)
+    contact_name: Annotated[str, AfterValidator(readable)] = Field(max_length=120)
+    contact_email: Annotated[str, AfterValidator(_email)] = Field(max_length=254)
+    contact_phone: Annotated[str, AfterValidator(_line)] = Field(default="", max_length=40)
+    # "You may use my details to answer this request."
+    consent: Literal[True]
+    # No person sees this field. Simple robots fill in everything.
+    fax: str = Field(default="", max_length=1000)
+
+    @model_validator(mode="after")
+    def _together(self) -> "NewRequest":
+        if (self.place is None) != (self.building is None):
+            raise ValueError("send the place together with its building")
+        if len(set(self.products)) != len(self.products):
+            raise ValueError("send every product once")
+        return self
+
+
+class Received(BaseModel):
+    follow_url: str
+
+
+def open_website(db: Session, public_key: str) -> tuple[Website, Company]:
+    found = db.execute(
+        select(Website, Company)
+        .join(Company, Company.id == Website.company_id)
+        .where(
+            Website.public_key == public_key,
+            ~Website.disabled,
+            (Website.kind == "page") | Website.verified_at.is_not(None),
+            Company.closing_at.is_(None),
+            Company.closed_at.is_(None),
+        )
+    ).one_or_none()
+    if found is None:
+        raise ApiError(404, "form_closed", "This request form is not open.")
+    return found
+
+
+@router.post("/{public_key}/requests", status_code=201, summary="Send a request")
+def send(
+    public_key: str,
+    request: Request,
+    db: Db,
+    storage: Storage,
+    finder: Finder,
+    scan: Annotated[Scan, Depends(get_scan)],
+    data: Annotated[str, Form(max_length=20_000, description="NewRequest as JSON")],
+    file: Annotated[UploadFile | None, File()] = None,
+) -> Received:
+    try:
+        wanted = NewRequest.model_validate_json(data)
+    except ValidationError as error:
+        raise RequestValidationError(
+            error.errors(include_url=False, include_input=False, include_context=False)
+        ) from None
+    website, company = open_website(db, public_key)
+    if wanted.fax:
+        # Looks as if it worked, so the robot learns nothing.
+        return Received(follow_url=follow_url(uuid.uuid4()))
+    guard = request.app.state.guard
+    wait = guard.requests_here.take(place_in(request))
+    wait = wait or guard.requests_company.take(str(company.id))
+    if wait:
+        raise too_many(wait)
+    if not set(wanted.products) <= set(website.products):
+        raise ApiError(422, "product_not_offered", "This company does not offer all of these.")
+    if wanted.place is None and file is None:
+        raise ApiError(422, "nothing_to_measure", "Give an address, or add a drawing or a photo.")
+    website_id, company_id = website.id, company.id
+    db.rollback()  # the next steps can take seconds: keep no connection meanwhile
+
+    request_id = uuid.uuid4()
+    seal = follow_url(request_id)  # refuses before anything is stored when it is not set up
+    row = CustomerRequest(
+        id=request_id,
+        company_id=company_id,
+        website_id=website_id,
+        products=wanted.products,
+        address=wanted.place.label if wanted.place else "",
+        note=wanted.note,
+        contact_name=wanted.contact_name,
+        contact_email=wanted.contact_email,
+        contact_phone=wanted.contact_phone,
+        consent_at=func.now(),
+    )
+    if wanted.place and wanted.building:
+        [spot] = find_spots(finder, wanted.place, [wanted.building])
+        row.lon, row.lat = spot.lon, spot.lat
+        if spot.building:
+            row.building, row.building_id = spot.building.geometry, spot.building.id
+    upload = None
+    if file is not None:
+        upload = read_upload(file, MAX_FILE_BYTES, scan)
+        if len(upload) > MAX_FILE_BYTES:
+            raise UploadRefused(413, "file_too_large", "This file is larger than 10 MB.")
+        make_working_image(upload, 1)  # refuses what could not be measured later
+        row.upload_key = f"requests/{request_id}/original"
+        row.upload_name = clean_file_name(file.filename)
+    row.currency, row.amount_minor = price_of(db, company_id, wanted.products, upload is not None)
+    db.add(row)
+    db.flush()
+    tell_received(db, db.get(Company, company_id), row)
+    try:
+        if upload is not None:
+            storage.put(row.upload_key, upload)
+        db.commit()
+    except BaseException:
+        db.rollback()
+        storage.delete(f"requests/{request_id}")
+        raise
+    return Received(follow_url=seal)
+
+
+# --- following ------------------------------------------------------------------------------
+
+
+class Step(BaseModel):
+    name: Literal["received", "paid", "being_measured", "ready"]
+    words: str
+    done: bool
+
+
+class Followed(BaseModel):
+    company: str
+    contact: str
+    colour: str
+    logo: bool
+    products: list[str]
+    address: str
+    file_name: str | None
+    asked_on: str
+    state: Literal["new", "waiting_for_payment", "in_work", "done"]
+    words: str
+    steps: list[Step]
+    currency: str | None
+    amount_minor: int | None
+    paid: bool
+    # Reports that can be downloaded now.
+    reports: list[str]
+    warning: str = "Whoever has this link can see this page."
+
+
+Token = Annotated[str, Body(embed=True, max_length=200)]
+
+WORDS = {
+    "new": "We received your request and will start soon.",
+    "waiting_for_payment": "We received your request. We start as soon as it is paid.",
+    "in_work": "Your roof is being measured.",
+    "done": "Your measurement is ready.",
+}
+
+
+def _follow(db: Session, token: str) -> tuple[CustomerRequest, Company, str]:
+    request_id = request_of(token)
+    found = (
+        request_id
+        and db.execute(
+            with_state(CustomerRequest, Company).where(
+                CustomerRequest.id == request_id,
+                CustomerRequest.erased_at.is_(None),
+                Company.closed_at.is_(None),
+            )
+        ).one_or_none()
+    )
+    if not found:
+        raise ApiError(404, "request_not_found", "This link is not valid, or no longer.")
+    return found
+
+
+# The private part comes in the body, so it stands in no log.
+@router.post("/follow", summary="Where a request stands")
+def follow(token: Token, db: Db) -> Followed:
+    row, company, state = _follow(db, token)
+    first = row.amount_minor is not None and company.customer_payment
+    steps = [Step(name="received", words="Received", done=True)]
+    if first:
+        steps.append(Step(name="paid", words="Paid", done=row.paid_at is not None))
+    started = state in ("in_work", "done")
+    steps.append(Step(name="being_measured", words="Being measured", done=started))
+    steps.append(Step(name="ready", words="Ready", done=state == "done"))
+    return Followed(
+        company=company.name,
+        contact=company.contact,
+        colour=company.brand_colour,
+        logo=company.logo_key is not None,
+        products=row.products,
+        address=row.address,
+        file_name=row.upload_name,
+        asked_on=row.created_at.date().isoformat(),
+        state=state,
+        words=WORDS[state],
+        steps=steps,
+        currency=row.currency,
+        amount_minor=row.amount_minor,
+        paid=row.paid_at is not None,
+        reports=row.products if state == "done" and company.customer_reports else [],
+    )
+
+
+@router.post("/follow/logo", summary="The logo of the company", response_class=Response)
+def follow_logo(token: Token, db: Db, storage: Storage) -> Response:
+    _, company, _ = _follow(db, token)
+    return logo_of(company, storage)
+
+
+def logo_of(company: Company, storage: Any) -> Response:
+    try:
+        data = storage.get(company.logo_key) if company.logo_key else None
+    except FileNotFoundError:
+        data = None
+    if data is None:
+        raise ApiError(404, "no_logo", "This company has no logo yet.")
+    headers = {"Cache-Control": "private, max-age=600", "X-Content-Type-Options": "nosniff"}
+    return Response(data, media_type="image/png", headers=headers)
+
+
+@router.post("/follow/report", summary="A finished report", response_class=Response)
+def follow_report(
+    token: Token, product: Annotated[Product, Body(embed=True)], db: Db, storage: Storage
+) -> Response:
+    row, company, state = _follow(db, token)
+    if not company.customer_reports or product not in row.products:
+        raise ApiError(403, "no_download", "Ask the company for this report.")
+    if state != "done":
+        raise ApiError(409, "not_ready", "The measurement is not ready yet.")
+    # Locked, and looked at again: somebody may be changing the roof right now.
+    project = db.execute(
+        select(Project).where(Project.id == row.project_id).with_for_update()
+    ).scalar_one_or_none()
+    if project is None or _follow(db, token)[2] != "done":
+        raise ApiError(409, "not_ready", "The measurement is not ready yet.")
+    report = db.execute(
+        select(Report)
+        .where(
+            Report.measurement_id == newest_roof(db, project.id).id,
+            Report.product == product,
+        )
+        .order_by(Report.version.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if report is None:
+        report, _ = add_report(db, storage, project, product)
+        log_automatic(
+            db, company.id, "customer link", "report_made", project.name,
+            project_id=project.id, product=product, version=report.version,
+        )  # fmt: skip
+        save_report(db, storage, report)
+    return report_file(project, storage, report)

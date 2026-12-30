@@ -235,8 +235,11 @@ def test_a_later_report_shows_both_numbers(ann):
     report = ann.post(f"{root}/reports", json={}).json()["id"]
     got = pages(ann.get(f"/api/reports/{report}/download").content)
     [page] = [p for p in got if p.startswith("CHECKED ON SITE") or "CHECKED ON SITE" in p]
-    for words in ("32.8 ft", "34.0 ft", "963 sq ft", "980 sq ft", "Skylights", "Old invoice"):
+    for words in ("32.8 ft", "34.0 ft", "963 sq ft", "980 sq ft", "Skylights"):
         assert words in page
+    # The notes are for the team. Customers get this report (API-25).
+    for note in ("Tape", "Old invoice", "ladder"):
+        assert note not in "".join(got)
 
 
 # --- a second survey ----------------------------------------------------------------------------

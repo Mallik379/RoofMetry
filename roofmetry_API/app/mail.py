@@ -27,9 +27,12 @@ PAUSES = tuple(timedelta(minutes=m) for m in (1, 5, 30, 120, 720))
 LEASE = timedelta(minutes=5)
 
 
-def send_email(db: Session, to: str, subject: str, body: str) -> None:
-    """The caller commits."""
-    db.add(Email(to_email=to, subject=" ".join(subject.split())[:200], body=body))
+def send_email(
+    db: Session, to: str, subject: str, body: str, *, from_name: str = "", reply_to: str = ""
+) -> None:
+    """The caller commits. Without `from_name` it comes from the product itself."""
+    subject = " ".join(subject.split())[:200]
+    db.add(Email(to_email=to, subject=subject, body=body, from_name=from_name, reply_to=reply_to))
 
 
 class Refused(Exception):
@@ -86,9 +89,8 @@ class Mailer:
     def __init__(self, sessions: sessionmaker, send: Sender, settings: Settings) -> None:
         self.sessions = sessions
         self.send = send
-        self.sender = formataddr(
-            (settings.PRODUCT_NAME, settings.SMTP_FROM or "no-reply@localhost")
-        )
+        self.name = settings.PRODUCT_NAME
+        self.address = settings.SMTP_FROM or "no-reply@localhost"
 
     def work_one(self) -> bool:
         """Send the next email. False when none is due."""
@@ -122,12 +124,14 @@ class Mailer:
 
     def _message(self, row: Email) -> EmailMessage:
         message = EmailMessage()
-        message["From"] = self.sender
+        message["From"] = formataddr((row.from_name or self.name, self.address))
+        if row.reply_to:
+            message["Reply-To"] = row.reply_to
         message["To"] = row.to_email
         message["Subject"] = row.subject
         message["Date"] = format_datetime(row.created_at)
         # The same at every attempt, so a mail program shows a repeated email once.
-        host = self.sender.rsplit("@", 1)[-1].strip(">")
+        host = self.address.rsplit("@", 1)[-1]
         message["Message-ID"] = f"<{row.id}@{host}>"
         message["Auto-Submitted"] = "auto-generated"
         message.set_content(row.body)

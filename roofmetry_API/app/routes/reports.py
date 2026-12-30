@@ -113,12 +113,16 @@ def download(report_id: uuid.UUID, db: Db, storage: Storage, company_id: Company
     if found is None:
         raise ApiError(404, "not_found", "This report does not exist.")
     report, project, group = found
+    return report_file(project or group, storage, report)
+
+
+def report_file(of: Project | BuildingGroup, storage: LocalStorage, report: Report) -> Response:
     try:
         data = storage.get(report.storage_key)
     except FileNotFoundError:
         raise ApiError(404, "file_missing", "The file of this report is missing.") from None
-    title = "Buildings Report" if group else TITLES[report.product]
-    return _file(project or group, data, "application/pdf", f"{title} {report.version}.pdf")
+    title = "Buildings Report" if report.group_id else TITLES[report.product]
+    return _file(of, data, "application/pdf", f"{title} {report.version}.pdf")
 
 
 def _file(of: Project | BuildingGroup, data: bytes, media_type: str, ending: str) -> Response:

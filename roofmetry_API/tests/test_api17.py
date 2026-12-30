@@ -1,9 +1,11 @@
 """API-17: branding and safe uploads."""
 
 import io
+import json
 import socketserver
 import struct
 import threading
+import uuid
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.main import create_app
 from app.materials import MaterialSettings
-from app.models import DEFAULT_COMPANY_ID, Membership
+from app.models import DEFAULT_COMPANY_ID, Membership, Website
 from app.scanner import clamav, no_scan, scanner_from
 from app.settings import get_settings
 from app.storage import LocalStorage
@@ -68,8 +70,8 @@ def make(engine, tmp_path, sign_in):
 
     yield client
     with engine.begin() as conn:
-        conn.execute(text("DELETE FROM projects"))
-        conn.execute(text("DELETE FROM audit_log"))
+        for table in ("projects", "audit_log", "requests", "websites", "emails"):
+            conn.execute(text(f"DELETE FROM {table}"))
         conn.execute(
             text(
                 "UPDATE companies SET name = 'My company', brand_colour = '#1b1d1a', contact = '',"
@@ -206,12 +208,39 @@ def test_staff_see_the_brand_but_do_not_change_it(make):
 # --- Done when: the test virus is refused ---------------------------------------------------------
 
 
+A_REQUEST = json.dumps(
+    {
+        "products": ["roof"],
+        "contact_name": "Kim",
+        "contact_email": "kim@example.com",
+        "consent": True,
+    }
+)
+
+
+def page_for(app) -> str:
+    """The public key of a request page."""
+    with app.state.session_factory() as s:
+        key = uuid.uuid4().hex
+        s.add(
+            Website(company_id=DEFAULT_COMPANY_ID, kind="page", slug=f"p-{key}", public_key=key,
+                    verify_token="x")
+        )  # fmt: skip
+        s.commit()
+    return key
+
+
 def uploads(client, data: bytes):
     """Every way to send a file to the app."""
     project = getattr(client, "project", None)
     calls = {
         "POST /api/projects": lambda: upload(client, data),
         "PUT /api/company/logo": lambda: put_logo(client, data),
+        "POST /api/public/{public_key}/requests": lambda: client.post(
+            f"/api/public/{page_for(client.app)}/requests",
+            data={"data": A_REQUEST},
+            files={"file": ("a.png", data)},
+        ),
         "PUT /api/projects/{project_id}/side-photos/{side}": lambda: client.put(
             f"/api/projects/{project}/side-photos/north", files={"file": ("a.jpg", data)}
         ),

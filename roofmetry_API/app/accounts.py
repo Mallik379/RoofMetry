@@ -245,6 +245,9 @@ class Guard:
         self.codes = Attempts(10, quarter, clock)
         self.resets = Attempts(5, 60 * 60, clock)
         self.resets_here = Attempts(20, 60 * 60, clock)
+        # Requests from visitors, from one place and to one company.
+        self.requests_here = Attempts(10, 60 * 60, clock)
+        self.requests_company = Attempts(200, 60 * 60, clock)
 
     def _all(self, email: str, place: str) -> list[tuple[Attempts, str]]:
         name = email.lower()

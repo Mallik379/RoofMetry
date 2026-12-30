@@ -3,6 +3,7 @@
 import copy
 import logging
 import uuid
+from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import PureWindowsPath
 from typing import Annotated, Any, Literal
@@ -14,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.audit import log as log_action
+from app.customer_requests import tell_if_done
 from app.deps import CurrentUser, Db, current_company_id, get_scan, get_storage
 from app.engine import Outline as OutlineShape
 from app.engine.edges import edge_keys
@@ -260,7 +262,7 @@ def _area(result: dict[str, Any] | None) -> float | None:
     return float(value) if isinstance(value, int | float) else None
 
 
-def _clean_file_name(name: str | None) -> str:
+def clean_file_name(name: str | None) -> str:
     # Keep only the last part, whether the browser sent / or \\ separators.
     base = PureWindowsPath(name or "").name.strip()
     return (base or "upload")[:255]
@@ -268,6 +270,56 @@ def _clean_file_name(name: str | None) -> str:
 
 def _refused(error: UploadRefused) -> ApiError:
     return ApiError(error.status, error.code, error.message)
+
+
+def project_from_file(
+    db: Session,
+    storage: LocalStorage,
+    company_id: uuid.UUID,
+    name: str,
+    data: bytes,
+    file_name: str | None,
+    source_kind: str,
+    *,
+    page: int = 1,
+    also: Callable[[Project], None] | None = None,
+    **values: Any,
+) -> Project:
+    """A project with an uploaded file. `also` runs in the same transaction. Commits."""
+    try:
+        _, working = make_working_image(data, page)  # every check, before anything is stored
+    except UploadRefused as error:
+        raise _refused(error) from None
+    project = create_project(db, company_id, name, **values)
+    image_id = uuid.uuid4()
+    image = Image(
+        id=image_id,
+        project_id=project.id,
+        source_kind=source_kind,
+        file_name=clean_file_name(file_name),
+        storage_key=f"{project.id}/{image_id}",
+        sha256=sha256(data),
+        page=working.page,
+        page_count=working.page_count,
+        width_px=working.width_px,
+        height_px=working.height_px,
+        quality=rate_quality(working.png, source_kind),  # advice only, never refuses
+    )
+    db.add(image)
+    if also:
+        also(project)
+    project_id = project.id
+    try:
+        db.flush()
+        storage.put(original_key(image), data)  # the original, unchanged
+        storage.put(working_key(image), working.png)
+        db.commit()
+    except BaseException:
+        db.rollback()
+        storage.delete(str(project_id))  # a failed upload leaves no files
+        raise
+    db.refresh(project)
+    return project
 
 
 # --- endpoints ----------------------------------------------------------------------
@@ -287,39 +339,10 @@ def create(
     page: Annotated[int, Form(ge=1)] = 1,
 ) -> ProjectDetail:
     data = read_upload(file, MAX_BYTES, scan)
-    try:
-        _, working = make_working_image(data, page)  # every check, before anything is stored
-    except UploadRefused as error:
-        raise _refused(error) from None
-
-    project = create_project(
-        db, company_id, name.strip() or name, address=address, display_units=display_units
-    )
-    image_id = uuid.uuid4()
-    image = Image(
-        id=image_id,
-        project_id=project.id,
-        source_kind=source_kind,
-        file_name=_clean_file_name(file.filename),
-        storage_key=f"{project.id}/{image_id}",
-        sha256=sha256(data),
-        page=working.page,
-        page_count=working.page_count,
-        width_px=working.width_px,
-        height_px=working.height_px,
-        quality=rate_quality(working.png, source_kind),  # advice only, never refuses
-    )
-    db.add(image)
-    try:
-        db.flush()
-        storage.put(original_key(image), data)  # the original, unchanged
-        storage.put(working_key(image), working.png)
-        db.commit()
-    except BaseException:
-        db.rollback()
-        storage.delete(str(project.id))  # a failed upload leaves no files
-        raise
-    db.refresh(project)
+    project = project_from_file(
+        db, storage, company_id, name.strip() or name, data, file.filename, source_kind,
+        page=page, address=address, display_units=display_units,
+    )  # fmt: skip
     return project_detail(db, project)
 
 
@@ -737,6 +760,7 @@ def confirm(
     try:
         db.flush()
         products_again(db, before, row)
+        tell_if_done(db, project.id)
         db.commit()
     except IntegrityError:
         # Another confirm of this revision got there first (the lock makes this rare);

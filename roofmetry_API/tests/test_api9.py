@@ -167,12 +167,20 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
     for path, methods in app.openapi()["paths"].items():
         for method in methods:
             url = path
-            for name in ("project_id", "report_id", "user_id", "invite_id", "group_id"):
+            for name in (
+                "project_id",
+                "report_id",
+                "user_id",
+                "invite_id",
+                "group_id",
+                "request_id",
+            ):
                 url = url.replace(f"{{{name}}}", str(uuid.uuid4()))
             url = (
                 url.replace("{side}", "north")
                 .replace("{kind}", "json")
                 .replace("{product}", "gutter")
+                .replace("{public_key}", "none")
             )
             assert "{" not in url
             for client in (browser(), browser()):
@@ -189,6 +197,11 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
         ("post", "/api/auth/reset"),
         ("post", "/api/invites/open"),
         ("post", "/api/invites/accept"),
+        # Customers of a company. See tests/test_api25.py for what they are told.
+        ("post", "/api/public/{public_key}/requests"),
+        ("post", "/api/public/follow"),
+        ("post", "/api/public/follow/logo"),
+        ("post", "/api/public/follow/report"),
     }
     assert checked > 15
 

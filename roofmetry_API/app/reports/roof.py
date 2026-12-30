@@ -828,7 +828,7 @@ class Pages:
             left, y = MARGIN, HEIGHT - 100
             columns = ((230, "right"), (330, "right"), (350, "left"))
             self.text(left + 8, y, "Number", 10, BOLD, self.brand)
-            heads = ("Calculated", "On site", "Note")
+            heads = ("Calculated", "On site", "Date")
             for (x, align), head in zip(columns, heads, strict=True):
                 self.text(left + x, y, head, 10, BOLD, self.brand, align)
             y -= 9
@@ -843,8 +843,8 @@ class Pages:
                 self.text(
                     left + 330, y + 11, self.amount(check.measured, check), 9.5, BOLD, align="right"
                 )
-                room = WIDTH - 2 * MARGIN - 358
-                self.text(left + 350, y + 11, f"{day(check.when)}: {check.note}", 9, room=room)
+                # Without its note: that is for the team, and customers get this report.
+                self.text(left + 350, y + 11, day(check.when), 9)
             words = "A value from the site stands beside the calculated one. It does not change "
             self.text(MARGIN, 42, words + "the other pages.", 8, colour=SOFT)
             self.end()

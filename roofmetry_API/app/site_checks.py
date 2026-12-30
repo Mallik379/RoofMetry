@@ -88,7 +88,6 @@ class SiteCheck:
     unit: str
     calculated: float | None
     measured: float
-    note: str
     when: datetime
 
 
@@ -99,5 +98,5 @@ def for_report(db: Session, project_id: uuid.UUID, outline: Outline, result: Res
             now = calculated(c.key, outline, result)
         except UnknownKey:
             continue  # this border is not part of the roof any more
-        lines.append(SiteCheck(now.label, c.unit, now.value, c.value, c.note, c.created_at))
+        lines.append(SiteCheck(now.label, c.unit, now.value, c.value, c.created_at))
     return tuple(sorted(lines, key=lambda x: (x.unit, x.label)))

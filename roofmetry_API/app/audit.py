@@ -30,6 +30,8 @@ Action = Literal[
     "two_step_on",
     "two_step_off",
     "recovery_codes_made",
+    "request_started",
+    "request_erased",
 ]
 
 
@@ -48,4 +50,19 @@ def log(
             target=target,
             detail={"by": str(who.id)} | facts,
         )
+    )
+
+
+def log_automatic(
+    db: Session,
+    company_id: uuid.UUID,
+    actor: str,
+    action: Action,
+    target: str = "",
+    **detail: str | int | uuid.UUID,
+) -> None:
+    """Something that happened without a member of the team, such as "customer link"."""
+    facts = {k: str(v) if isinstance(v, uuid.UUID) else v for k, v in detail.items()}
+    db.add(
+        AuditEntry(company_id=company_id, actor=actor, action=action, target=target, detail=facts)
     )

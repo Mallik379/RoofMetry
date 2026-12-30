@@ -650,6 +650,8 @@ class CustomerRequest(Base):
     amount_minor: Mapped[int | None] = mapped_column(Integer)
     paid_at: Mapped[datetime | None] = _time()
     project_id: Mapped[uuid.UUID | None] = _ref("projects.id", "SET NULL")
+    # When the customer was told that it is ready: once.
+    done_told_at: Mapped[datetime | None] = _time()
     erased_at: Mapped[datetime | None] = _time()
     created_at: Mapped[datetime] = _now()
 
@@ -1072,6 +1074,9 @@ class Email(Base):
     status: Mapped[str] = _words("queued")
     attempts: Mapped[int] = _count()
     run_after: Mapped[datetime] = _now()
+    # Emails to customers carry the name of the company (API-25).
+    from_name: Mapped[str] = _words()
+    reply_to: Mapped[str] = _words()
     last_error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _now()
 

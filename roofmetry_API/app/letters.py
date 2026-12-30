@@ -5,6 +5,7 @@ server, so it never lands in a log."""
 from sqlalchemy.orm import Session
 
 from app.mail import send_email
+from app.models import Company
 from app.settings import get_settings
 
 
@@ -53,4 +54,64 @@ def account_changed(db: Session, to: str, what: str) -> None:
         f"{what} on {get_settings().PRODUCT_NAME}.",
         "If this was not you, choose a new password at once with "
         '"Forgot your password?" on the sign-in page.',
+    )
+
+
+# --- to and about customers ---------------------------------------------------------------
+# These come from the company the customer chose, so they carry its name and not ours.
+# Nothing a visitor typed stands in them: anybody can enter somebody else's address.
+
+
+def _from_company(db: Session, to: str, company: Company, subject: str, *lines: str) -> None:
+    name = _one_line(company.name)
+    end = "\n".join(x for x in (name, _one_line(company.contact)) if x)
+    send_email(
+        db,
+        to,
+        f"{name}: {subject}",
+        "\n\n".join([*lines, end]) + "\n",
+        from_name=name,
+        reply_to=company.notify_email,
+    )
+
+
+_ANYBODY = "Whoever has this link can see the request, so only pass it on to people you trust."
+
+
+def request_received(db: Session, to: str, company: Company, products: str, link: str) -> None:
+    _from_company(
+        db,
+        to,
+        company,
+        "we received your request",
+        f"Thank you. We received your request for: {products}.",
+        "Here you can see where it stands:",
+        link,
+        _ANYBODY,
+        "If you did not ask for this, ignore this email.",
+    )
+
+
+def request_done(db: Session, to: str, company: Company, products: str, link: str) -> None:
+    _from_company(
+        db,
+        to,
+        company,
+        "your measurement is ready",
+        f"Your measurement is ready: {products}.",
+        "Open it here:",
+        link,
+        _ANYBODY,
+    )
+
+
+def new_request(db: Session, to: str, name: str, where: str, products: str, link: str) -> None:
+    _send(
+        db,
+        to,
+        "New customer request",
+        f"{_one_line(name)} asks for: {products}.",
+        f"Place: {_one_line(where)}",
+        "Open the request:",
+        link,
     )
