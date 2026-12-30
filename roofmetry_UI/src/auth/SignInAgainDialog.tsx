@@ -1,6 +1,6 @@
 import { ApiError } from '../api/client.ts'
 import { Dialog } from '../components/Dialog.tsx'
-import { signOut, type Me } from './api.ts'
+import { signOut, switchCompany, type Me } from './api.ts'
 import { SignInForm } from './SignInForm.tsx'
 
 interface Props {
@@ -12,7 +12,15 @@ interface Props {
 /** The session ended during work. The screen behind stays as it is. */
 export function SignInAgainDialog({ before, onSignedIn, onLeave }: Props) {
   async function check(me: Me) {
+    let now: Me | null = me
     if (me.company.id !== before.company.id) {
+      // Somebody in several companies signs in to the first one; the work here is in another.
+      now = await switchCompany(before.company.id).catch((error: unknown) => {
+        if (error instanceof ApiError && error.code === 'company_not_found') return null
+        throw error
+      })
+    }
+    if (!now) {
       // The open work belongs to the first company and cannot be saved in another one.
       await signOut()
       throw new ApiError(
@@ -22,7 +30,7 @@ export function SignInAgainDialog({ before, onSignedIn, onLeave }: Props) {
           `${before.company.name} to keep your changes.`,
       )
     }
-    onSignedIn(me)
+    onSignedIn(now)
   }
   return (
     <Dialog title="Please sign in again">

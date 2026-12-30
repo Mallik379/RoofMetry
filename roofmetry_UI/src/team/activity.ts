@@ -1,0 +1,39 @@
+import type { Activity } from '../api/team.ts'
+import { ROLE_NAMES, type Role } from '../roles.ts'
+
+const role = (value: unknown) =>
+  (ROLE_NAMES[value as Role] ?? String(value)).toLowerCase()
+
+/** For the filter, and for how each kind of entry reads after the person's name. */
+const KINDS: Record<string, { name: string; words: (e: Activity) => string }> = {
+  signed_in: { name: 'Signing in', words: () => 'signed in' },
+  signed_up: { name: 'Creating the company', words: () => 'created the company' },
+  invite_sent: {
+    name: 'Invites sent',
+    words: (e) => `invited ${e.target} as ${role(e.detail.role)}`,
+  },
+  invite_withdrawn: { name: 'Invites cancelled', words: (e) => `cancelled the invite of ${e.target}` },
+  invite_accepted: { name: 'Joining', words: (e) => `joined as ${role(e.detail.role)}` },
+  role_changed: {
+    name: 'Role changes',
+    words: (e) => `changed ${e.target} from ${role(e.detail.before)} to ${role(e.detail.after)}`,
+  },
+  member_removed: { name: 'People removed', words: (e) => `removed ${e.target}` },
+  measurement_confirmed: { name: 'Measurements confirmed', words: (e) => `confirmed ${e.target}` },
+  project_deleted: { name: 'Projects deleted', words: (e) => `deleted ${e.target}` },
+  report_made: {
+    name: 'Reports made',
+    words: (e) => `made report ${String(e.detail.version)} of ${e.target}`,
+  },
+  password_changed: { name: 'Password changes', words: () => 'changed their password' },
+  two_step_on: { name: 'Two-step sign-in on', words: () => 'switched two-step sign-in on' },
+  two_step_off: { name: 'Two-step sign-in off', words: () => 'switched two-step sign-in off' },
+  recovery_codes_made: { name: 'New recovery codes', words: () => 'made new recovery codes' },
+}
+
+export const ACTIVITY_KINDS = Object.entries(KINDS).map(([action, { name }]) => ({ action, name }))
+
+/** One entry in plain words, without the person's name. */
+export const activityWords = (entry: Activity): string =>
+  // A newer server may write kinds this page does not know yet.
+  KINDS[entry.action]?.words(entry) ?? `${entry.action.replaceAll('_', ' ')} ${entry.target}`.trim()

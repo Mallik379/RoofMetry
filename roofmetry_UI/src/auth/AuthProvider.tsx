@@ -11,7 +11,12 @@ import {
 import { ApiError, onSessionEnded } from '../api/client.ts'
 import { asApiError } from '../api/useLoad.ts'
 import { forgetAll } from '../editor/openStores.ts'
-import { getMe, signOut as sendSignOut, type Me } from './api.ts'
+import {
+  getMe,
+  signOut as sendSignOut,
+  signOutEverywhere as sendSignOutEverywhere,
+  type Me,
+} from './api.ts'
 import { SignInAgainDialog } from './SignInAgainDialog.tsx'
 
 type State =
@@ -24,8 +29,13 @@ interface Auth {
   state: State
   retry: () => void
   signedIn: (me: Me) => void
-  signOut: () => Promise<void>
+  signOut: (everywhere?: boolean) => Promise<void>
+  /** The person works in another of their companies now. Open drawings are given up. */
+  switched: (me: Me) => void
 }
+
+/** The sign-in belongs to the browser, so its other tabs follow a change of the company. */
+const CHANNEL = 'company'
 
 const AuthContext = createContext<Auth | null>(null)
 
@@ -45,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [ended, setEnded] = useState(false)
   const [round, setRound] = useState(0)
   const waiting = useRef(new Set<Waiting>())
+  const tabs = useRef<BroadcastChannel | null>(null)
 
   useEffect(() => {
     const stop = new AbortController()
@@ -93,9 +104,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     waiting.current.clear()
   }, [])
 
-  const signOut = useCallback(async () => {
+  const switched = useCallback((me: Me) => {
+    forgetAll()
+    setState({ kind: 'in', me })
+    // On the channel this tab listens on: a channel does not hear its own messages.
+    tabs.current?.postMessage(me.company.id)
+  }, [])
+
+  const company = state.kind === 'in' ? state.me.company.id : null
+  useEffect(() => {
+    const channel = new BroadcastChannel(CHANNEL)
+    tabs.current = channel
+    channel.onmessage = (event) => {
+      if (company !== null && event.data !== company) window.location.assign('/')
+    }
+    return () => channel.close()
+  }, [company])
+
+  const signOut = useCallback(async (everywhere = false) => {
     try {
-      await sendSignOut()
+      await (everywhere ? sendSignOutEverywhere() : sendSignOut())
     } catch (error) {
       if (!(error instanceof ApiError && error.code === 'not_signed_in')) throw error
     }
@@ -107,7 +135,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRound((n) => n + 1)
   }, [])
 
-  const auth = useMemo(() => ({ state, retry, signedIn, signOut }), [state, retry, signedIn, signOut])
+  const auth = useMemo(
+    () => ({ state, retry, signedIn, signOut, switched }),
+    [state, retry, signedIn, signOut, switched],
+  )
   return (
     <AuthContext value={auth}>
       {children}

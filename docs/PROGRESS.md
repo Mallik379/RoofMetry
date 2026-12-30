@@ -479,6 +479,31 @@
 - The antivirus of this computer crashes Python's default encryption setup (`SSLKEYLOGFILE`), so SMTP uses `secure()` like the map services.
 - Done when: the same code or recovery code twice is refused - yes, also at the same moment; a password reset does not switch the second step off - yes.
 
+### UI-13: Left menu
+- Groups and roles as in the plan, but only items whose page exists: Projects, Team, Your account. The table is `src/shell/menu.ts`; each later module adds its line there and in `e2e/ui13.spec.ts`. Customers and partners see only Your account until UI-24 and UI-27. Somebody who opens a page of another role lands on their own first page (`RolesOnly`).
+- In the editor it starts as a narrow bar with tooltips. Folding is remembered in this browser, once for the editor and once for the other pages. On a phone it opens from a menu button.
+- Somebody in several companies changes between them at the company's name. Open drawings are saved first, and other tabs follow. Signing in again after the session ended goes back to the company they were working in.
+- **Open:** the number of new requests (UI-21), and the other items with their modules.
+- Done when: each role sees the items of the table - yes, for the pages that exist; the whole menu works with the keyboard - yes.
+
+### UI-14: Team
+- Members with role and last sign-in, invites, roles, removing and leaving, each after a question. The activity log is for the owner, with a filter by kind and person.
+- People are shown by their email: accounts have no name yet, although the pictures show one. That needs a column and API-16 fields.
+- Done when: the last owner cannot be removed, and the page says why - yes, also when another tab still shows the button.
+
+### UI-15: Your account
+- Password, two-step sign-in with QR code (drawn in the browser with `uqr`, so the secret goes to no other service), recovery codes once with Copy and Print, sign out everywhere. Pages `/forgot-password`, `/new-password#...` and `/invite#...`.
+- **Different from the picture:** no list of devices, because the server does not keep or list them (sign out everywhere works); no "Your name" when joining.
+- Done when: browser tests for signing in with a code, with a recovery code and after a password reset - yes.
+
+### UI-16 and UI-17: only the parts that have a backend
+- Report: a preview of the PDF, which version of the roof each report is from, and a link to what is still missing before confirming. After a correction it says the last report is out of date and offers a new one (that was there already).
+- Side photos: drop a photo on its side, and the day it was taken.
+- **Not finished.** UI-16 needs API-17 (logo, colour, contact line, material settings) and the rest of API-18 (choice of products, CSV, JSON, GeoJSON, DXF, the reason of a version). UI-17 needs "values checked on site" from API-19, so its "Done when" (feet and inches) is open.
+
+### UI-18 to UI-30: not started
+- Their routes do not exist: UI-18 needs API-20 to 22, UI-19 API-23, UI-20 API-24, UI-21 API-25, UI-22 and 23 API-26 and 27, UI-24 API-28, UI-25 API-29 and 30, UI-26 API-31 to 33, UI-27 API-34, UI-28 API-35, UI-29 API-36, UI-30 API-37.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

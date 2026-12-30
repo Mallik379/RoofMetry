@@ -1,6 +1,8 @@
 import { Navigate, Route, Routes } from 'react-router'
-import { SignedInOnly, SignInPage, SignUpPage } from './auth/AuthPages.tsx'
-import { AuthProvider } from './auth/AuthProvider.tsx'
+import { RolesOnly, SignedInOnly, SignInPage, SignUpPage } from './auth/AuthPages.tsx'
+import { AuthProvider, useAuth } from './auth/AuthProvider.tsx'
+import { ForgotPasswordPage, InvitePage, NewPasswordPage } from './auth/LinkPages.tsx'
+import { AccountPage } from './pages/AccountPage.tsx'
 import { ChoosePagePage } from './pages/ChoosePagePage.tsx'
 import { NewProjectPage } from './pages/NewProjectPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
@@ -9,7 +11,14 @@ import { PrintPage } from './pages/PrintPage.tsx'
 import { ProjectPage } from './pages/ProjectPage.tsx'
 import { ProjectsPage } from './pages/ProjectsPage.tsx'
 import { StatusPage } from './pages/StatusPage.tsx'
+import { TeamPage } from './pages/TeamPage.tsx'
+import { homeOf, MANAGERS, TEAM } from './roles.ts'
 import { AppShell } from './shell/AppShell.tsx'
+
+function Home() {
+  const { state } = useAuth()
+  return state.kind === 'in' ? <Navigate to={homeOf(state.me.user.role)} replace /> : null
+}
 
 export function App() {
   return (
@@ -18,15 +27,26 @@ export function App() {
         <Route path="status" element={<StatusPage />} />
         <Route path="sign-in" element={<SignInPage />} />
         <Route path="sign-up" element={<SignUpPage />} />
+        <Route path="forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="new-password" element={<NewPasswordPage />} />
+        <Route path="invite" element={<InvitePage />} />
         <Route element={<SignedInOnly />}>
-          <Route path="projects/:id/print" element={<PrintPage />} />
+          <Route element={<RolesOnly roles={TEAM} />}>
+            <Route path="projects/:id/print" element={<PrintPage />} />
+          </Route>
           <Route element={<AppShell />}>
-            <Route index element={<Navigate to="/projects" replace />} />
-            <Route path="projects" element={<ProjectsPage />} />
-            <Route path="projects/new" element={<NewProjectPage />} />
-            <Route path="projects/new/building" element={<PickBuildingPage />} />
-            <Route path="projects/:id" element={<ProjectPage />} />
-            <Route path="projects/:id/page" element={<ChoosePagePage />} />
+            <Route index element={<Home />} />
+            <Route path="account" element={<AccountPage />} />
+            <Route element={<RolesOnly roles={MANAGERS} />}>
+              <Route path="team" element={<TeamPage />} />
+            </Route>
+            <Route element={<RolesOnly roles={TEAM} />}>
+              <Route path="projects" element={<ProjectsPage />} />
+              <Route path="projects/new" element={<NewProjectPage />} />
+              <Route path="projects/new/building" element={<PickBuildingPage />} />
+              <Route path="projects/:id" element={<ProjectPage />} />
+              <Route path="projects/:id/page" element={<ChoosePagePage />} />
+            </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>

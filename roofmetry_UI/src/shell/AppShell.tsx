@@ -1,68 +1,110 @@
-import { useState } from 'react'
-import { Link, NavLink, Outlet, useMatch } from 'react-router'
-import { asApiError } from '../api/useLoad.ts'
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router'
 import { useAuth } from '../auth/AuthProvider.tsx'
-import { saveAll } from '../editor/openStores.ts'
-import { Icon, RoofSign } from '../components/Icon.tsx'
+import type { Me } from '../auth/api.ts'
+import { Icon, type IconName } from '../components/Icon.tsx'
+import { TEAM } from '../roles.ts'
+import { CompanyName } from './CompanyName.tsx'
+import { menuFor } from './menu.ts'
+import { useFold } from './useFold.ts'
+import { useLeave } from './useLeave.ts'
 
-export function AppShell() {
-  const { state, signOut } = useAuth()
-  const [problem, setProblem] = useState<string | null>(null)
-  const [unsaved, setUnsaved] = useState(false)
-
-  async function leave() {
-    setProblem(null)
-    // The second click gives up what could not be saved.
-    if (!unsaved && !(await saveAll())) {
-      setUnsaved(true)
-      setProblem('Some changes are not saved yet. Sign out again to give them up.')
-      return
-    }
-    setUnsaved(false)
-    await signOut().catch((error: unknown) => setProblem(asApiError(error).message))
-  }
-
-  const project = useMatch('/projects/:id')
-  // In the editor the menu is a narrow bar with icons, so the photo keeps its room.
-  const picking = useMatch('/projects/new/building') !== null
-  const narrow = picking || (project !== null && project.params.id !== 'new')
+function Item({ to, icon, children }: { to: string; icon: IconName; children: ReactNode }) {
   return (
-    <div className={narrow ? 'shell narrow' : 'shell'}>
+    <NavLink to={to} className="menu-item">
+      <Icon name={icon} />
+      <span className="name">{children}</span>
+    </NavLink>
+  )
+}
+
+function Shell({ me }: { me: Me }) {
+  const { signOut } = useAuth()
+  const { leave, problem } = useLeave()
+  const { role } = me.user
+  const project = useMatch('/projects/:id')
+  // Beside a photo the menu starts as a narrow bar with icons, so the photo keeps its room.
+  const picking = useMatch('/projects/new/building') !== null
+  const beside = picking || (project !== null && project.params.id !== 'new')
+  const [folded, fold] = useFold(beside ? 'editor' : 'pages')
+
+  // On a phone the menu stays closed until its button is pressed, and closes at the next page.
+  const [open, setOpen] = useState(false)
+  const { key } = useLocation()
+  useEffect(() => setOpen(false), [key])
+  const body = useId()
+  const foldName = folded ? 'Open the menu' : 'Fold the menu'
+
+  return (
+    <div className={`shell${folded ? ' narrow' : ''}${open ? ' opened' : ''}`}>
       <a className="skip" href="#main">
         Skip to the content
       </a>
-      <header className="menu">
-        <div className="brand">
-          <RoofSign />
-          <span className="name">{state.kind === 'in' && state.me.company.name}</span>
-        </div>
-        <Link to="/projects/new" className="button yellow new" title="New project">
-          <Icon name="plus" />
-          <span className="name">New project</span>
-        </Link>
-        <nav aria-label="Main">
-          <p className="menu-group">Work</p>
-          <NavLink to="/projects" className="menu-item" title="Projects">
-            <Icon name="projects" />
-            <span className="name">Projects</span>
-          </NavLink>
-        </nav>
-        <div className="menu-end">
-          {problem && <p role="alert">{problem}</p>}
-          <button
-            type="button"
-            className="menu-item"
-            title="Sign out"
-            onClick={() => void leave()}
-          >
-            <Icon name="signOut" />
-            <span className="name">Sign out</span>
-          </button>
+      <header
+        className="menu"
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !open) return
+          setOpen(false)
+          event.currentTarget.querySelector<HTMLElement>('.menu-button')?.focus()
+        }}
+      >
+        <CompanyName me={me} leave={leave} />
+        <button
+          type="button"
+          className="menu-button"
+          aria-expanded={open}
+          aria-controls={body}
+          onClick={() => setOpen(!open)}
+        >
+          <Icon name={open ? 'close' : 'menu'} />
+          Menu
+        </button>
+        <div className="menu-body" id={body}>
+          {TEAM.includes(role) && (
+            <Link to="/projects/new" className="button yellow new">
+              <Icon name="plus" />
+              <span className="name">New project</span>
+            </Link>
+          )}
+          <nav aria-label="Main">
+            {menuFor(role).map((group) => (
+              <div key={group.name} role="group" aria-label={group.name}>
+                <p className="menu-group" aria-hidden="true">
+                  {group.name}
+                </p>
+                {group.items.map((item) => (
+                  <Item key={item.to} to={item.to} icon={item.icon}>
+                    {item.label}
+                  </Item>
+                ))}
+              </div>
+            ))}
+          </nav>
+          <div className="menu-end">
+            {problem && <p role="alert">{problem}</p>}
+            <button type="button" className="menu-item fold" onClick={fold}>
+              <Icon name="menu" />
+              <span className="name">{foldName}</span>
+            </button>
+            <Item to="/account" icon="person">
+              Your account
+            </Item>
+            <button type="button" className="menu-item" onClick={() => void leave(() => signOut())}>
+              <Icon name="signOut" />
+              <span className="name">Sign out</span>
+            </button>
+          </div>
         </div>
       </header>
       <main id="main" tabIndex={-1}>
-        <Outlet />
+        {/* Another company or person: every page starts anew and loads its own data. */}
+        <Outlet key={`${me.company.id} ${me.user.id}`} />
       </main>
     </div>
   )
+}
+
+export function AppShell() {
+  const { state } = useAuth()
+  return state.kind === 'in' ? <Shell me={state.me} /> : null
 }
