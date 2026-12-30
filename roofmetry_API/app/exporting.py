@@ -16,6 +16,7 @@ from sqlalchemy import Table, select
 from sqlalchemy.orm import Session
 
 from app.models import (
+    AiCheck,
     ApiKey,
     ApiUsage,
     AuditEntry,
@@ -71,6 +72,7 @@ OF_PROJECT = {
     "measurements": Measurement,
     "side_photos": SidePhoto,
     "reports": Report,
+    "second_looks": AiCheck,
 }
 OF_MEASUREMENT = {"checked_values": CheckedValue, "takeoffs": Takeoff}
 

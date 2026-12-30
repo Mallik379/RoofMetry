@@ -483,6 +483,50 @@ class SidePhoto(Base):
     created_at: Mapped[datetime] = _now()
 
 
+class AiCheck(Base):
+    """A second look at the borders by an AI service: what it said, what it cost, and what
+    the person did with it. It never changes the drawing."""
+
+    __tablename__ = "ai_checks"
+    __table_args__ = (
+        CheckConstraint(
+            "service IN ('claude', 'openai', 'gemini')", name="ai_checks_service_check"
+        ),
+        CheckConstraint(
+            "status IN ('asking', 'answered', 'thrown_away', 'failed')",
+            name="ai_checks_status_check",
+        ),
+        CheckConstraint(
+            "(status = 'answered') = (answer IS NOT NULL)", name="ai_checks_answer_check"
+        ),
+        CheckConstraint("input_tokens >= 0", name="ai_checks_input_tokens_check"),
+        CheckConstraint("output_tokens >= 0", name="ai_checks_output_tokens_check"),
+        CheckConstraint("cost_micro_usd >= 0", name="ai_checks_cost_micro_usd_check"),
+        Index("ai_checks_project", "project_id", text("created_at DESC")),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    project_id: Mapped[uuid.UUID] = _ref("projects.id", nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    service: Mapped[str] = mapped_column(Text, nullable=False)
+    model: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = _words("asking")
+    # [{edge_key, reason, line: {a, b} or null}], places in the working image.
+    answer: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
+    # {edge_key: {decision, by, at}}
+    decisions: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'")
+    )
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    # Millionths of a US dollar.
+    cost_micro_usd: Mapped[int | None] = mapped_column(
+        BigInteger, comment="Millionths of a US dollar"
+    )
+    asked_by: Mapped[uuid.UUID | None] = _ref("users.id", "SET NULL")
+    created_at: Mapped[datetime] = _now()
+
+
 class CheckedValue(Base):
     """A number somebody measured on site. Rows are only added: the newest one for a key
     counts, and `measured` keeps what the app had calculated."""

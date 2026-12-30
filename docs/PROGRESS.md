@@ -658,6 +658,16 @@
 - When photos were just being collected during the erasing, the folder is emptied a second time 15 minutes later. Until then its id stands in `file_deletions`.
 - **Open:** backups made before still hold what was erased, until they are too old themselves (API-39: say how long they are kept). On a computer without a mail server the folder `data/mail` keeps the emails as files. For API-38: erasing changes the log of actions, which the login `roof_app` may not; it needs a function in the database.
 
+### API-37: a second look by AI
+- `GET` and `POST /api/projects/{id}/second-looks` with `{revision}`: the roof on the photo and the borders go to Claude, OpenAI or Gemini; back come the doubtful borders with a reason and, if possible, a line `{a, b}` in pixels of the working image. `PUT …/{look_id}/decision` with `{edge_key, decision}` (`used` or `kept`) only notes what the person did. No route here writes to the drawing: "Use it" is a normal save by the UI.
+- **Off** until `AI_SERVICE` (claude, openai, gemini) and `AI_API_KEY` stand in `.env`; `service: null` in the answer tells the UI to hide the button. `AI_MODEL` and `AI_PRICE` for another model than the usual one; `AI_LOOKS_PER_DAY` (20 for each company in 24 hours; failed and thrown away ones count, deleting a project gives none back).
+- What is sent: only the cut-out roof as a new JPEG without facts about the photo, and numbered borders with kind and places. No name, address, label or id. Plans are refused (`not_a_photo`), because an address is often printed on them.
+- The answer is checked strictly (`app/second_look/looking.py`). One thing wrong, and all of it is thrown away and stored as `thrown_away` without its words, but with its cost.
+- Migration 0020: `ai_checks`, with tokens and the cost in millionths of a dollar (one look costs a few cents). New package: `anthropic`.
+- OpenAI and Gemini are asked not to store anything (`store: false`). Claude Opus 5.6 needs an account that keeps data for 30 days. Google may use what is sent with a free key to improve its products: use a paid one.
+- Done when: 20 kinds of wrong answers are thrown away, and the outline is the same before and after - tested with a stand-in.
+- **Open:** never tried with a real key. The three services were only reached with a made-up key, which they refused. How good the advice is, is not known: try it on some roofs whose borders are known before switching it on for companies.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

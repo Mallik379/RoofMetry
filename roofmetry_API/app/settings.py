@@ -87,6 +87,16 @@ class Settings(BaseSettings):
     RAZORPAY_PARTNER_ID: str = ""
     RAZORPAY_PARTNER_SECRET: SecretStr | None = None
 
+    # The second look at the borders by an AI service. Off until both are set.
+    AI_SERVICE: Literal["", "claude", "openai", "gemini"] = ""
+    AI_API_KEY: SecretStr | None = None
+    # Empty: the usual model of the service (app/second_look/services.py).
+    AI_MODEL: str = ""
+    # Dollars for a million tokens, such as 4/20 (sent/answered). Only for another model.
+    AI_PRICE: str = ""
+    # For each company.
+    AI_LOOKS_PER_DAY: int = 20
+
     # The folder with the backups of the database. The newest has to be from the last day.
     BACKUP_DIR: Path | None = None
     # How large the database may grow, if there is a limit. 0: no limit.
@@ -115,10 +125,25 @@ class Settings(BaseSettings):
         "RAZORPAY_KEY_SECRET",
         "RAZORPAY_WEBHOOK_SECRET",
         "RAZORPAY_PARTNER_SECRET",
+        "AI_API_KEY",
     )
     @classmethod
     def _empty_is_not_set(cls, value: SecretStr | None) -> SecretStr | None:
         return value if value is not None and value.get_secret_value() else None
+
+    @field_validator("AI_PRICE")
+    @classmethod
+    def _two_prices(cls, value: str) -> str:
+        if value and not re.fullmatch(r"\d+(\.\d+)?/\d+(\.\d+)?", value):
+            raise ValueError("AI_PRICE must look like 4/20: dollars for tokens sent and answered.")
+        return value
+
+    @property
+    def ai_prices(self) -> tuple[float, float] | None:
+        if not self.AI_PRICE:
+            return None
+        sent, answered = self.AI_PRICE.split("/")
+        return float(sent), float(answered)
 
     @field_validator("DATABASE_URL")
     @classmethod

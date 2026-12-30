@@ -56,6 +56,7 @@ Action = Literal[
     "retention_changed",
     "data_exported",
     "data_downloaded",
+    "second_look_asked",
     # By the operator (app/operator.py).
     "credits_granted",
     "credits_returned",

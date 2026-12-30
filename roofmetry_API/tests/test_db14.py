@@ -81,6 +81,7 @@ ROWS = {
     "alerts": "(source, detail) VALUES (:n, '{}')",
     "exports": "(company_id) VALUES (:c)",
     "file_deletions": "(storage_key) VALUES (:n)",
+    "ai_checks": "(project_id, revision, service, model) VALUES (:project, 1, 'claude', 'x')",
 }
 PROTECTED = sorted(set(ROWS) - SAME_FOR_ALL - CLOSED)
 IDS = ("user", "grp", "project", "measurement", "website", "request", "endpoint", "payment")

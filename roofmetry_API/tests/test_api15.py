@@ -69,6 +69,9 @@ RULES = {
     "DELETE /api/projects/{project_id}": TEAM,
     "PUT /api/projects/{project_id}/page": TEAM,
     "GET /api/projects/{project_id}/image": TEAM,
+    "GET /api/projects/{project_id}/second-looks": TEAM,
+    "POST /api/projects/{project_id}/second-looks": TEAM,
+    "PUT /api/projects/{project_id}/second-looks/{look_id}/decision": TEAM,
     "PUT /api/projects/{project_id}/image": TEAM,
     "POST /api/projects/{project_id}/draft": TEAM,
     "PUT /api/projects/{project_id}/outline": TEAM,
@@ -300,6 +303,7 @@ def test_every_route_lets_in_who_the_table_says(app, person, db, route):
         "check_name",
         "alert_id",
         "export_id",
+        "look_id",
     ):
         path = path.replace(f"{{{name}}}", str(uuid.uuid4()))
     path = (

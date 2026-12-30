@@ -102,6 +102,12 @@ def project_calls(project_id, image_id):
         ("post", "/reports"): lambda c: c.post(f"{root}/reports", json={}),
         ("get", "/reports"): lambda c: c.get(f"{root}/reports"),
         ("get", "/export/{kind}"): lambda c: c.get(f"{root}/export/json"),
+        ("get", "/second-looks"): lambda c: c.get(f"{root}/second-looks"),
+        ("post", "/second-looks"): lambda c: c.post(f"{root}/second-looks", json={"revision": 1}),
+        ("put", "/second-looks/{look_id}/decision"): lambda c: c.put(
+            f"{root}/second-looks/{uuid.uuid4()}/decision",
+            json={"edge_key": "a|b", "decision": "kept"},
+        ),
         ("post", "/prepare"): lambda c: c.post(f"{root}/prepare"),
         ("delete", ""): lambda c: c.delete(root),
     }
@@ -188,6 +194,7 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
                 "check_name",
                 "alert_id",
                 "export_id",
+                "look_id",
             ):
                 url = url.replace(f"{{{name}}}", str(uuid.uuid4()))
             url = (

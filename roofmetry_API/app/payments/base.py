@@ -31,12 +31,14 @@ class _NoRedirects(HTTPRedirectHandler):
         return None  # the key must not travel to another address
 
 
-def ask(method: str, url: str, headers: dict[str, str], body: bytes | None) -> tuple[int, Any]:
+def ask(
+    method: str, url: str, headers: dict[str, str], body: bytes | None, timeout: float = 20
+) -> tuple[int, Any]:
     opener = build_opener(HTTPSHandler(context=secure()), _NoRedirects)
     request = Request(url, data=body, headers=headers, method=method)
     try:
         try:
-            with opener.open(request, timeout=20) as answer:
+            with opener.open(request, timeout=timeout) as answer:
                 status, data = answer.status, answer.read(2_000_000)
         except HTTPError as error:
             status, data = error.code, error.read(2_000_000)

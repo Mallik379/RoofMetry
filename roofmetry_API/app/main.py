@@ -35,6 +35,7 @@ from app.routes import (
     reports,
     request_form,
     requests,
+    second_looks,
     side_photos,
     takeoffs,
     team,
@@ -45,6 +46,7 @@ from app.routes import (
 )
 from app.routes.v1 import make_v1
 from app.scanner import Scan, scanner_from
+from app.second_look import service_from
 from app.settings import get_settings
 from app.sources import PHOTO_SOURCES, ROUGH_PHOTOS
 from app.sources.census import CensusGeocoder
@@ -73,6 +75,7 @@ def create_app(
         rough=ROUGH_PHOTOS,
     )
     app.state.payment_providers = providers_from(settings)
+    app.state.ai_service = service_from(settings)
     app.state.guard = Guard()
     app.state.scan = scan or scanner_from(settings)
     app.state.outside = outside or Outside()
@@ -90,6 +93,7 @@ def create_app(
     app.include_router(projects.router, dependencies=team_only)
     app.include_router(reports.router, dependencies=team_only)
     app.include_router(side_photos.router, dependencies=team_only)
+    app.include_router(second_looks.router, dependencies=team_only)
     app.include_router(checked_values.router, dependencies=team_only)
     app.include_router(takeoffs.router, dependencies=team_only)
     app.include_router(groups.router, dependencies=team_only)
