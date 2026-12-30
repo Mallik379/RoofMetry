@@ -13,6 +13,14 @@ class SourceDown(Exception):
     here": that is an empty list."""
 
 
+class PhotosDown(SourceDown):
+    """No photo could be had, because the source for this area is down."""
+
+    def __init__(self, source: "PhotoSource") -> None:
+        super().__init__(source.name)
+        self.area = source.area.split(",")[0]  # such as "Florida"
+
+
 @dataclass(frozen=True)
 class PhotoFound:
     """One photo a source has of a place, before it is downloaded."""

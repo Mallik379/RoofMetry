@@ -5,6 +5,7 @@ What a search finds depends on the house number that is typed:
   99   only a rough place along the street
   5    a place that no photo source covers
   7    a place whose photo source is down
+  8    the same, but there is a rough national photo
   13   the address service itself is down
   404  nothing
 """
@@ -55,6 +56,7 @@ def census(source, url, params, timeout):
         "99": [census_match(number="99", lon=moved(20, -12)[0], lat=moved(20, -12)[1])],
         "5": [census_match(number="5", city="LAKEVIEW", lon=-100.0, lat=45.0)],
         "7": [census_match(number="7", city="STORMVILLE", lon=-110.0, lat=45.0)],
+        "8": [census_match(number="8", city="CLOUDVILLE", lon=-105.0, lat=45.0)],
     }.get(number, [])
     return json.dumps({"result": {"input": {}, "addressMatches": found}}).encode(), "any"
 
@@ -98,7 +100,8 @@ def finder(folder: Path) -> AddressFinder:
     return AddressFinder(
         CensusGeocoder(census),
         Overture(index, fs.LocalFileSystem()),
-        [Overview(), Stormy(bounds=(-111.0, 44.0, -109.0, 46.0))],
+        [Overview(), Stormy(area="Montana, a part", bounds=(-111.0, 44.0, -104.0, 46.0))],
+        rough=Overview(attribution="Fake national imagery", bounds=(-106.0, 44.0, -104.0, 46.0)),
     )
 
 
@@ -136,7 +139,7 @@ def prepare(app, project_id: uuid.UUID, plan: dict) -> None:
     photos = {int(y): PICTURES[k]() for y, k in plan.get("photos", {"2025": "clear"}).items()}
     source = RoofPhotos(pictures=photos)
     if plan.get("photos_down"):
-        source = Stormy()
+        source = Stormy(bounds=(-180.0, -90.0, 180.0, 90.0))
     year = plan.get("heights", 2025)
     if year is None:
         heights = usgs({"resources.geojson": areas()})

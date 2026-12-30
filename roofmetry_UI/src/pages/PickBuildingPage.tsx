@@ -111,6 +111,21 @@ function PickBuilding({ place, nearby, name, units, photo, start }: Picking & {
         )}
       </ImageViewer>
       <aside className="panel" aria-label="Building">
+        {photo.rough && (
+          <div className="advice warning stack">
+            <p>
+              <span className="strong">This is only a rough photo.</span> The photo server for this
+              area is not answering right now. This photo is good enough to pick the building, but
+              not to measure it. The app looks for better ones next.
+            </p>
+            <Link
+              to="/projects/new"
+              state={{ start: { ...(start as object), how: 'upload', name, address: place.label, units } }}
+            >
+              Upload your own photo instead
+            </Link>
+          </div>
+        )}
         {clicking ? (
           <>
             <h2>Click the middle of your building</h2>

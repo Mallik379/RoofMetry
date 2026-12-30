@@ -13,7 +13,7 @@ from app.errors import ApiError
 from app.models import Location
 from app.projects import create_project
 from app.routes.projects import CompanyId, Db, ProjectDetail, project_detail
-from app.sources.base import SourceDown
+from app.sources.base import PhotosDown, SourceDown
 
 router = APIRouter(tags=["address"])
 
@@ -57,6 +57,7 @@ class PhotoOut(BaseModel):
     width_px: int
     height_px: int
     attribution: str
+    rough: bool  # for picking the building only; the source of the area is down
 
 
 class BuildingsOut(BaseModel):
@@ -94,7 +95,14 @@ class FromAddress(BaseModel):
         return self
 
 
-def source_down() -> ApiError:
+def source_down(error: SourceDown) -> ApiError:
+    if isinstance(error, PhotosDown):
+        return ApiError(
+            503,
+            "source_down",
+            f"The aerial photo server for {error.area} is not answering right now. There may "
+            "still be photos of this place. Try again later, or use your own photo or drawing.",
+        )
     return ApiError(
         503,
         "source_down",
@@ -121,8 +129,8 @@ def search(q: Annotated[str, Query(min_length=1, max_length=100)], finder: Finde
         )
     try:
         places, note = finder.search(q.strip())
-    except SourceDown:
-        raise source_down() from None
+    except SourceDown as error:
+        raise source_down(error) from None
     if not places:
         raise ApiError(
             404,
@@ -138,8 +146,8 @@ def search(q: Annotated[str, Query(min_length=1, max_length=100)], finder: Finde
 def buildings(lon: Lon, lat: Lat, finder: Finder) -> BuildingsOut:
     try:
         found, photo = finder.buildings_and_photo(lon, lat)
-    except SourceDown:
-        raise source_down() from None
+    except SourceDown as error:
+        raise source_down(error) from None
     photo_out = None
     if photo is not None:
         photo_out = PhotoOut(
@@ -147,6 +155,7 @@ def buildings(lon: Lon, lat: Lat, finder: Finder) -> BuildingsOut:
             width_px=PHOTO_PX,
             height_px=PHOTO_PX,
             attribution=photo.attribution,
+            rough=photo.rough,
         )
     return BuildingsOut(
         photo=photo_out,
@@ -172,8 +181,8 @@ def buildings(lon: Lon, lat: Lat, finder: Finder) -> BuildingsOut:
 def photo(lon: Lon, lat: Lat, finder: Finder) -> Response:
     try:
         found = finder.photo(lon, lat)
-    except SourceDown:
-        raise source_down() from None
+    except SourceDown as error:
+        raise source_down(error) from None
     if found is None:
         raise no_photo_here()
     headers = {"Cache-Control": "private, max-age=3600"}
@@ -208,8 +217,8 @@ def create_from_address(
             if finder.photo(lon, lat) is None:  # a click needs a photo to click on
                 raise no_photo_here()
             lon, lat = (float(v) for v in quick_grid(lon, lat).to_lonlat(body.x, body.y))
-    except SourceDown:
-        raise source_down() from None
+    except SourceDown as error:
+        raise source_down(error) from None
 
     geocoder = finder.overture.name if body.match == "exact" else finder.geocoder.name
     try:

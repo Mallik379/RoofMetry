@@ -383,6 +383,11 @@
 - Left for API-16, where they are first used: encrypting `totp_secret` with a key from the settings, and clearing the `body` of a sent email.
 - 841 backend tests pass in all. Phase 4 (database) is complete.
 
+### After UI-12: when a photo server is down
+- While the photo source of a place is down, the national USGS photo is shown for picking the building, marked as rough (`photo.rough` in `/api/address/buildings`). It is never used for measuring, so it is not in `PHOTO_SOURCES`. The area's own source is always asked first.
+- When the rough photo cannot be had either, the message names the server that is down and the page offers the upload. The page of a failed preparation offers it too when there are no photos.
+- Florida's server was still down on 2026-12-30, on all three of its published addresses. A real address in Gainesville now gets as far as picking the building; its photos for measuring still wait for that server.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

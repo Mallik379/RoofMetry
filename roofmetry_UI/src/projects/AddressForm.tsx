@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { ApiError } from '../api/client.ts'
 import { findBuildings, searchAddress, type Place } from '../api/address.ts'
 import { asApiError } from '../api/useLoad.ts'
 import { Field, FormError } from '../components/Field.tsx'
@@ -8,7 +9,19 @@ import type { Units } from '../units.ts'
 import type { Picking } from '../pages/PickBuildingPage.tsx'
 import type { Start } from './start.ts'
 
-function NoPhoto({ onUpload }: { onUpload: () => void }) {
+function NoPhoto({ down, onUpload }: { down: string | null; onUpload: () => void }) {
+  if (down) {
+    return (
+      <div className="advice warning stack" role="alert">
+        <h2>No photo can be shown right now</h2>
+        <p>{down}</p>
+        <button type="button" className="button dark" onClick={onUpload}>
+          <Icon name="upload" />
+          Upload a photo or drawing
+        </button>
+      </div>
+    )
+  }
   return (
     <div className="advice warning stack" role="alert">
       <h2>There is no free photo of this place</h2>
@@ -32,6 +45,7 @@ export function AddressForm({ start, onStart }: { start: Start; onStart: (part: 
   const [busy, setBusy] = useState<'search' | 'buildings' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [noPhoto, setNoPhoto] = useState(false)
+  const [down, setDown] = useState<string | null>(null)
 
   async function find(event: FormEvent) {
     event.preventDefault()
@@ -40,6 +54,7 @@ export function AddressForm({ start, onStart }: { start: Start; onStart: (part: 
     setFound(null)
     setPlace(null)
     setNoPhoto(false)
+    setDown(null)
     if (!text) return setError('Type the address of the roof.')
     setError(null)
     setBusy('search')
@@ -59,6 +74,7 @@ export function AddressForm({ start, onStart }: { start: Start; onStart: (part: 
     if (busy || !place) return
     setError(null)
     setNoPhoto(false)
+    setDown(null)
     setBusy('buildings')
     try {
       const nearby = await findBuildings(place)
@@ -69,7 +85,8 @@ export function AddressForm({ start, onStart }: { start: Start; onStart: (part: 
       void navigate('.', { replace: true, state: { start } })
       void navigate('/projects/new/building', { state: { picking, start } })
     } catch (caught) {
-      setError(asApiError(caught).message)
+      if (caught instanceof ApiError && caught.code === 'source_down') setDown(caught.message)
+      else setError(asApiError(caught).message)
     } finally {
       setBusy(null)
     }
@@ -107,6 +124,7 @@ export function AddressForm({ start, onStart }: { start: Start; onStart: (part: 
                       onChange={() => {
                         setPlace(m)
                         setNoPhoto(false)
+                        setDown(null)
                       }}
                     />
                     <span>
@@ -122,11 +140,13 @@ export function AddressForm({ start, onStart }: { start: Start; onStart: (part: 
               </div>
             </fieldset>
             {found.note && <p className="advice">{found.note}</p>}
-            {noPhoto ? (
+            {(noPhoto || down) && (
               <NoPhoto
+                down={down}
                 onUpload={() => onStart({ how: 'upload', address: place?.label ?? start.address })}
               />
-            ) : (
+            )}
+            {!noPhoto && (
               <>
                 <Field
                   label="Project name"
@@ -148,7 +168,7 @@ export function AddressForm({ start, onStart }: { start: Start; onStart: (part: 
                 </div>
                 <div className="buttons">
                   <button type="submit" className="button dark" disabled={busy !== null || !place}>
-                    {busy === 'buildings' ? 'Looking for buildings…' : 'Next, pick the building'}
+                    {busy === 'buildings' ? 'Looking for buildings…' : down ? 'Try again' : 'Next, pick the building'}
                   </button>
                   <Link to="/projects" className="button plain">
                     Cancel

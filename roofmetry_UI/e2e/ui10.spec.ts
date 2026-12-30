@@ -131,8 +131,13 @@ test('a source that is down is never called "nothing here", and can be tried aga
   await expect(page.getByRole('alert')).toContainText('Start with the house number')
   await find(page, '7 E Sample St, Stormville')
   await next(page)
-  await expect(page.getByRole('alert')).toContainText(down)
+  await expect(page.getByRole('alert')).toContainText('The aerial photo server for Montana is not answering right now.')
   await expect(page.getByText('There is no free photo')).toHaveCount(0)
+  await page.screenshot({ path: 'test-results/ui10-down.png' })
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await page.getByRole('button', { name: 'Upload a photo or drawing' }).click()
+  await expect(page.getByRole('textbox', { name: /^Address/ })).toHaveValue('7 E Sample St, Stormville, KY 40507')
+  await page.getByRole('radio', { name: 'Find by address' }).check()
 
   // Down while preparing: first the photos, then the heights.
   await find(page, '12 E Sample St, Lexington, KY')
@@ -150,4 +155,22 @@ test('a source that is down is never called "nothing here", and can be tried aga
   await page.goto(`/projects/${id}`)
   await page.getByRole('button', { name: 'Go on and draw it yourself' }).click()
   await expect(page.getByRole('heading', { name: 'Draw each roof section' })).toBeVisible()
+})
+
+test('while the photo server is down, a rough photo is enough to pick the building', async ({
+  page, account: _,
+}) => {
+  await find(page, '8 E Sample St, Cloudville')
+  await next(page)
+  await expect(page.getByText('This is only a rough photo.')).toBeVisible()
+  await expect(page.getByText('Fake national imagery')).toBeVisible()
+  await page.getByRole('application').click()
+  await expect(page.getByText('The middle is marked.')).toBeVisible()
+  await page.screenshot({ path: 'test-results/ui10-rough.png' })
+  const id = await start(page)
+  await prepare(id, { photos_down: true })
+  await expect(page.getByRole('alert')).toContainText('The photo sources could not be reached right now.')
+  await page.getByRole('link', { name: 'Upload a photo or drawing' }).click()
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('8 E Sample St')
+  await expect(page.getByRole('textbox', { name: /^Address/ })).toHaveValue('8 E Sample St, Cloudville, KY 40507')
 })

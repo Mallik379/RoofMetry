@@ -20,7 +20,14 @@ export interface Building {
 }
 
 export interface Nearby {
-  photo: { url: string; width_px: number; height_px: number; attribution: string } | null
+  photo: {
+    url: string
+    width_px: number
+    height_px: number
+    attribution: string
+    /** Good enough to pick the building only: the photo server of the area is down. */
+    rough: boolean
+  } | null
   buildings: Building[]
   attribution: string
 }

@@ -23,7 +23,7 @@ from app.address import AddressFinder, has_house_number, quick_grid
 from app.main import create_app
 from app.models import Location, Outline
 from app.preparation import claim_next_location
-from app.sources import http
+from app.sources import PHOTO_SOURCES, ROUGH_PHOTOS, http
 from app.sources.arcgis import ImageServerSource, Layer, whole_years
 from app.sources.base import SourceDown
 from app.sources.census import CensusGeocoder
@@ -174,11 +174,12 @@ def no_internet(monkeypatch):
 
 @pytest.fixture
 def client_for(engine, tmp_path, overture, sign_in):
-    def make(geocoder=None, photo=None, maps=None) -> TestClient:
+    def make(geocoder=None, photo=None, maps=None, rough=None) -> TestClient:
         finder = AddressFinder(
             CensusGeocoder(geocoder or census(census_match())),
             maps or overture,
             [photo_source(photo or PhotoService())],
+            rough=photo_source(rough) if rough else None,
         )
         app = create_app(engine, LocalStorage(tmp_path / "data"), finder)
         return sign_in(TestClient(app, raise_server_exceptions=False))
@@ -383,6 +384,38 @@ def test_a_source_that_recovers_is_asked_again(client_for):
     assert near(client).status_code == 503
     service.down = False
     assert near(client).json()["photo"] is not None
+
+
+def test_a_rough_photo_helps_while_the_source_is_down(client_for):
+    state, national = PhotoService(down=True), PhotoService()
+    client = client_for(photo=state, rough=national)
+    photo = near(client).json()["photo"]
+    assert photo["rough"] is True
+    assert client.get(photo["url"]).status_code == 200
+    # A building without an outline can be clicked on it.
+    assert create(client, building_id=None, x=600, y=600).status_code == 202
+    state.down = False  # the good photo is back at once
+    assert near(client).json()["photo"]["rough"] is False
+
+
+def test_the_rough_photo_is_only_for_a_source_that_is_down(client_for):
+    national = PhotoService()
+    assert near(client_for(rough=national)).json()["photo"]["rough"] is False
+    nothing = client_for(photo=PhotoService(see_through=True), rough=national)
+    assert near(nothing).json()["photo"] is None
+    assert national.calls == []
+
+
+@pytest.mark.parametrize("rough", [None, PhotoService(down=True), PhotoService(see_through=True)])
+def test_the_message_names_the_photo_server_that_is_down(client_for, rough):
+    response = near(client_for(photo=PhotoService(down=True), rough=rough))
+    assert error(response) == (503, "source_down")
+    assert "The aerial photo server for " in response.json()["message"]
+
+
+def test_the_rough_source_is_never_used_for_measuring():
+    assert ROUGH_PHOTOS not in PHOTO_SOURCES
+    assert ROUGH_PHOTOS.covers(-82.42, 29.72)
 
 
 def test_overture_down_is_never_no_buildings(client_for, tmp_path):

@@ -4,6 +4,7 @@ import { imageUrl, prepareAgain, type ProjectDetail } from '../api/projects.ts'
 import { asApiError } from '../api/useLoad.ts'
 import { FormError } from '../components/Field.tsx'
 import { Icon } from '../components/Icon.tsx'
+import { uploadFor } from './start.ts'
 
 function photosFound({ images }: ProjectDetail): string {
   const years = images.flatMap((i) => i.captured_to?.slice(0, 4) ?? []).sort()
@@ -97,6 +98,11 @@ export function Preparing({ project, trouble, onChanged, onGoOn }: {
                 <button type="button" className="button plain" onClick={onGoOn}>
                   Go on and draw it yourself
                 </button>
+              )}
+              {project.images.length === 0 && (
+                <Link to="/projects/new" state={{ start: uploadFor(project) }} className="button plain">
+                  Upload a photo or drawing
+                </Link>
               )}
               <Link to="/projects" className="button plain">
                 Back to projects

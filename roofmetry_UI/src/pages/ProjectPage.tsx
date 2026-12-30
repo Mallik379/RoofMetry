@@ -5,14 +5,11 @@ import { useLoad } from '../api/useLoad.ts'
 import { ProblemPage } from '../components/ProblemPage.tsx'
 import { Editor } from '../editor/Editor.tsx'
 import { Preparing } from '../projects/Preparing.tsx'
-import type { Start } from '../projects/start.ts'
+import { uploadFor } from '../projects/start.ts'
 
 const ASK_EVERY_MS = 2000
 
 function WithoutPhoto({ project }: { project: ProjectDetail }) {
-  const start: Start = {
-    how: 'upload', name: project.name, address: project.address, units: project.display_units,
-  }
   return (
     <div className="page">
       <h1>{project.name}</h1>
@@ -20,7 +17,7 @@ function WithoutPhoto({ project }: { project: ProjectDetail }) {
         <h2>There is no free photo of this roof</h2>
         <p>{project.location?.prep.error ?? 'None of the free photo collections shows it.'}</p>
         <p>You can still measure it with your own photo or drawing. The name and address are kept.</p>
-        <Link to="/projects/new" state={{ start }} className="button dark">
+        <Link to="/projects/new" state={{ start: uploadFor(project) }} className="button dark">
           Upload a photo or drawing
         </Link>
       </div>

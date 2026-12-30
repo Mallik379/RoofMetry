@@ -123,6 +123,21 @@ FLORIDA = ImageServerSource(
     ),
 )
 
+# Covers the whole country, but too coarse to measure from, and it does not say when a photo
+# was taken. So it is not in the list below: it only helps to pick the building while the
+# source of the area is down.
+ROUGH_PHOTOS = ImageServerSource(
+    name="usgs-naip-plus",
+    area="United States",
+    pixel_m=0.60,
+    licence="Public domain",
+    attribution="USGS The National Map",
+    bounds=(-125.0, 24.4, -66.9, 49.5),
+    root="https://imagery.nationalmap.gov/arcgis/rest/services",
+    # The years are never shown.
+    layers=(Layer("USGSNAIPPlus", "EPSG:3857", 0.60, "National", whole_years(2010, 2026)),),
+)
+
 PHOTO_SOURCES: list[PhotoSource] = [
     KENTUCKY,
     NewJersey(),

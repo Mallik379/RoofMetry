@@ -7,9 +7,9 @@ from functools import lru_cache
 
 import cv2
 
-from app.grid import Grid, draw_on_grid
+from app.grid import GeoImage, Grid, draw_on_grid
 from app.photos import GIVE_UP_AFTER
-from app.sources.base import PhotoSource, SourceDown
+from app.sources.base import PhotosDown, PhotoSource, SourceDown
 from app.sources.census import CensusGeocoder, CensusMatch
 from app.sources.overture import Building, Overture
 
@@ -42,6 +42,7 @@ class Place:
 class QuickPhoto:
     jpeg: bytes
     attribution: str
+    rough: bool = False  # good enough to pick the building, not to measure
 
 
 def has_house_number(text: str) -> bool:
@@ -52,14 +53,25 @@ def quick_grid(lon: float, lat: float) -> Grid:
     return Grid(lon, lat, PHOTO_M / PHOTO_PX, PHOTO_PX, PHOTO_PX)
 
 
+def as_jpeg(picture: GeoImage, grid: Grid) -> bytes:
+    drawn = cv2.cvtColor(draw_on_grid(picture, grid), cv2.COLOR_RGB2BGR)
+    return cv2.imencode(".jpg", drawn, [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes()
+
+
 class AddressFinder:
     def __init__(
-        self, geocoder: CensusGeocoder, overture: Overture, photos: list[PhotoSource]
+        self,
+        geocoder: CensusGeocoder,
+        overture: Overture,
+        photos: list[PhotoSource],
+        rough: PhotoSource | None = None,
     ) -> None:
         self.geocoder = geocoder
         self.overture = overture
         self.photos = photos
-        self.photo = lru_cache(maxsize=32)(self._photo)  # a source that is down is not kept
+        self.rough = rough  # only asked while the source of the place is down
+        self._good = lru_cache(maxsize=32)(self._photo)  # a source that is down is not kept
+        self._backup = lru_cache(maxsize=32)(self._rough_photo)
 
     def search(self, text: str) -> tuple[list[Place], str | None]:
         """Every place that matches, and a note when exact positions are missing."""
@@ -103,34 +115,56 @@ class AddressFinder:
             photo = pool.submit(self.photo, lon, lat)
             return buildings.result(), photo.result()
 
+    def photo(self, lon: float, lat: float) -> QuickPhoto | None:
+        """The quick photo; a rough one while the source of the place is down. None when no
+        source has one. PhotosDown when even the rough one cannot be had."""
+        try:
+            return self._good(lon, lat)
+        except PhotosDown:
+            try:
+                rough = self._backup(lon, lat)
+            except SourceDown:
+                rough = None
+            if rough is None:
+                raise
+            return rough
+
+    def _rough_photo(self, lon: float, lat: float) -> QuickPhoto | None:
+        if self.rough is None or not self.rough.covers(lon, lat):
+            return None
+        grid = quick_grid(lon, lat)
+        for item in self.rough.list_photos(lon, lat, grid):
+            picture = self.rough.fetch(item, grid)
+            if picture is not None:
+                return QuickPhoto(as_jpeg(picture, grid), self.rough.attribution, rough=True)
+        return None
+
     def _photo(self, lon: float, lat: float) -> QuickPhoto | None:
-        """The first photo of the place; None when no source has one. SourceDown when
+        """The first photo of the place; None when no source has one. PhotosDown when
         none was found but a source that covers the place did not answer."""
         grid = quick_grid(lon, lat)
-        down: SourceDown | None = None
+        down: PhotoSource | None = None
         for source in self.photos:
             if not source.covers(lon, lat):
                 continue
             failed = 0
             try:
                 listed = source.list_photos(lon, lat, grid)
-            except SourceDown as error:
-                down = error
+            except SourceDown:
+                down = source
                 continue
             for item in sorted(listed, key=lambda f: f.captured_to, reverse=True):
                 try:
                     picture = source.fetch(item, grid)
-                except SourceDown as error:
-                    down = error
+                except SourceDown:
+                    down = source
                     failed += 1
                     if failed == GIVE_UP_AFTER:
                         break
                     continue
                 if picture is None:
                     continue
-                drawn = cv2.cvtColor(draw_on_grid(picture, grid), cv2.COLOR_RGB2BGR)
-                jpeg = cv2.imencode(".jpg", drawn, [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes()
-                return QuickPhoto(jpeg, source.attribution)
+                return QuickPhoto(as_jpeg(picture, grid), source.attribution)
         if down is not None:
-            raise down
+            raise PhotosDown(down)
         return None
