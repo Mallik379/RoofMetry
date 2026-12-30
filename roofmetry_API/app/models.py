@@ -624,3 +624,93 @@ class CustomerRequest(Base):
     project_id: Mapped[uuid.UUID | None] = _ref("projects.id", "SET NULL")
     erased_at: Mapped[datetime | None] = _time()
     created_at: Mapped[datetime] = _now()
+
+
+# --- DB-11: API keys, webhooks and usage --------------------------------------------------
+
+
+class ApiKey(Base):
+    """A key for other software. Only its hash and its first letters are stored."""
+
+    __tablename__ = "api_keys"
+    __table_args__ = (
+        CheckConstraint("length(name) BETWEEN 1 AND 80", name="api_keys_name_check"),
+        CheckConstraint(
+            "scopes <@ '{projects:read,projects:write,address:read}'::text[]",
+            name="api_keys_scopes_check",
+        ),
+        Index("api_keys_company", "company_id"),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    company_id: Mapped[uuid.UUID] = _ref("companies.id", nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    prefix: Mapped[str] = mapped_column(Text, nullable=False)
+    secret_hash: Mapped[bytes] = mapped_column(BYTEA, nullable=False, unique=True)
+    scopes: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    created_by: Mapped[uuid.UUID | None] = _ref("users.id", "SET NULL")
+    created_at: Mapped[datetime] = _now()
+    last_used_at: Mapped[datetime | None] = _time()
+    revoked_at: Mapped[datetime | None] = _time()
+
+
+class ApiUsage(Base):
+    """How many calls a company made on one day."""
+
+    __tablename__ = "api_usage"
+
+    company_id: Mapped[uuid.UUID] = _ref("companies.id", primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    calls: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class IdempotencyKey(Base):
+    """A request that other software may send twice, with the answer it got the first time."""
+
+    __tablename__ = "idempotency_keys"
+    __table_args__ = (
+        CheckConstraint("length(key) BETWEEN 1 AND 200", name="idempotency_keys_key_check"),
+    )
+
+    company_id: Mapped[uuid.UUID] = _ref("companies.id", primary_key=True)
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    request_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    # Empty while the first request is still being worked on.
+    status_code: Mapped[int | None] = mapped_column(Integer)
+    response: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
+    created_at: Mapped[datetime] = _now()
+
+
+class WebhookEndpoint(Base):
+    """An address of a company's own software that is told about events."""
+
+    __tablename__ = "webhook_endpoints"
+    __table_args__ = (CheckConstraint("url LIKE 'https://%'", name="webhook_endpoints_url_check"),)
+
+    id: Mapped[uuid.UUID] = _id()
+    company_id: Mapped[uuid.UUID] = _ref("companies.id", nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    disabled: Mapped[bool] = _flag()
+    created_at: Mapped[datetime] = _now()
+
+
+class WebhookDelivery(Base):
+    """One message to an endpoint. The row is the job: a worker sends it."""
+
+    __tablename__ = "webhook_deliveries"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'sent', 'failed')", name="webhook_deliveries_status_check"
+        ),
+        Index("webhook_deliveries_queue", "run_after", postgresql_where=text("status = 'queued'")),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    endpoint_id: Mapped[uuid.UUID] = _ref("webhook_endpoints.id", nullable=False)
+    event: Mapped[str] = mapped_column(Text, nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    status: Mapped[str] = _words("queued")
+    attempts: Mapped[int] = _count()
+    run_after: Mapped[datetime] = _now()
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _now()

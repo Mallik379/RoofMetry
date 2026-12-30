@@ -356,6 +356,11 @@
 - Done when: a domain can be verified by only one company at a time - yes, also when two try at the same moment; a request keeps its price after the price list changes - yes.
 - A request stays when its project, website or customer account is deleted.
 
+### DB-11: API keys, webhooks and usage
+- Migration `0011`: tables `api_keys`, `api_usage`, `idempotency_keys`, `webhook_endpoints`, `webhook_deliveries`.
+- `new_api_key` in `app/tokens.py` makes a key, its first 12 letters (to tell keys apart) and its hash. Only the last two are stored; 32 random characters stay unknown.
+- Done when: the plain key appears nowhere in the database - yes, the test searches every row of every table; an unknown scope is refused - yes.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.
