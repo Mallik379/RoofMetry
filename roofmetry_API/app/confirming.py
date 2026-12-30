@@ -5,6 +5,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.credits import charge
 from app.customer_requests import tell_if_done
 from app.engine import Outline as OutlineShape
 from app.engine import Result
@@ -31,6 +32,9 @@ def store_measurement(
     last = db.execute(
         select(func.max(Measurement.version)).where(Measurement.project_id == project.id)
     ).scalar_one()
+    if last is None:  # correcting and confirming again is free
+        from_file = image is not None and image.origin != "address"
+        charge(db, project.company_id, project.id, "roof", from_file=from_file)
     before = newest_roof(db, project.id)
     row = Measurement(
         project_id=project.id,

@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.audit import log_automatic
 from app.confirming import store_measurement
 from app.engine import Outline as OutlineShape
+from app.errors import ApiError
 from app.measuring import measure_on, selected_image
 from app.models import Company, Image, Location, Outline, Project
 from app.photos import ROUGH
@@ -154,7 +155,12 @@ def confirm_alone(
         if reasons:
             log.info("project %s waits: %s", project_id, ", ".join(r.code for r in reasons))
             return False
-        row = store_measurement(db, project, saved, outline, result, image, location, None)
+        try:
+            row = store_measurement(db, project, saved, outline, result, image, location, None)
+        except ApiError as error:  # such as too few credits: a person will be told so
+            log.info("project %s waits: %s", project_id, error.code)
+            db.rollback()
+            return False
         log_automatic(
             db,
             project.company_id,

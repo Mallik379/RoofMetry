@@ -141,6 +141,10 @@ RULES = {
     "POST /api/keys": OWNER,
     "DELETE /api/keys/{key_id}": OWNER,
     "GET /api/usage": OWNER,
+    "GET /api/billing": OWNER,
+    "GET /api/billing/entries": OWNER,
+    "GET /api/billing/receipts": OWNER,
+    "GET /api/billing/receipts/{payment_id}": OWNER,
     "GET /api/webhooks": OWNER,
     "POST /api/webhooks": OWNER,
     "PUT /api/webhooks/{endpoint_id}": OWNER,
@@ -253,6 +257,7 @@ def test_every_route_lets_in_who_the_table_says(app, person, route):
         "website_id",
         "customer_id",
         "key_id",
+        "payment_id",
         "endpoint_id",
         "delivery_id",
     ):

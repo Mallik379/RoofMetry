@@ -405,7 +405,15 @@ def customer_report(
         .limit(1)
     ).scalar_one_or_none()
     if report is None:
-        report, _ = add_report(db, storage, project, product)
+        try:
+            report, _ = add_report(db, storage, project, product)
+        except ApiError as error:
+            db.rollback()
+            if error.code in ("not_enough_credits", "no_price"):  # not the customer's matter
+                raise ApiError(
+                    409, "not_ready", "This report is not ready yet. Ask the company."
+                ) from None
+            raise
         log_automatic(
             db, company.id, who, "report_made", project.name,
             project_id=project.id, product=product, version=report.version,

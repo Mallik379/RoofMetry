@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.credits import charge
 from app.engine import Outline as OutlineShape
 from app.engine import Result
 from app.errors import ApiError
@@ -120,6 +121,8 @@ def add_report(
         raise ApiError(
             409, "file_missing", "A picture of this project is missing, so no report can be made."
         ) from None
+    if product != "roof" and last is None:
+        charge(db, project.company_id, project.id, product)
     report = new_report(
         storage,
         str(project.id),

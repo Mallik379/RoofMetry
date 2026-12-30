@@ -596,6 +596,15 @@
 - Not tried with a real receiver on the internet.
 - Old deliveries are not deleted yet; that comes with the cleaning jobs of API-36.
 
+### API-31: credits and receipts
+- `BILLING_ENABLED` is **off**: everything is free, `GET /api/billing` says `enabled: false`, and the other billing addresses answer `404`.
+- When it is on: a roof is charged at its first confirmation (one from an uploaded file has the price of `drawing`, when there is one), another product at its first report. Correcting is free. Roofs that were confirmed while it was off stay free. Too few credits is `402`, no price is `409`, and then nothing is stored.
+- A customer who downloads a report is never told about credits.
+- For owners: `GET /api/billing`, `/entries`, `/receipts`, `/receipts/{id}` (PDF). The writer of the receipts is the setting `SELLER`.
+- Operator command: `python -m app.operator --help` with `companies`, `grant`, `give-back`, `price`, `pack`, `plan`, `staff`, `partner`, `account`. Each change is in the activity log.
+- Refunding money comes with API-32. A receipt number can be skipped when storing a payment fails; it is never used twice.
+- Done when: 20 confirmations at once with 10 credits give exactly 10 charges - tested through the API.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

@@ -17,6 +17,7 @@ from app.routes import (
     account,
     address,
     auth,
+    billing,
     checked_values,
     company,
     customers,
@@ -91,6 +92,7 @@ def create_app(
     app.include_router(websites.router)
     app.include_router(keys.router)
     app.include_router(webhooks.router)
+    app.include_router(billing.router)
     app.include_router(request_form.router)
     app.include_router(visitors.router)
     app.mount("/api/v1", make_v1(app.state, settings.PRODUCT_NAME))

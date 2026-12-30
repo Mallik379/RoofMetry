@@ -178,6 +178,7 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
                 "website_id",
                 "customer_id",
                 "key_id",
+                "payment_id",
                 "endpoint_id",
                 "delivery_id",
             ):

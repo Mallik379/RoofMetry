@@ -44,6 +44,15 @@ Action = Literal[
     "webhook_added",
     "webhook_changed",
     "webhook_removed",
+    # By the operator (app/operator.py).
+    "credits_granted",
+    "credits_returned",
+    "price_changed",
+    "pack_changed",
+    "plan_changed",
+    "platform_role_changed",
+    "partner_changed",
+    "payment_account_changed",
 ]
 
 
@@ -67,7 +76,7 @@ def log(
 
 def log_automatic(
     db: Session,
-    company_id: uuid.UUID,
+    company_id: uuid.UUID | None,
     actor: str,
     action: Action,
     target: str = "",

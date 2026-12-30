@@ -67,6 +67,11 @@ class Settings(BaseSettings):
     # by hand (API-39) shows that they are good enough. Companies then still choose.
     AUTO_RESULTS_ALLOWED: bool = False
 
+    # Off: everything is free, and no screen speaks of credits.
+    BILLING_ENABLED: bool = False
+    # Who writes the receipts: name, address and tax number, separated by |.
+    SELLER: str = ""
+
     @field_validator("SECRET_KEY")
     @classmethod
     def _long_enough(cls, value: SecretStr | None) -> SecretStr | None:
