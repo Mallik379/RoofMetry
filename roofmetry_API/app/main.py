@@ -22,6 +22,7 @@ from app.routes import (
     customers,
     groups,
     health,
+    keys,
     projects,
     proposals,
     reports,
@@ -33,6 +34,7 @@ from app.routes import (
     visitors,
     websites,
 )
+from app.routes.v1 import make_v1
 from app.scanner import Scan, scanner_from
 from app.settings import get_settings
 from app.sources import PHOTO_SOURCES, ROUGH_PHOTOS
@@ -86,8 +88,10 @@ def create_app(
     app.include_router(customers.router, dependencies=team_only)
     app.include_router(customers.own)
     app.include_router(websites.router)
+    app.include_router(keys.router)
     app.include_router(request_form.router)
     app.include_router(visitors.router)
+    app.mount("/api/v1", make_v1(app.state, settings.PRODUCT_NAME))
     return app
 
 

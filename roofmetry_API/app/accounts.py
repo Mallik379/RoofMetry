@@ -182,6 +182,10 @@ def who_is(db: Session, token: str) -> SignedIn | None:
     return SignedIn(*found) if found else None
 
 
+# Calls a minute with one API key, and those of them that ask map services.
+KEY_CALLS, KEY_LOOKS = 120, 30
+
+
 # --- repeated attempts --------------------------------------------------------------------
 
 
@@ -249,6 +253,8 @@ class Guard:
         self.requests_here = Attempts(10, 60 * 60, clock)
         self.requests_company = Attempts(200, 60 * 60, clock)
         # Links to open a customer account, for one email address.
+        self.key_calls = Attempts(KEY_CALLS, 60, clock)
+        self.key_looks = Attempts(KEY_LOOKS, 60, clock)
         self.offers = Attempts(5, 60 * 60, clock)
         # Their address searches ask map services, which are not ours.
         self.looks = Attempts(60, 60 * 60, clock)

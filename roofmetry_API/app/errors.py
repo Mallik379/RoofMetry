@@ -32,7 +32,9 @@ def error_response(
     status: int, code: str, message: str, details: dict | None = None
 ) -> JSONResponse:
     content = {"code": code, "message": message} | (details or {})
-    return JSONResponse(status_code=status, content=content)
+    wait = (details or {}).get("retry_after_s")
+    headers = {"Retry-After": str(wait)} if wait else None
+    return JSONResponse(status_code=status, content=content, headers=headers)
 
 
 _HTTP_CODES = {

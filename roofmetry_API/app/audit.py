@@ -39,6 +39,8 @@ Action = Literal[
     "customer_invited",
     "customer_removed",
     "project_shared",
+    "key_made",
+    "key_stopped",
 ]
 
 

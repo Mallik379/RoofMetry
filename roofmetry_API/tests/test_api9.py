@@ -177,6 +177,7 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
                 "request_id",
                 "website_id",
                 "customer_id",
+                "key_id",
             ):
                 url = url.replace(f"{{{name}}}", str(uuid.uuid4()))
             url = (

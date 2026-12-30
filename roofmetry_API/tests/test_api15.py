@@ -137,6 +137,10 @@ RULES = {
     "POST /api/team/invites": MANAGERS,
     "DELETE /api/team/invites/{invite_id}": MANAGERS,
     "GET /api/audit": OWNER,
+    "GET /api/keys": OWNER,
+    "POST /api/keys": OWNER,
+    "DELETE /api/keys/{key_id}": OWNER,
+    "GET /api/usage": OWNER,
     # Customers see the name and logo of the company too.
     "GET /api/company": EVERYBODY,
     "GET /api/company/logo": EVERYBODY,
@@ -241,6 +245,7 @@ def test_every_route_lets_in_who_the_table_says(app, person, route):
         "request_id",
         "website_id",
         "customer_id",
+        "key_id",
     ):
         path = path.replace(f"{{{name}}}", str(uuid.uuid4()))
     path = path.replace("{side}", "north").replace("{kind}", "json").replace("{product}", "gutter")

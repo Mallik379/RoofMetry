@@ -578,6 +578,15 @@
 - Somebody who works in the team stays in the team; their own requests are not linked.
 - Done when: a customer who changes an id gets `404` for everything that is not theirs - tested with a customer of the same company, one of another company, and the same person signed in to another company.
 
+### API-29: API for other software
+- Owners make keys: `GET` and `POST /api/keys`, `DELETE /api/keys/{id}`, and `GET /api/usage?days=30` (calls by day). A key starts with `rk_`, is shown once, and only its hash is stored. It works only while the person who made it is in the team, with their role of today. Taking somebody out of the team stops their keys for good.
+- `/api/v1` has 22 of the same routes as the UI (list in `app/routes/v1.py`): addresses, orders, uploads, state, result, geometry, reports, takeoffs, groups. A cookie opens nothing there, and a key opens nothing else. **Drawing and confirming are not there**, so an order waits for a person.
+- `Idempotency-Key` for every POST and PUT (`app/only_once.py`): same content gives the first answer again, other content is `409`. After an error the key can be used again. Kept for 7 days.
+- Limits: 120 calls a minute for each key, 30 of them for addresses; then `429` with `Retry-After`. All other "too many" answers of the app have this header now too.
+- The page `/api/v1/docs`, with a guide and examples in curl, Python and JavaScript. The Python example is run in a test (its address search answers with a fixed place). The curl and JavaScript examples were not run.
+- Two identical orders at the same moment create one project - tested with 2 and with 6 at once.
+- `test_db11.py` expects 34 secret characters now (32 before), because the keys became longer.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

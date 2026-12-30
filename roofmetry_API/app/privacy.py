@@ -3,7 +3,7 @@ search carries the address in it."""
 
 import logging
 
-PRIVATE_PATHS = ("/api/address/", "/api/public/")
+PRIVATE_PATHS = ("/api/address/", "/api/public/", "/api/v1/")
 
 
 class HideAddresses(logging.Filter):

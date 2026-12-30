@@ -17,6 +17,6 @@ def new_login_token() -> tuple[str, bytes]:
 
 def new_api_key() -> tuple[str, str, bytes]:
     """A new API key: the key itself, shown once; its first letters, to tell keys apart; and
-    the hash to store. The first letters leave 32 random characters unknown."""
-    key = "key_" + secrets.token_hex(20)
+    the hash to store. The first letters leave about 200 random bits unknown."""
+    key = "rk_" + secrets.token_urlsafe(32)
     return key, key[:12], hash_token(key)

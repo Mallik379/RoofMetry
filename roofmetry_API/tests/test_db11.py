@@ -44,7 +44,7 @@ def test_the_plain_key_is_nowhere_in_the_database(session):
     key, prefix, secret_hash = new_api_key()
     add(session, api_key(prefix=prefix, secret_hash=secret_hash))
     secret = key.removeprefix(prefix)
-    assert len(secret) == 32
+    assert len(secret) == 34
     looked = 0
     for table in Base.metadata.sorted_tables:
         for row in session.execute(text(f'SELECT t::text FROM "{table.name}" t')).scalars():

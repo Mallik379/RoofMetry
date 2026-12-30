@@ -27,7 +27,7 @@ from app.audit import log
 from app.customers import take_over_requests
 from app.deps import CurrentUser, Db, Manager, Owner
 from app.errors import ApiError
-from app.models import AuditEntry, Company, Invite, LoginSession, Membership, User
+from app.models import ApiKey, AuditEntry, Company, Invite, LoginSession, Membership, User
 from app.routes.auth import Me, me_out, place_in, remember, second_step, too_many
 from app.tokens import hash_token, new_login_token
 
@@ -232,6 +232,17 @@ def remove_member(user_id: uuid.UUID, db: Db, user: Manager) -> None:
     _only_owners_touch_owners(user, member.role)
     _keep_an_owner(db, member)
     log(db, user, "member_removed", person.email, role=member.role)
+    # Their API keys stop, and stay stopped if they ever come back.
+    db.execute(
+        update(ApiKey)
+        .where(
+            ApiKey.company_id == user.company_id,
+            ApiKey.created_by == user_id,
+            ApiKey.revoked_at.is_(None),
+        )
+        .values(revoked_at=func.now())
+        .execution_options(synchronize_session=False)
+    )
     db.execute(
         delete(LoginSession).where(
             LoginSession.user_id == user_id, LoginSession.company_id == user.company_id
