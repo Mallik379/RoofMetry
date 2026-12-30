@@ -336,27 +336,36 @@ def _give_back(db: Session, row: Payment, refunded: int) -> str:
             )
     if refunded == row.amount_minor:
         row.status = "refunded"
-    _correct_commission(db, row, refunded)
+    _correct_commission(db, row, refunded - _refunded_before(db, row))
     db.flush()
     return "refunded"
 
 
-def _correct_commission(db: Session, row: Payment, refunded: int) -> None:
-    """Not settled yet: the share of what is left. Settled: `owed_back` is the share of
-    what was refunded, which the partner has to return."""
+def _correct_commission(db: Session, row: Payment, more: int) -> None:
+    """`more` was refunded now. A share that is still due gets smaller. One that was settled
+    becomes `owed_back`: the part the partner has to return."""
     share = db.get(Commission, row.id, with_for_update=True, populate_existing=True)
-    if share is None:
+    if share is None or share.status == "reversed" or more <= 0:
         return
-    if share.status in ("settled", "owed_back"):
-        if share.status == "owed_back" and refunded <= share.basis_minor:
-            return
-        share.status, share.basis_minor = "owed_back", refunded
-    else:
-        left = row.amount_minor - refunded
-        if left >= share.basis_minor:
-            return
-        if left == 0:
+    if share.status == "due":
+        if more >= share.basis_minor:
             share.status = "reversed"  # the amount stays readable
             return
-        share.basis_minor = left
+        share.basis_minor -= more
+    elif share.status == "settled":
+        share.status, share.basis_minor = "owed_back", more
+    else:
+        share.basis_minor += more
     share.amount_minor = share.basis_minor * share.rate_bp // 10_000
+
+
+def _refunded_before(db: Session, row: Payment) -> int:
+    """From the messages that counted. The one at work has no outcome yet."""
+    db.flush()
+    return db.execute(
+        select(func.coalesce(func.max(PaymentEvent.payload["amount_minor"].as_integer()), 0)).where(
+            PaymentEvent.provider == row.provider,
+            PaymentEvent.outcome == "refunded",
+            PaymentEvent.payload["ref"].as_string() == row.provider_ref,
+        )
+    ).scalar_one()

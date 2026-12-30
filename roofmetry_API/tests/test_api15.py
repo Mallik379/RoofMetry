@@ -34,6 +34,7 @@ TEAM = {"owner", "manager", "staff"}
 MANAGERS = {"owner", "manager"}
 OWNER = {"owner"}
 CUSTOMER = {"customer"}
+PARTNER = {"partner"}
 OPEN = None  # also without signing in
 
 # "Who may do what" in docs/prompts/05-backend-more.md, for every route of the app.
@@ -141,6 +142,9 @@ RULES = {
     "POST /api/keys": OWNER,
     "DELETE /api/keys/{key_id}": OWNER,
     "GET /api/usage": OWNER,
+    "GET /api/partner": PARTNER,
+    "GET /api/partner/commissions": PARTNER,
+    "POST /api/partner/companies": PARTNER,
     "GET /api/payment-accounts": OWNER,
     "POST /api/payment-accounts/stripe/start": OWNER,
     "POST /api/payment-accounts/stripe": OWNER,
@@ -259,7 +263,10 @@ def test_every_route_has_a_rule(app):
 
 
 @pytest.mark.parametrize("route", RULES)
-def test_every_route_lets_in_who_the_table_says(app, person, route):
+def test_every_route_lets_in_who_the_table_says(app, person, db, route):
+    # The partner page also needs a company that is a partner (tests/test_api34.py).
+    db.execute(text("UPDATE companies SET is_partner = true"))
+    db.commit()
     method, path = route.split(" ")
     for name in (
         "project_id",

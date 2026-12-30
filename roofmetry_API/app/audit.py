@@ -47,6 +47,7 @@ Action = Literal[
     "payment_started",
     "plan_ended",
     "payment_asked",
+    "company_brought",
     # By the operator (app/operator.py).
     "credits_granted",
     "credits_returned",
@@ -56,6 +57,7 @@ Action = Literal[
     "plan_changed",
     "platform_role_changed",
     "partner_changed",
+    "commission_settled",
     "payment_account_changed",
 ]
 

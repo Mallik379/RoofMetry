@@ -628,6 +628,14 @@
 - Stripe recommends another way (onboarding) for new platforms; OAuth is still the one it names for an account that exists already. Check in the Stripe settings that OAuth can be switched on.
 - **Open:** not tried with real accounts. The pages `/pay` and `/settings/billing/connected` come with the UI.
 
+### API-34: partners
+- For somebody with the role partner: `GET /api/partner` (companies with the number of roofs measured, in all and in 30 days; commission by state and currency), `GET /api/partner/commissions`, `POST /api/partner/companies` (its owner gets an invite by email; 20 a day).
+- The commission is written with each payment, with the share of that moment. A new share counts for new payments only.
+- Operator: `partner COMPANY --share 12.5`, `partner COMPANY --of PARTNER`, `partner-user EMAIL COMPANY`, `commissions PARTNER`, `settle PARTNER USD AMOUNT --reason "…"`. The amount must be exactly the open one. What a partner owes back is subtracted.
+- A partner sees no projects. So the owner of a company that has projects cannot become its partner person; use another account.
+- Done when: a partner's answers contain no address, customer name or project id - tested on a company with projects, customers, reports and a payment.
+- For API-38: counting measurements of other companies and inviting their owner needs functions in the database, because `roof_app` cannot see other companies.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

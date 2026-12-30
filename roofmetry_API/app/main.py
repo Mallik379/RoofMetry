@@ -26,6 +26,7 @@ from app.routes import (
     groups,
     health,
     keys,
+    partner,
     payments,
     projects,
     proposals,
@@ -97,6 +98,7 @@ def create_app(
     app.include_router(keys.router)
     app.include_router(webhooks.router)
     app.include_router(billing.router)
+    app.include_router(partner.router)
     app.include_router(payments.router)
     app.include_router(payments.messages)
     app.include_router(customer_payments.router)

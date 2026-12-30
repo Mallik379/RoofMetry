@@ -18,13 +18,16 @@ from app.audit import log_automatic
 from app.credits import balance, charge_ref, lock_credits
 from app.db import get_engine
 from app.models import (
+    Commission,
     Company,
     CreditEntry,
     CreditPack,
     CreditPrice,
+    Membership,
     Payment,
     PaymentAccount,
     Plan,
+    Project,
     Subscription,
 )
 from app.payments import ProviderDown, providers_from
@@ -269,6 +272,84 @@ def partner(db: Session, args) -> str:
     return f"{company.name} is a partner and gets {args.share}% of new payments."
 
 
+def partner_user(db: Session, args) -> str:
+    company, person = find_company(db, args.company), find_user(db, args.email)
+    if not company.is_partner:
+        raise Wrong(f"{company.name} is not a partner. Make it one first.")
+    if person is None:
+        raise Wrong("There is no account with this email. Sign up first.")
+    member = db.get(Membership, (company.id, person.id), with_for_update=True)
+    if member is not None and member.role == "owner":
+        busy = db.execute(select(Project.id).where(Project.company_id == company.id)).first()
+        if busy is not None:
+            raise Wrong(
+                f"{person.email} owns {company.name}, which has projects. Use another account: "
+                "a partner does not see projects."
+            )
+    if member is None:
+        member = Membership(company_id=company.id, user_id=person.id)
+        db.add(member)
+    member.role = "partner"
+    _log(db, company, "role_changed", person.email, after="partner")
+    return f"{person.email} now sees the partner page of {company.name}."
+
+
+def _open_shares(db: Session, partner_id: uuid.UUID, currency: str) -> tuple[list[Commission], int]:
+    rows = list(
+        db.execute(
+            select(Commission)
+            .where(
+                Commission.partner_id == partner_id,
+                Commission.currency == currency,
+                Commission.status.in_(("due", "owed_back")),
+            )
+            .with_for_update()
+        ).scalars()
+    )
+    return rows, sum(c.amount_minor if c.status == "due" else -c.amount_minor for c in rows)
+
+
+def commissions(db: Session, args) -> str:
+    company = find_company(db, args.partner)
+    rows = db.execute(
+        select(Commission.currency, Commission.status, func.sum(Commission.amount_minor))
+        .where(Commission.partner_id == company.id)
+        .group_by(Commission.currency, Commission.status)
+        .order_by(Commission.currency, Commission.status)
+    ).all()
+    lines = [f"{status:>10}  {money(currency, amount)}" for currency, status, amount in rows]
+    for currency in sorted({r[0] for r in rows}):
+        _, net = _open_shares(db, company.id, currency)
+        lines.append(f"to pay now: {money(currency, net)}, in the smallest unit {net}")
+    return "\n".join(lines) or "No commission yet."
+
+
+def settle(db: Session, args) -> str:
+    """After the money was sent outside the app. The amount has to be exactly the open one,
+    so nothing that came in meanwhile is settled by mistake."""
+    company, reason = find_company(db, args.partner), _reason(args)
+    currency = args.currency.upper()
+    rows, net = _open_shares(db, company.id, currency)
+    if not rows:
+        raise Wrong("Nothing is open in this currency.")
+    if net != args.amount:
+        raise Wrong(f"The open amount is {net} ({money(currency, net)}), not {args.amount}.")
+    for row in rows:
+        # A part that was owed back is done with. What was left of its share was settled
+        # before, but a later refund must not ask for the returned part again.
+        payment = db.get(Payment, row.payment_id)
+        if row.status == "due":
+            row.status = "settled"
+        elif payment.status == "refunded":
+            row.status = "reversed"
+        else:
+            row.status = "settled"
+            row.basis_minor = payment.amount_minor - row.basis_minor
+            row.amount_minor = row.basis_minor * row.rate_bp // 10_000
+    _log(db, company, "commission_settled", reason, amount=net, currency=currency)
+    return f"{len(rows)} settled, {money(currency, net)} in all."
+
+
 def account(db: Session, args) -> str:
     company = find_company(db, args.company)
     row = db.get(PaymentAccount, (company.id, args.provider), with_for_update=True)
@@ -356,6 +437,19 @@ def parser() -> argparse.ArgumentParser:
     one.add_argument("company")
     one.add_argument("--share", help='make it a partner with this percentage, or "none"')
     one.add_argument("--of", help='the partner that brought this company, or "none"')
+
+    one = command("partner-user", partner_user, "who sees the partner page")
+    one.add_argument("email")
+    one.add_argument("company")
+
+    one = command("commissions", commissions, "what a partner earned, and what is open")
+    one.add_argument("partner")
+
+    one = command("settle", settle, "record that the open commission was paid")
+    one.add_argument("partner")
+    one.add_argument("currency")
+    one.add_argument("amount", type=int, help="exactly the open amount, in the smallest unit")
+    one.add_argument("--reason", required=True, help="such as the number of the transfer")
 
     one = command("account", account, "where the customers of a company pay")
     one.add_argument("company")

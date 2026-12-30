@@ -255,6 +255,8 @@ class Guard:
         # Links to open a customer account, for one email address.
         self.key_calls = Attempts(KEY_CALLS, 60, clock)
         self.key_looks = Attempts(KEY_LOOKS, 60, clock)
+        # Companies that a partner adds.
+        self.brought = Attempts(20, 24 * 60 * 60, clock)
         self.offers = Attempts(5, 60 * 60, clock)
         # Their address searches ask map services, which are not ours.
         self.looks = Attempts(60, 60 * 60, clock)
