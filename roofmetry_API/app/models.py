@@ -606,6 +606,8 @@ class Website(Base):
     verified_at: Mapped[datetime | None] = _time()
     checked_at: Mapped[datetime | None] = _time()
     failed_checks: Mapped[int] = _count()
+    # What was wrong at the last check, as a sentence; empty when nothing was.
+    problem: Mapped[str] = _words()
     products: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, server_default=text("'{roof}'")
     )

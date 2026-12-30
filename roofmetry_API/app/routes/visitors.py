@@ -8,11 +8,13 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Depends, File, Form, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
-from pydantic import AfterValidator, BaseModel, Field, ValidationError, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, model_validator
+from shapely.geometry import Polygon
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.accounts import is_email
+from app.address import PHOTO_M, PHOTO_PX, quick_grid
 from app.audit import log_automatic
 from app.customer_requests import (
     follow_url,
@@ -36,6 +38,8 @@ from app.uploads import UploadRefused, make_working_image
 router = APIRouter(prefix="/api/public", tags=["for visitors"])
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
+M_PER_PX = PHOTO_M / PHOTO_PX
+SMALLEST_M2, LARGEST_M2 = 4, 20_000
 Product = Literal["roof", "commercial", "gutter", "fascia", "siding"]
 
 
@@ -57,11 +61,38 @@ def _text(value: str) -> str:
     return "".join(c for c in value if c.isprintable() or c == "\n").strip()
 
 
+class Corner(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    x: float = Field(ge=0, le=PHOTO_PX)
+    y: float = Field(ge=0, le=PHOTO_PX)
+
+
+class Pointed(Picked):
+    """A building, a spot on the photo, or an outline the visitor corrected on the photo."""
+
+    corners: list[Corner] | None = Field(default=None, min_length=3, max_length=60)
+
+    @model_validator(mode="after")
+    def _building_or_click(self) -> "Pointed":
+        if self.corners is None:
+            return super()._building_or_click()
+        shape = Polygon([(c.x, c.y) for c in self.corners])
+        if not shape.is_valid or not SMALLEST_M2 <= shape.area * M_PER_PX**2 <= LARGEST_M2:
+            raise ValueError("this outline cannot be a building; draw it again")
+        return self
+
+    def on_the_map(self, place: Place) -> dict[str, Any]:
+        grid = quick_grid(place.lon, place.lat)
+        ring = [[float(v) for v in grid.to_lonlat(c.x, c.y)] for c in self.corners]
+        return {"type": "Polygon", "coordinates": [[*ring, ring[0]]]}
+
+
 class NewRequest(BaseModel):
     products: list[Product] = Field(min_length=1, max_length=5)
     # A place from the address search with the building, or a file, or both.
     place: Place | None = None
-    building: Picked | None = None
+    building: Pointed | None = None
     note: Annotated[str, AfterValidator(_text)] = Field(default="", max_length=1000)
     contact_name: Annotated[str, AfterValidator(readable)] = Field(max_length=120)
     contact_email: Annotated[str, AfterValidator(_email)] = Field(max_length=254)
@@ -127,7 +158,8 @@ def send(
     wait = wait or guard.requests_company.take(str(company.id))
     if wait:
         raise too_many(wait)
-    if not set(wanted.products) <= set(website.products):
+    needed = {*wanted.products, "drawing"} if file is not None else set(wanted.products)
+    if not needed <= set(website.products):
         raise ApiError(422, "product_not_offered", "This company does not offer all of these.")
     if wanted.place is None and file is None:
         raise ApiError(422, "nothing_to_measure", "Give an address, or add a drawing or a photo.")
@@ -149,10 +181,14 @@ def send(
         consent_at=func.now(),
     )
     if wanted.place and wanted.building:
-        [spot] = find_spots(finder, wanted.place, [wanted.building])
-        row.lon, row.lat = spot.lon, spot.lat
-        if spot.building:
-            row.building, row.building_id = spot.building.geometry, spot.building.id
+        if wanted.building.corners:
+            row.lon, row.lat = wanted.place.lon, wanted.place.lat
+            row.building = wanted.building.on_the_map(wanted.place)
+        else:
+            [spot] = find_spots(finder, wanted.place, [wanted.building])
+            row.lon, row.lat = spot.lon, spot.lat
+            if spot.building:
+                row.building, row.building_id = spot.building.geometry, spot.building.id
     upload = None
     if file is not None:
         upload = read_upload(file, MAX_FILE_BYTES, scan)

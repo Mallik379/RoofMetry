@@ -98,6 +98,24 @@ RULES = {
     "POST /api/requests/{request_id}/start": TEAM,
     "DELETE /api/requests/{request_id}": TEAM,
     "POST /api/public/{public_key}/requests": OPEN,
+    "GET /r/{slug}": OPEN,
+    "GET /api/public/embed.js": OPEN,
+    "GET /api/public/form.js": OPEN,
+    "GET /api/public/form.css": OPEN,
+    "GET /api/public/{public_key}/form": OPEN,
+    "GET /api/public/{public_key}/info": OPEN,
+    "GET /api/public/{public_key}/logo": OPEN,
+    "GET /api/public/{public_key}/address/search": OPEN,
+    "GET /api/public/{public_key}/address/buildings": OPEN,
+    "GET /api/public/{public_key}/address/photo": OPEN,
+    "GET /api/websites": MANAGERS,
+    "POST /api/websites": MANAGERS,
+    "PUT /api/websites/page": MANAGERS,
+    "POST /api/websites/{website_id}/check": MANAGERS,
+    "DELETE /api/websites/{website_id}": MANAGERS,
+    "GET /api/websites/{website_id}/plugin": MANAGERS,
+    "GET /api/ordering": MANAGERS,
+    "PUT /api/ordering": MANAGERS,
     "POST /api/public/follow": OPEN,
     "POST /api/public/follow/logo": OPEN,
     "POST /api/public/follow/report": OPEN,
@@ -202,7 +220,15 @@ def test_every_route_has_a_rule(app):
 @pytest.mark.parametrize("route", RULES)
 def test_every_route_lets_in_who_the_table_says(app, person, route):
     method, path = route.split(" ")
-    for name in ("project_id", "report_id", "user_id", "invite_id", "group_id", "request_id"):
+    for name in (
+        "project_id",
+        "report_id",
+        "user_id",
+        "invite_id",
+        "group_id",
+        "request_id",
+        "website_id",
+    ):
         path = path.replace(f"{{{name}}}", str(uuid.uuid4()))
     path = path.replace("{side}", "north").replace("{kind}", "json").replace("{product}", "gutter")
     let_in = set()

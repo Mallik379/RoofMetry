@@ -248,6 +248,11 @@ class Guard:
         # Requests from visitors, from one place and to one company.
         self.requests_here = Attempts(10, 60 * 60, clock)
         self.requests_company = Attempts(200, 60 * 60, clock)
+        # Their address searches ask map services, which are not ours.
+        self.looks = Attempts(60, 60 * 60, clock)
+        self.photos = Attempts(120, 60 * 60, clock)
+        # Asking a website for its proof file, by one company.
+        self.checks = Attempts(10, 60, clock)
 
     def _all(self, email: str, place: str) -> list[tuple[Attempts, str]]:
         name = email.lower()

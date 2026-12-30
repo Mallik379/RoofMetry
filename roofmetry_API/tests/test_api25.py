@@ -50,7 +50,7 @@ def team(client_for, engine, db):  # noqa: F811
     db.add(
         Website(
             company_id=DEFAULT_COMPANY_ID, kind="page", slug="alder", public_key=KEY,
-            verify_token="x", products=["roof", "gutter", "fascia"],
+            verify_token="x", products=["roof", "gutter", "fascia", "drawing"],
         )
     )  # fmt: skip
     company(db, name="Alder Roofing", notify_email="office@alder.example", contact="555 0199")

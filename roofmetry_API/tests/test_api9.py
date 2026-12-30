@@ -174,6 +174,7 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
                 "invite_id",
                 "group_id",
                 "request_id",
+                "website_id",
             ):
                 url = url.replace(f"{{{name}}}", str(uuid.uuid4()))
             url = (
@@ -181,6 +182,7 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
                 .replace("{kind}", "json")
                 .replace("{product}", "gutter")
                 .replace("{public_key}", "none")
+                .replace("{slug}", "none")
             )
             assert "{" not in url
             for client in (browser(), browser()):
@@ -199,6 +201,16 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
         ("post", "/api/invites/accept"),
         # Customers of a company. See tests/test_api25.py for what they are told.
         ("post", "/api/public/{public_key}/requests"),
+        ("get", "/r/{slug}"),
+        ("get", "/api/public/embed.js"),
+        ("get", "/api/public/form.js"),
+        ("get", "/api/public/form.css"),
+        ("get", "/api/public/{public_key}/form"),
+        ("get", "/api/public/{public_key}/info"),
+        ("get", "/api/public/{public_key}/logo"),
+        ("get", "/api/public/{public_key}/address/search"),
+        ("get", "/api/public/{public_key}/address/buildings"),
+        ("get", "/api/public/{public_key}/address/photo"),
         ("post", "/api/public/follow"),
         ("post", "/api/public/follow/logo"),
         ("post", "/api/public/follow/report"),

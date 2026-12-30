@@ -32,6 +32,10 @@ Action = Literal[
     "recovery_codes_made",
     "request_started",
     "request_erased",
+    "website_added",
+    "website_changed",
+    "website_removed",
+    "ordering_changed",
 ]
 
 

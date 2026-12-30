@@ -548,6 +548,17 @@
 - **Changed from API-19:** the notes of checked values are no longer printed in the PDF, because customers get it. They stay in the app.
 - Done when: the follow page never shows a draft, an internal note or a name of the team - tested at every state, also inside the PDF.
 
+### API-26: request page and website form
+- For managers: `GET /api/websites` (the request page and every website with its state, what is missing, the proof file and the script line), `PUT /api/websites/page`, `POST /api/websites`, `POST /api/websites/{id}/check`, `DELETE`, `GET /api/websites/{id}/plugin`, `GET` and `PUT /api/ordering` (products, prices, currency, pay first, downloads, email for new requests).
+- For visitors: the page `/r/{slug}`, `/api/public/embed.js` for a website, and what the form asks for under `/api/public/{public_key}/…`. Limits: 60 address searches and 120 photos an hour from one place.
+- The form is plain HTML, CSS and JavaScript in `app/form/`, served by the backend, because the rule about who may show it (`frame-ancestors`) has to come with the page. **UI-23 can use it as it is, or replace it.** `vite.config.ts` passes `/r/` on to the backend.
+- The proof is `/.well-known/roof-verify.txt`. `app/outside.py` fetches it: only HTTPS, only public addresses, connected to exactly the address that was checked, every redirect checked again, 15 seconds, 64 KB. API-30 uses it too.
+- The worker checks every proved website once a day. After 3 failed days the form is switched off and the company gets an email. A check by hand switches it on again.
+- "Customers pay first" can only be switched on when an account for payments is connected (API-34).
+- **Migration 0018** (`websites.problem`).
+- Done when: works on a test page from another domain and is refused on one that is not registered - yes, in a real Chrome, also 320 px wide. A robot with 100 requests is slowed down after 10, a second visitor is not - yes.
+- **Not tried: the WordPress plugin on a real WordPress** (`integrations/wordpress/`), because there is no PHP on this computer. And no real website with HTTPS was checked yet.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

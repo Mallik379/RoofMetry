@@ -223,7 +223,7 @@ def page_for(app) -> str:
     with app.state.session_factory() as s:
         key = uuid.uuid4().hex
         s.add(
-            Website(company_id=DEFAULT_COMPANY_ID, kind="page", slug=f"p-{key}", public_key=key,
+            Website(company_id=DEFAULT_COMPANY_ID, kind="page", slug=f"p-{key}", public_key=key, products=["roof", "drawing"],
                     verify_token="x")
         )  # fmt: skip
         s.commit()

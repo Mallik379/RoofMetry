@@ -115,3 +115,16 @@ def new_request(db: Session, to: str, name: str, where: str, products: str, link
         "Open the request:",
         link,
     )
+
+
+def form_switched_off(db: Session, to: str, domain: str, problem: str) -> None:
+    _send(
+        db,
+        to,
+        f"The request form on {domain} was switched off",
+        f"For 3 days we could not see that {domain} still belongs to you, so the request form "
+        "there no longer works.",
+        problem,
+        "Repair it, then check the website again here:",
+        f"{get_settings().APP_URL.rstrip('/')}/request-page",
+    )

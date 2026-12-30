@@ -33,6 +33,7 @@ from app.heights.simplify import simplify
 from app.mail import Mailer, sender_from
 from app.measuring import automatic_drawing, measure_on, selected_image, working_key
 from app.models import Image, Location, Outline, Project
+from app.outside import Outside
 from app.photos import ROUGH, WAITS_S, collect, collect_rough, png_quality
 from app.preparation import claim_next_location
 from app.projects import save_outline
@@ -42,6 +43,7 @@ from app.settings import get_settings
 from app.sources import PHOTO_SOURCES, ROUGH_PHOTOS, PhotoSource
 from app.sources.lidar import HeightSource, height_sources, official_elevation
 from app.storage import LocalStorage
+from app.websites import WebsiteChecks
 
 log = logging.getLogger("app.worker")
 
@@ -379,6 +381,7 @@ def main(argv: list[str] | None = None) -> None:
     log.info("worker started with %d photo sources", len(worker.sources))
     send = sender_from(settings)
     jobs = [Mailer(worker.sessions, send, settings).work_one] if send else []
+    jobs.append(WebsiteChecks(worker.sessions, Outside()).work_one)
     if args.once:
         for job in jobs:
             while job():
