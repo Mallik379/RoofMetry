@@ -16,7 +16,7 @@ from rasterio.transform import from_origin
 from sqlalchemy import text, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.grid import draw_on_grid, grid_for
+from app.grid import Grid, draw_on_grid, grid_for
 from app.main import create_app
 from app.models import DEFAULT_COMPANY_ID, Location
 from app.photos import collect
@@ -24,7 +24,7 @@ from app.projects import create_project
 from app.sources import PHOTO_SOURCES, SourceDown
 from app.sources.arcgis import ImageServerSource, Layer, whole_years
 from app.sources.newjersey import NewJersey
-from app.sources.states import FLORIDA, KENTUCKY, MISSOURI, PALM_BEACH, VERMONT
+from app.sources.states import FLORIDA, KENTUCKY, MISSOURI, PALM_BEACH, ROUGH_PHOTOS, VERMONT
 from app.storage import LocalStorage
 from app.worker import Worker
 from tests import files
@@ -465,10 +465,12 @@ def test_better_photos_replace_a_rough_one_until_it_is_used(app_and_data, engine
         return client.get(url).json()
 
     body = run(MapServer(down=["ImageServer"]))
-    assert body["image"] is None and {i["provider"] for i in body["images"]} == {"national"}
+    assert body["image"] and {i["provider"] for i in body["images"]} == {"national"}
+    assert body["location"]["can_look_again"] is True
     assert client.post(f"{url}/prepare").status_code == 202
     body = run(good)
     assert {i["provider"] for i in body["images"]} == {"kyfromabove-ortho"} and body["image"]
+    assert body["location"]["can_look_again"] is False
 
 
 def test_a_rough_photo_that_was_drawn_on_is_kept(app_and_data, engine):
@@ -479,9 +481,12 @@ def test_a_rough_photo_that_was_drawn_on_is_kept(app_and_data, engine):
     sources = [with_server(KENTUCKY, MapServer(down=["ImageServer"]))]
     sessions = sessionmaker(engine, expire_on_commit=False)
     Worker(sessions, storage, sources, waits=(0, 0), rough=rough).work_one()
-    image = client.get(url).json()["images"][0]["id"]
-    used = client.put(f"{url}/image", json={"image_id": image, "revision": 0}).json()
-    assert used["revision"] > 0 and used["image"]
+    body = client.get(url).json()
+    assert body["image"] and body["location"]["can_look_again"] is True
+    edited = (body["outline"] or {"corners": {}}) | {"waste_pct": 12}
+    answer = client.put(f"{url}/outline", json={"revision": body["revision"], "outline": edited})
+    assert answer.status_code == 200
+    assert client.get(url).json()["location"]["can_look_again"] is False
     assert client.post(f"{url}/prepare").json()["code"] == "already_prepared"
     assert client.get(url).json()["image"]
 
@@ -511,3 +516,31 @@ def test_prepare_is_only_for_address_projects(app_and_data):
     response = client.post(f"/api/projects/{project_id}/prepare")
     assert (response.status_code, response.json()["code"]) == (409, "not_an_address_project")
     assert client.post(f"/api/projects/{uuid.uuid4()}/prepare").status_code == 404
+
+
+# --- the national photo: its detail differs by place ------------------------------------
+
+
+@pytest.mark.parametrize("times", [1, 2, 3])
+def test_the_real_detail_of_the_national_photo_is_found(times):
+    """Asked for at 30 cm; where it is coarser its pixels come repeated."""
+    asked = []
+
+    def answer(source, url, params, timeout):
+        asked.append(params)
+        width, height = (int(v) for v in params["size"].split(","))
+        cells = np.random.default_rng(5).integers(30, 220, (height, width, 3), np.uint8)
+        full = cells.repeat(times, axis=0).repeat(times, axis=1)[:height, :width]
+        return cv2.imencode(".png", full)[1].tobytes(), "image/png"
+
+    grid = Grid(-82.42, 29.72, 0.05, 1200, 1200)
+    source = replace(ROUGH_PHOTOS, get=answer)
+    [found] = source.list_photos(grid.lon0, grid.lat0, grid)
+    photo = source.fetch(found, grid)
+    assert photo.ground_m_per_px(grid) == pytest.approx(0.30 * times, rel=0.01)
+    assert asked[0]["interpolation"] == "RSP_NearestNeighbor"
+    # Still in its place, and nothing of the roof is cut off.
+    left, top = photo.transform[2], photo.transform[5]
+    box = [float(v) for v in asked[0]["bbox"].split(",")]
+    assert (left, top) == pytest.approx((box[0], box[3]))
+    assert photo.covered.all() and draw_on_grid(photo, grid).any(axis=2).all()

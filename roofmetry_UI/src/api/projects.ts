@@ -21,6 +21,8 @@ export interface ProjectLocation {
   lon: number
   lat: number
   prep: { status: PrepStatus; step: '' | 'photos' | 'heights' | 'drawing'; error: string | null }
+  /** Better photos may come, and nobody has changed the drawing. */
+  can_look_again?: boolean
   heights: {
     provider: string | null
     captured: string | null

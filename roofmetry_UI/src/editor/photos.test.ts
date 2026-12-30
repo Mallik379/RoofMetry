@@ -20,6 +20,8 @@ test('reasons and the visible border in words', () => {
   const rough = photo({ rating: { reasons: ['rough'] } })
   expect(reasonsOf(rough)).toEqual(['A blurry national photo, for a rough estimate only'])
   expect([isRough(rough), isRough(good)]).toEqual([true, false])
+  const last = photo({ rating: { reasons: ['rough', 'no_better_here'] } })
+  expect(reasonsOf(last)).toEqual(reasonsOf(rough))
   expect(reasonsOf(poor)).toEqual(['Trees over part of the roof'])
   expect([isClearest(good, [good, poor]), isClearest(poor, [good, poor])]).toEqual([true, false])
 })

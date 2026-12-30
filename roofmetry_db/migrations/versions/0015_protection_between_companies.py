@@ -262,13 +262,15 @@ def downgrade() -> None:
     for head in FUNCTIONS:
         name, kinds = _kinds(head)
         op.execute(f"DROP FUNCTION {name}({kinds})")
-    op.execute(f"REVOKE ALL ON ALL SEQUENCES IN SCHEMA {schema} FROM {APP}")
-    op.execute(f"REVOKE ALL ON ALL TABLES IN SCHEMA {schema} FROM {APP}")
-    op.execute(f"REVOKE ALL ON SCHEMA {schema} FROM {APP}")
     for table in RULES:
         op.execute(f"DROP POLICY IF EXISTS own_of_customer ON {table}")
         op.execute(f"DROP POLICY same_company ON {table}")
     for table in (*RULES, *CLOSED):
         op.execute(f"ALTER TABLE {table} DISABLE ROW LEVEL SECURITY")
+    # Only now that the tables are locked: REVOKE takes no lock, and PostgreSQL's own cleaning
+    # of a table could then wait for us while we wait for it.
+    op.execute(f"REVOKE ALL ON ALL SEQUENCES IN SCHEMA {schema} FROM {APP}")
+    op.execute(f"REVOKE ALL ON ALL TABLES IN SCHEMA {schema} FROM {APP}")
+    op.execute(f"REVOKE ALL ON SCHEMA {schema} FROM {APP}")
     op.execute("DROP FUNCTION current_customer()")
     op.execute("DROP FUNCTION current_company()")

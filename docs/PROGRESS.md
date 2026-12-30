@@ -399,6 +399,27 @@
 - Compared on five real roofs. Gainesville: 32 sections and 372 edges became 20 and 68, without overlaps; still needs correcting. Farmington (Louisville): 11 faces became 8, clean, and now has a total area. The three Lexington roofs kept their sections. Total areas changed by at most 0.1%.
 - A larger limit (12 m2) was tried and refused: it removed a real porch roof and a real hip.
 
+### After UI-12: the rough photo is always the last choice
+- Asked for by the owner. Good photos of the state and county sources come first. When none of them has a photo, or they do not answer, the rough USGS photo is offered (before: only when a server was down). It is still never picked by itself.
+- `photo.rough_because` in `GET /api/address/buildings` says why: `server_down` or `no_better`. A project's photo carries `no_better_here` next to `rough`. The screens say which one it is, and offer "Look for better photos again" only where that can help.
+- When the last choice does not answer either, the answer stays `source_down`, never "no photo".
+- Two tests that stated the old rule were rewritten for the new one. API-10 and API-11 files: 109 pass. Browser tests UI-10 and UI-11: 11 pass.
+- Known: the area of a source is a box, so a place just across a state border can be told that the neighbour's server is down.
+
+### After UI-12: always a photo, and its quality told
+- Asked for by the owner. Sorting and picking of good photos (`pick_best`) are unchanged. Only when it finds none, `pick_anyway` takes the best of the others (the whole roof visible first, then score, then newest), so the roof is always shown, drawn and measured. Before, a person had to choose first.
+- `app/photo_quality.py`: every measurement judges the photo again along the borders drawn now (visible border, shadow, blur). `result.photo_quality` holds level (good, fair, poor), score, reasons, and whether it was checked on the map outline or the drawing. It never changes numbers, corners, the stored rating or the order of the photos.
+- The Photo step always tells the quality; the other steps only when it is poor. Confirming still needs every check.
+- "Look for better photos again" stays possible until a person changes the drawing (`location.can_look_again`). It then removes the untouched automatic drawing too.
+- Tests of the old rule ("a person must choose") were rewritten for the new one. API: the full set gave 888 passed and 2 that listed the exact fields of the answers; after adding the new fields both files pass. Unit 103, browser UI-10 to UI-12 pass.
+- Projects prepared earlier keep the old choice until "Use this photo" is clicked.
+
+### After UI-12: the national photo in its full detail
+- Found by the owner on 6731 NW 81 Blvd: the photo was blurrier than needed. The app asked the national service for 60 cm per pixel everywhere, but in Florida it has 30 cm.
+- `find_detail` in `app/sources/arcgis.py`: ask for 30 cm as original pixels, count how often they repeat, and state the detail that is really there. Live on 2026-12-30: Gainesville 0.3 m, Denver 0.6 m.
+- It is still marked as rough and still the last choice. Files test_api10 and test_api11_sources: 93 pass. The full set was not run again.
+- Projects that already have the old photo keep it. A new project gets the sharper one.
+
 ### DB-14: Protection between companies
 - Built earlier than the build order says, because it was asked for. Migration `0015`. PostgreSQL shows the login `roof_app` only rows of the company named in `app.company_id`; without a company, nothing. A signed-in customer (`app.customer_id`) sees only their own projects, requests and payments, and nothing else of the company except its name and prices.
 - **The app does not use it yet.** It still signs in as the owner `roof`, which is not limited. API-38 switches it over; until then this protects nothing in daily use.

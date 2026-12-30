@@ -60,6 +60,15 @@ export interface Issue {
   edge_key: string | null
 }
 
+/** How good the photo is for the roof as it is drawn now; checked again with every change. */
+export interface PhotoQuality {
+  level: 'good' | 'fair' | 'poor'
+  score: number
+  border_visible: number | null
+  reasons: string[]
+  checked_on: 'map' | 'drawing'
+}
+
 export interface Result {
   engine_version: string
   scale: {
@@ -92,6 +101,7 @@ export interface Result {
   issues: Issue[]
   can_confirm: boolean
   roof_quality?: { blur: number | null; dark_share: number | null; notes: string[] } | null
+  photo_quality?: PhotoQuality | null
 }
 
 export const EMPTY_OUTLINE: Outline = {

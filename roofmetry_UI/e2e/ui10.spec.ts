@@ -157,12 +157,28 @@ test('a source that is down is never called "nothing here", and can be tried aga
   await expect(page.getByRole('heading', { name: 'Draw each roof section' })).toBeVisible()
 })
 
+test('a place without a good photo shows the rough one last, and says why', async ({
+  page, account: _,
+}) => {
+  await find(page, '6 E Sample St, Plainville')
+  await next(page)
+  await expect(page.getByText('There is no detailed free photo of this place.')).toBeVisible()
+  await expect(page.getByText('not answering right now')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Upload your own photo instead' })).toBeVisible()
+  await page.screenshot({ path: 'test-results/ui10-last.png' })
+  await find(page, '12 E Sample St, Lexington, KY')
+  await next(page)
+  await expect(page.getByText('Detailed aerial photo found.')).toBeVisible()
+  await expect(page.getByText('This is only a rough photo.')).toHaveCount(0)
+})
+
 test('while the photo server is down, a rough photo is enough to pick the building', async ({
   page, account: _,
 }) => {
   await find(page, '8 E Sample St, Cloudville')
   await next(page)
   await expect(page.getByText('This is only a rough photo.')).toBeVisible()
+  await expect(page.getByText('The photo server for this area is not answering right now')).toBeVisible()
   await expect(page.getByText('Fake national imagery')).toBeVisible()
   await page.getByRole('application').click()
   await expect(page.getByText('The middle is marked.')).toBeVisible()

@@ -156,25 +156,45 @@ def test_one_source_down_and_another_working_continues_with_a_note(engine, stora
     assert [i.provider for i in images(engine, pid)] == ["Fake county"]
 
 
-def test_a_rough_photo_is_kept_but_never_picked_while_the_sources_are_down(engine, storage):
+def test_the_rough_photo_is_used_and_marked_while_the_sources_are_down(engine, storage):
     pid = new_location(engine)
     down = kentucky(years=(2024,), always_down=True)
     worker(engine, storage, [down], rough=county(years=(2025,))).work_one()
     loc = location(engine, pid)
     assert loc.prep_status == "ready" and "Only a rough national photo" in loc.prep_error
     [photo] = images(engine, pid)
-    assert not photo.selected and photo.rating["usable"] is False
+    assert photo.selected and photo.rating["usable"] is False
     assert photo.rating["reasons"][0] == "rough"
     assert (photo.captured_from, photo.captured_to) == (None, None)  # not known: not claimed
 
 
-def test_the_rough_source_is_not_asked_when_the_others_answer(engine, storage):
+def test_the_rough_source_is_not_asked_when_there_is_a_good_photo(engine, storage):
     rough = county(years=(2025,))
     new_location(engine)
     worker(engine, storage, [kentucky(years=(2024,))], rough=rough).work_one()
-    new_location(engine)
-    worker(engine, storage, [kentucky()], rough=rough).work_one()  # nothing there, not down
     assert rough.calls == []
+
+
+def test_a_place_without_a_good_photo_gets_the_rough_one_last(engine, storage):
+    pid = new_location(engine)
+    worker(engine, storage, [kentucky()], rough=county(years=(2025,))).work_one()
+    loc = location(engine, pid)
+    assert loc.prep_status == "ready"
+    assert "no detailed aerial photo of this place" in loc.prep_error
+    assert "not answering" not in loc.prep_error
+    [photo] = images(engine, pid)
+    assert photo.selected and photo.rating["usable"] is False
+    assert photo.rating["reasons"][:2] == ["rough", "no_better_here"]
+
+
+def test_the_last_choice_down_is_not_called_no_photo(engine, storage):
+    pid = new_location(engine)
+    worker(engine, storage, [kentucky()], rough=county(always_down=True)).work_one()
+    assert location(engine, pid).prep_status == "failed"
+    pid = new_location(engine)
+    worker(engine, storage, [kentucky()], rough=county()).work_one()  # nothing anywhere
+    loc = location(engine, pid)
+    assert (loc.prep_status, loc.prep_error, images(engine, pid)) == ("ready", None, [])
 
 
 def test_the_rough_source_down_too_fails(engine, storage):

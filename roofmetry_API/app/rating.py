@@ -182,22 +182,12 @@ def rate(
     pixels = max(1, np.count_nonzero(mask))
     missing = 0.0 if covered is None else np.count_nonzero(mask & ~covered) / pixels
 
-    dark_share, blur = _light_and_blur(gray, mask, m, source_m_per_px)
+    dark_share, blur = light_and_blur(gray, mask, m, source_m_per_px)
     trees = _trees(rgb, infrared, mask, pixels)
     years = max(0.0, (today - taken).days / 365.25)
 
     border, in_shadow = borders if borders else (None, 0.0)
     hidden = 0.0 if border is None else 1 - border - in_shadow
-
-    others = (
-        POINTS_LIGHT * _falling(dark_share, 0.0, DARK_NONE_LEFT)
-        + POINTS_DETAIL * _falling(source_m_per_px, DETAIL_FULL_M, DETAIL_NONE_M)
-        + POINTS_AGE * _falling(years, 0.0, AGE_NONE_YEARS)
-    )
-    if border is None:  # borders cannot be judged: the other parts count for everything
-        score = others * 100 / (POINTS_LIGHT + POINTS_DETAIL + POINTS_AGE)
-    else:
-        score = POINTS_BORDERS * border + others
 
     too_blurred = blur is not None and blur > MAX_BLUR
     usable = (
@@ -218,7 +208,7 @@ def rate(
         "not_aligned": match is not None and match < MIN_MATCH,
     }
     return Rating(
-        score=round(score),
+        score=points(border, dark_share, source_m_per_px, years),
         usable=usable,
         border_visible=None if border is None else round(border, 3),
         dark_share=round(dark_share, 3),
@@ -228,6 +218,18 @@ def rate(
         match=None if match is None else round(match, 2),
         reasons=[code for code, applies in reasons.items() if applies],
     )
+
+
+def points(border: float | None, dark_share: float, source_m_per_px: float, years: float) -> int:
+    """The score, 0 to 100."""
+    others = (
+        POINTS_LIGHT * _falling(dark_share, 0.0, DARK_NONE_LEFT)
+        + POINTS_DETAIL * _falling(source_m_per_px, DETAIL_FULL_M, DETAIL_NONE_M)
+        + POINTS_AGE * _falling(years, 0.0, AGE_NONE_YEARS)
+    )
+    if border is None:  # borders cannot be judged: the other parts count for everything
+        return round(others * 100 / (POINTS_LIGHT + POINTS_DETAIL + POINTS_AGE))
+    return round(POINTS_BORDERS * border + others)
 
 
 def _falling(value: float, full: float, none: float) -> float:
@@ -277,7 +279,7 @@ def _read_borders(
     return clear / total, dark
 
 
-def _light_and_blur(
+def light_and_blur(
     gray: np.ndarray, mask: np.ndarray, m: float, source_m: float
 ) -> tuple[float, float | None]:
     """The API-3 check on the roof, at the size of the ORIGINAL pixels: a photo that was
@@ -318,3 +320,17 @@ def pick_best(photos: list[tuple[Rating, date]]) -> int | None:
     top = max(photos[i][0].score for i in usable)
     close = [i for i in usable if photos[i][0].score >= top - CLOSE_SCORE]
     return max(close, key=lambda i: (photos[i][1], photos[i][0].score))
+
+
+def pick_anyway(photos: list[tuple[Rating, date]]) -> int | None:
+    """The best photo when `pick_best` finds none good enough, so that a roof can always be
+    seen and measured. One that shows the whole roof comes before one with a part missing;
+    then the highest score, then the newest. None only when there is no photo at all."""
+    if not photos:
+        return None
+
+    def worth(i: int) -> tuple[bool, int, date]:
+        rating, taken = photos[i]
+        return "incomplete" not in rating.reasons, rating.score, taken
+
+    return max(range(len(photos)), key=worth)

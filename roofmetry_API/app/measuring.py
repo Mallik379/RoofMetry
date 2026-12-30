@@ -3,6 +3,7 @@ place. Used by the endpoints and by the preparation worker."""
 
 import logging
 import uuid
+from datetime import date
 from functools import lru_cache
 from typing import Any
 
@@ -16,6 +17,7 @@ from app.engine import EdgeImage, Facts, PhotoScale, Result, measure
 from app.engine import Outline as OutlineShape
 from app.grid import grid_for
 from app.models import Image, Location
+from app.photo_quality import judge
 from app.storage import LocalStorage
 
 log = logging.getLogger(__name__)
@@ -51,8 +53,17 @@ def measure_on(
     if image is None:
         return measure(outline)
     scale = PhotoScale(image.m_per_px, image.source_m_per_px) if image.m_per_px else None
-    pixels = EdgeImage(_gray(storage, working_key(image)), image.source_kind)
-    return measure(outline, photo_scale=scale, image=pixels, facts=_facts(image, location))
+    gray = _gray(storage, working_key(image))
+    pixels = EdgeImage(gray, image.source_kind)
+    result = measure(outline, photo_scale=scale, image=pixels, facts=_facts(image, location))
+    if location is None or image.origin != "address" or not image.m_per_px:
+        return result
+    years = None
+    if image.captured_to:
+        years = max(0.0, (date.today() - image.captured_to).days / 365.25)
+    source = image.source_m_per_px or image.m_per_px
+    quality = judge(outline, result, image.rating or {}, gray, image.m_per_px, source, years)
+    return result.model_copy(update={"photo_quality": quality})
 
 
 def _facts(image: Image, location: Location | None) -> Facts | None:

@@ -111,12 +111,16 @@ function PickBuilding({ place, nearby, name, units, photo, start }: Picking & {
         )}
       </ImageViewer>
       <aside className="panel" aria-label="Building">
+        {!photo.rough && <p className="soft">Detailed aerial photo found.</p>}
         {photo.rough && (
           <div className="advice warning stack">
             <p>
-              <span className="strong">This is only a rough photo.</span> The photo server for this
-              area is not answering right now. This photo is good enough to pick the building, but
-              only for a rough estimate of its roof. The app looks for better ones next.
+              <span className="strong">This is only a rough photo.</span>{' '}
+              {photo.rough_because === 'server_down'
+                ? 'The photo server for this area is not answering right now, so better photos may be there later.'
+                : 'There is no detailed free photo of this place.'}{' '}
+              You can pick the building on it and make a rough estimate. For an exact measurement,
+              use your own photo.
             </p>
             <Link
               to="/projects/new"

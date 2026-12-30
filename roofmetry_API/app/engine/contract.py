@@ -182,6 +182,18 @@ class RoofQuality(_Shape):
     notes: list[str]
 
 
+class PhotoQuality(_Shape):
+    """How good the photo is for the roof as it is drawn now (app/photo_quality.py)."""
+
+    level: Literal["good", "fair", "poor"]
+    score: int  # 0 to 100, as in the photo's rating
+    border_visible: float | None  # share of the outer border that shows a clear line
+    dark_share: float
+    blur: float | None
+    reasons: list[str]  # the same codes as in the photo's rating
+    checked_on: Literal["map", "drawing"]  # along which borders
+
+
 class Result(_Shape):
     engine_version: str
     scale: Scale
@@ -191,3 +203,4 @@ class Result(_Shape):
     issues: list[Issue]
     can_confirm: bool
     roof_quality: RoofQuality | None = None
+    photo_quality: PhotoQuality | None = None  # only of an address project

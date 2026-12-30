@@ -13,7 +13,7 @@ import numpy as np
 
 from app.grid import Grid, draw_on_grid
 from app.imaging import rate_quality
-from app.rating import Rating, pick_best, rate
+from app.rating import Rating, pick_anyway, pick_best, rate
 from app.sources import PhotoFound, PhotoSource, SourceDown
 
 log = logging.getLogger(__name__)
@@ -22,6 +22,7 @@ MAX_PHOTOS = 6
 TRIES = 3  # a source that is down is asked this many times
 GIVE_UP_AFTER = 2  # photos of one source that failed; the rest of it is not asked
 ROUGH = "rough"  # the reason that marks a coarse national photo
+NO_BETTER = "no_better_here"  # and that no better one exists: asking again is no use
 WAITS_S = (2.0, 8.0)  # pauses between the tries
 
 
@@ -54,8 +55,11 @@ class Collected:
     down: list[str] = field(default_factory=list)  # names of sources that did not answer
 
     def best(self) -> int | None:
-        """Position of the photo to draw on, or None when no photo is good enough."""
-        return pick_best([(p.rating, p.found.captured_to) for p in self.photos])
+        """Position of the photo to draw on: a good one, or else the best of the others. None
+        only when there is no photo."""
+        rated = [(p.rating, p.found.captured_to) for p in self.photos]
+        good = pick_best(rated)
+        return pick_anyway(rated) if good is None else good
 
     def note(self) -> str | None:
         """A sentence about sources that could not be reached, or None."""
@@ -148,14 +152,16 @@ def collect_rough(
     on_progress: Callable[[], None] = lambda: None,
     building: dict | None = None,
     today: date | None = None,
-) -> list[CollectedPhoto]:
-    """The coarse photo for an estimate, while the source of the place is down. It is never
-    usable, so only a person can choose it, and its age is not known."""
-    photos = collect(lon, lat, grid, [source], waits, on_progress, building, today).photos
-    for photo in photos:
+    no_better: bool = False,
+) -> Collected:
+    """The coarse photo for an estimate, when no other source has one. It is never usable
+    for more than that, and its age is not known."""
+    out = collect(lon, lat, grid, [source], waits, on_progress, building, today)
+    marks = [ROUGH, NO_BETTER] if no_better else [ROUGH]
+    for photo in out.photos:
         reasons = [r for r in photo.rating.reasons if r not in ("coarse", "old")]
-        photo.rating = replace(photo.rating, usable=False, reasons=[ROUGH, *reasons])
-    return photos
+        photo.rating = replace(photo.rating, usable=False, reasons=[*marks, *reasons])
+    return out
 
 
 def png_quality(png: bytes) -> dict:

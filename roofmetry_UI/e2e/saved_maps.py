@@ -4,6 +4,7 @@ What a search finds depends on the house number that is typed:
   12   the house and its neighbour, both known exactly
   99   only a rough place along the street
   5    a place that no photo source covers
+  6    a place that only has the rough national photo
   7    a place whose photo source is down
   8    the same, but there is a rough national photo
   13   the address service itself is down
@@ -55,6 +56,7 @@ def census(source, url, params, timeout):
         "12": [census_match(), census_match(number="14")],
         "99": [census_match(number="99", lon=moved(20, -12)[0], lat=moved(20, -12)[1])],
         "5": [census_match(number="5", city="LAKEVIEW", lon=-100.0, lat=45.0)],
+        "6": [census_match(number="6", city="PLAINVILLE", lon=-105.0, lat=43.0)],
         "7": [census_match(number="7", city="STORMVILLE", lon=-110.0, lat=45.0)],
         "8": [census_match(number="8", city="CLOUDVILLE", lon=-105.0, lat=45.0)],
     }.get(number, [])
@@ -101,7 +103,7 @@ def finder(folder: Path) -> AddressFinder:
         CensusGeocoder(census),
         Overture(index, fs.LocalFileSystem()),
         [Overview(), Stormy(area="Montana, a part", bounds=(-111.0, 44.0, -104.0, 46.0))],
-        rough=Overview(attribution="Fake national imagery", bounds=(-106.0, 44.0, -104.0, 46.0)),
+        rough=Overview(attribution="Fake national imagery", bounds=(-106.0, 42.0, -104.0, 46.0)),
     )
 
 
@@ -134,7 +136,7 @@ class Stepwise(Worker):
 
 
 def prepare(app, project_id: uuid.UUID, plan: dict) -> None:
-    """Prepares one project. The plan may hold `photos` (kind by year), `heights` (the
+    """Prepares one project. The plan may hold `photos` (kind by year; none for {}), `heights` (the
     year, null for none, or "down"), `photos_down`, `rough` (a coarse photo is there), and `stop_before` (a step)."""
     photos = {int(y): PICTURES[k]() for y, k in plan.get("photos", {"2025": "clear"}).items()}
     source = RoofPhotos(pictures=photos)
