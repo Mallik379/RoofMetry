@@ -465,10 +465,12 @@ def test_better_photos_replace_a_rough_one_until_it_is_used(app_and_data, engine
         return client.get(url).json()
 
     body = run(MapServer(down=["ImageServer"]))
-    assert body["image"] is None and {i["provider"] for i in body["images"]} == {"national"}
+    assert body["image"] and {i["provider"] for i in body["images"]} == {"national"}
+    assert body["location"]["can_look_again"] is True
     assert client.post(f"{url}/prepare").status_code == 202
     body = run(good)
     assert {i["provider"] for i in body["images"]} == {"kyfromabove-ortho"} and body["image"]
+    assert body["location"]["can_look_again"] is False
 
 
 def test_a_rough_photo_that_was_drawn_on_is_kept(app_and_data, engine):
@@ -479,9 +481,12 @@ def test_a_rough_photo_that_was_drawn_on_is_kept(app_and_data, engine):
     sources = [with_server(KENTUCKY, MapServer(down=["ImageServer"]))]
     sessions = sessionmaker(engine, expire_on_commit=False)
     Worker(sessions, storage, sources, waits=(0, 0), rough=rough).work_one()
-    image = client.get(url).json()["images"][0]["id"]
-    used = client.put(f"{url}/image", json={"image_id": image, "revision": 0}).json()
-    assert used["revision"] > 0 and used["image"]
+    body = client.get(url).json()
+    assert body["image"] and body["location"]["can_look_again"] is True
+    edited = (body["outline"] or {"corners": {}}) | {"waste_pct": 12}
+    answer = client.put(f"{url}/outline", json={"revision": body["revision"], "outline": edited})
+    assert answer.status_code == 200
+    assert client.get(url).json()["location"]["can_look_again"] is False
     assert client.post(f"{url}/prepare").json()["code"] == "already_prepared"
     assert client.get(url).json()["image"]
 

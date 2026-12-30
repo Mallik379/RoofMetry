@@ -187,7 +187,7 @@ class Worker:
         for photo in collected.photos:
             self.storage.put(f"{folder}/{photo.image_id}/working-1.png", photo.png)
 
-        best = collected.best()  # None: no photo is good enough, a person decides
+        best = collected.best()  # None: there is no photo at all
         with self.sessions() as s:
             self._mine(s, project_id, attempt)
             for n, photo in enumerate(collected.photos):

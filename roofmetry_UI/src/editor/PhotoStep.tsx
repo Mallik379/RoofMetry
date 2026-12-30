@@ -7,7 +7,8 @@ import { Dialog } from '../components/Dialog.tsx'
 import { MapsLink } from '../components/MapsLink.tsx'
 import { useEditor, useTool } from './context.ts'
 import { edgesOf } from './outline.ts'
-import { isClearest, isLastChoice, isRough, pixelSize, reasonsOf, takenOf, visibleOf } from './photos.ts'
+import { PhotoQuality } from './PhotoQuality.tsx'
+import { isClearest, isRough, pixelSize, reasonsOf, takenOf, visibleOf } from './photos.ts'
 import { PlainEdges } from './RoofLines.tsx'
 import { versionOf } from './useStore.ts'
 
@@ -27,6 +28,8 @@ export function PhotoStep() {
   const decided = Object.values(outline.edge_notes).some((n) => n.review)
   const drawn = outline.sections.length > 0
   const onlyRough = images.every(isRough)
+  // No photo was good enough, so the app took the best there is.
+  const bestOfPoor = inUse?.rating.usable === false && images.every((i) => i.rating.usable === false)
   const pixel = shown.source_m_per_px ?? shown.m_per_px
 
   async function use() {
@@ -79,10 +82,14 @@ export function PhotoStep() {
           ? onlyRough ? 'Only a rough photo was found' : 'Choose a photo yourself'
           : shown !== inUse
             ? `Looking at ${takenOf(shown)}`
+            : onlyRough ? 'Only a rough photo was found'
+            : bestOfPoor ? 'No good photo was found'
             : isClearest(inUse, images) ? 'This photo shows the borders best' : 'The photo in use'}
       </h2>
       <p className="soft">
-        {inUse
+        {bestOfPoor
+          ? 'The app uses the best one there is, so you can see and measure the roof. For an exact measurement, upload your own photo.'
+          : inUse
           ? 'Click another photo to look at it. Nothing changes until you choose “Use this photo”.'
           : onlyRough
             ? 'You can use it for a rough estimate, or upload your own photo for an exact measurement.'
@@ -109,6 +116,7 @@ export function PhotoStep() {
           </label>
         ))}
       </fieldset>
+      {shown === inUse && <PhotoQuality always />}
       {isRough(shown) && (
         <p className="advice warning">
           <span className="strong">Good for a rough estimate only.</span> Do not order material from
@@ -131,12 +139,12 @@ export function PhotoStep() {
           Back to the photo in use
         </button>
       )}
-      {!inUse && onlyRough && !images.some(isLastChoice) && state.revision === 0 && (
+      {location?.can_look_again && state.revision === project.revision && (
         <button type="button" className="button plain wide" disabled={busy} onClick={() => void lookAgain()}>
           Look for better photos again
         </button>
       )}
-      {!inUse && (
+      {(!inUse || bestOfPoor) && (
         <Link
           to="/projects/new"
           state={{ start: { how: 'upload', name: project.name, address: project.address, units: project.display_units } }}

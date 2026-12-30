@@ -10,6 +10,7 @@ import { CheckStep } from './CheckStep.tsx'
 import { DrawStep } from './DrawStep.tsx'
 import { openEdges } from './hidden.ts'
 import { edgesOf } from './outline.ts'
+import { PhotoQuality } from './PhotoQuality.tsx'
 import { PhotoStep } from './PhotoStep.tsx'
 import { PitchStep } from './PitchStep.tsx'
 import { ResultsStep } from './ResultsStep.tsx'
@@ -139,6 +140,7 @@ export function Editor({ project: loaded }: { project: ProjectDetail }) {
               <Link to={`/projects/${project.id}/page`}>Choose another page</Link>
             </p>
           )}
+          {step.id !== 'photo' && <PhotoQuality />}
           <step.Panel />
         </aside>
       </div>

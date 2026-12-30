@@ -14,16 +14,13 @@ const REASONS: Record<string, string> = {
   not_aligned: 'The map outline could not be lined up with it',
 }
 
-export const reasonsOf = (photo: ImageChoice): string[] =>
-  (photo.rating.reasons ?? []).flatMap((code) => REASONS[code] ?? [])
+export const inWords = (codes: string[]): string[] => codes.flatMap((code) => REASONS[code] ?? [])
+
+export const reasonsOf = (photo: ImageChoice): string[] => inWords(photo.rating.reasons ?? [])
 
 /** The coarse national photo, the last choice when there is no better one. */
 export const isRough = (photo: ImageChoice): boolean =>
   photo.rating.reasons?.includes('rough') ?? false
-
-/** No better photo of this place exists, so looking again is no use. */
-export const isLastChoice = (photo: ImageChoice): boolean =>
-  photo.rating.reasons?.includes('no_better_here') ?? false
 
 /** "94% of the roof border is visible"; null when that could not be judged. */
 export function visibleOf(photo: ImageChoice): string | null {

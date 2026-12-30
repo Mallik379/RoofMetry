@@ -467,6 +467,7 @@ def test_create_from_a_building(client_for, engine):
     assert body["address"] == "12 E Sample St, Lexington, KY 40507"
     assert body["image"] is None and body["images"] == [] and body["revision"] == 0
     assert body["location"] == {
+        "can_look_again": False,
         "label": "12 E Sample St, Lexington, KY 40507",
         "match": "exact",
         "lon": LON,

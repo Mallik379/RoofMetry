@@ -28,7 +28,7 @@ from app.measuring import (
     working_key,
 )
 from app.models import Image, Location, Measurement, Outline, Project
-from app.photos import ROUGH
+from app.photos import NO_BETTER, ROUGH
 from app.projects import create_project, get_project, save_outline
 from app.storage import LocalStorage
 from app.uploads import MAX_BYTES, UploadRefused, detect_kind, make_working_image, sha256
@@ -79,6 +79,7 @@ class LocationOut(BaseModel):
     lon: float
     lat: float
     prep: PrepOut
+    can_look_again: bool  # better photos may come, and nobody has changed the drawing
     heights: dict[str, Any] | None
 
 
@@ -188,7 +189,7 @@ def _image_out(image: Image | None) -> ImageOut | None:
     )
 
 
-def _location_out(location: Location | None) -> LocationOut | None:
+def _location_out(location: Location | None, can_look_again: bool) -> LocationOut | None:
     if location is None:
         return None
     return LocationOut(
@@ -199,6 +200,7 @@ def _location_out(location: Location | None) -> LocationOut | None:
         prep=PrepOut(
             status=location.prep_status, step=location.prep_step, error=location.prep_error
         ),
+        can_look_again=can_look_again,
         heights={k: location.heights.get(k) for k in HEIGHT_FACTS} if location.heights else None,
     )
 
@@ -213,8 +215,23 @@ def _images(db: Session, project_id: uuid.UUID) -> list[ImageChoice]:
     return [ImageChoice.model_validate(row, from_attributes=True) for row in rows]
 
 
+def _only_rough(photos: list[Any]) -> bool:
+    return bool(photos) and all(ROUGH in (p.rating or {}).get("reasons", []) for p in photos)
+
+
+def _drawn_by_a_person(outline: Outline | None, location: Location) -> bool:
+    return bool(outline and outline.data) and outline.data != location.draft
+
+
 def project_detail(db: Session, project: Project) -> ProjectDetail:
     outline = db.get(Outline, project.id)
+    location, images = db.get(Location, project.id), _images(db, project.id)
+    can_look_again = (
+        location is not None
+        and _only_rough(images)
+        and not any(NO_BETTER in i.rating.get("reasons", []) for i in images)
+        and not _drawn_by_a_person(outline, location)
+    )
     return ProjectDetail(
         id=project.id,
         name=project.name,
@@ -227,8 +244,8 @@ def project_detail(db: Session, project: Project) -> ProjectDetail:
         revision=outline.revision if outline else 0,
         outline=outline.data if outline else {},
         result=outline.result if outline else {},
-        location=_location_out(db.get(Location, project.id)),
-        images=_images(db, project.id),
+        location=_location_out(location, can_look_again),
+        images=images,
     )
 
 
@@ -727,9 +744,14 @@ def prepare_again(project_id: uuid.UUID, db: Db, company_id: CompanyId) -> Proje
     if location.prep_status in ("queued", "running"):
         raise ApiError(409, "already_preparing", "The photos are being collected already.")
     photos = list(db.execute(select(Image).where(Image.project_id == project.id)).scalars())
-    drawn = db.get(Outline, project.id, populate_existing=True).revision > 0
-    if photos and not drawn and all(ROUGH in (p.rating or {}).get("reasons", []) for p in photos):
-        # Look for better ones. The worker removes the files when it starts.
+    saved = db.execute(
+        select(Outline).where(Outline.project_id == project.id).with_for_update()
+    ).scalar_one()
+    if _only_rough(photos) and not _drawn_by_a_person(saved, location):
+        # Look for better ones. The worker removes the files when it starts, and draws the
+        # roof again on the new photo: the automatic drawing goes too.
+        saved.revision, saved.data, saved.result = 0, {}, {}
+        location.draft = None
         for photo in photos:
             db.delete(photo)
         photos = []

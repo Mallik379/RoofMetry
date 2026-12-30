@@ -406,6 +406,14 @@
 - Two tests that stated the old rule were rewritten for the new one. API-10 and API-11 files: 109 pass. Browser tests UI-10 and UI-11: 11 pass.
 - Known: the area of a source is a box, so a place just across a state border can be told that the neighbour's server is down.
 
+### After UI-12: always a photo, and its quality told
+- Asked for by the owner. Sorting and picking of good photos (`pick_best`) are unchanged. Only when it finds none, `pick_anyway` takes the best of the others (the whole roof visible first, then score, then newest), so the roof is always shown, drawn and measured. Before, a person had to choose first.
+- `app/photo_quality.py`: every measurement judges the photo again along the borders drawn now (visible border, shadow, blur). `result.photo_quality` holds level (good, fair, poor), score, reasons, and whether it was checked on the map outline or the drawing. It never changes numbers, corners, the stored rating or the order of the photos.
+- The Photo step always tells the quality; the other steps only when it is poor. Confirming still needs every check.
+- "Look for better photos again" stays possible until a person changes the drawing (`location.can_look_again`). It then removes the untouched automatic drawing too.
+- Tests of the old rule ("a person must choose") were rewritten for the new one. API: the full set gave 888 passed and 2 that listed the exact fields of the answers; after adding the new fields both files pass. Unit 103, browser UI-10 to UI-12 pass.
+- Projects prepared earlier keep the old choice until "Use this photo" is clicked.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

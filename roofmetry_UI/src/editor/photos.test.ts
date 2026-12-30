@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { ImageChoice } from '../api/projects.ts'
-import { isClearest, isLastChoice, isRough, pixelSize, reasonsOf, takenOf, visibleOf } from './photos.ts'
+import { isClearest, isRough, pixelSize, reasonsOf, takenOf, visibleOf } from './photos.ts'
 
 const photo = (part: Partial<ImageChoice>) => ({ rating: {}, ...part }) as ImageChoice
 
@@ -22,7 +22,6 @@ test('reasons and the visible border in words', () => {
   expect([isRough(rough), isRough(good)]).toEqual([true, false])
   const last = photo({ rating: { reasons: ['rough', 'no_better_here'] } })
   expect(reasonsOf(last)).toEqual(reasonsOf(rough))
-  expect([isLastChoice(last), isLastChoice(rough)]).toEqual([true, false])
   expect(reasonsOf(poor)).toEqual(['Trees over part of the roof'])
   expect([isClearest(good, [good, poor]), isClearest(poor, [good, poor])]).toEqual([true, false])
 })

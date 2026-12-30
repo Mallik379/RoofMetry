@@ -17,7 +17,7 @@ from app.grid import GeoImage, Grid, building_rings, grid_for
 from app.main import create_app
 from app.models import DEFAULT_COMPANY_ID, Image, Location, Outline
 from app.projects import create_project
-from app.rating import find_shift, pick_best, rate
+from app.rating import find_shift, pick_anyway, pick_best, rate
 from app.sources import PhotoFound, PhotoSource, SourceDown
 from app.sources.states import KENTUCKY
 from app.storage import LocalStorage
@@ -252,6 +252,16 @@ def test_scores_within_three_points_the_newer_wins():
     assert pick_best([]) is None
 
 
+def test_the_best_of_the_poor_photos():
+    old, new = date(2015, 3, 1), date(2025, 3, 1)
+    poor = [(score(30, usable=False), new), (score(60, usable=False), old)]
+    assert pick_best(poor) is None and pick_anyway(poor) == 1
+    assert pick_anyway([(score(30, usable=False), old), (score(30, usable=False), new)]) == 1
+    half = replace(score(90, usable=False), reasons=["incomplete"])
+    assert pick_anyway([(half, new), *poor]) == 2  # all of the roof before a good half
+    assert pick_anyway([(half, new)]) == 0 and pick_anyway([]) is None
+
+
 def test_trees_are_shown_but_not_scored():
     picture = clear()
     leaves = np.full(picture.shape[:2], 100, np.uint8)
@@ -473,16 +483,17 @@ def test_picking_with_nothing_to_draw_from_leaves_the_outline_empty(client, engi
     assert (body["revision"], body["outline"], body["result"]) == (0, {}, {})
 
 
-def test_no_usable_photo_selects_none_but_a_person_may(client, engine, storage):
+def test_without_a_good_photo_the_best_one_is_shown_and_can_be_changed(client, engine, storage):
     project_id = prepared(engine, storage, {2025: clear(), 2024: clear()}, pixel=0.5)
     url = f"/api/projects/{project_id}"
     body = client.get(url).json()
-    assert body["image"] is None and body["location"]["prep"]["status"] == "ready"
-    assert [i["selected"] for i in body["images"]] == [False, False]
-    assert client.get(f"{url}/image").status_code == 404
-    chosen = body["images"][0]["id"]
-    assert client.get(f"{url}/image", params={"image_id": chosen}).status_code == 200
-    assert pick(client, project_id, chosen, 0).json()["image"]["width_px"] == GRID.width_px
+    assert body["image"] and body["location"]["prep"]["status"] == "ready"
+    assert [i["selected"] for i in body["images"]] == [True, False]
+    assert [i["rating"]["usable"] for i in body["images"]] == [False, False]
+    assert client.get(f"{url}/image").status_code == 200
+    chosen = body["images"][1]["id"]
+    after = pick(client, project_id, chosen, body["revision"]).json()
+    assert after["images"][0]["id"] == chosen and after["images"][0]["selected"]
 
 
 def test_looking_at_another_photo_does_not_select_it(client, engine, storage):

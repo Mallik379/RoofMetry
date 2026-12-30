@@ -29,7 +29,7 @@ from tests.roofs import ROOFS
 from tests.test_api2 import upload
 from tests.test_api5 import TABLE
 from tests.test_api12 import M as M_PER_PX
-from tests.test_api12 import RoofPhotos, clear, pick
+from tests.test_api12 import RoofPhotos, clear, half_black, pick
 from tests.test_api13 import FT, areas, ky, ky_index, ky_tile, usgs
 
 TODAY = date(2026, 6, 30)
@@ -598,16 +598,50 @@ def test_a_drawing_a_person_changed_keeps_its_corners(client, engine, storage, c
     assert all(e["review"] is None for e in after["result"]["edges"])
 
 
-def test_the_drawing_waits_for_a_photo(client, engine, storage):
-    """No photo is good enough: nothing is drawn until a person chooses one."""
+def test_a_poor_photo_is_drawn_on_and_measured_too(client, engine, storage):
+    """No photo is good enough: the best one is used, and its quality is told."""
     project_id = new_project(engine)
     prepare(engine, storage, {2025: clear(), 2024: clear()}, pixel=0.5)
     body = get(client, project_id)
-    assert body["image"] is None and (body["revision"], body["outline"]) == (0, {})
-    refused = back(client, project_id, 0)
-    assert (refused.status_code, refused.json()["code"]) == (409, "no_photo_selected")
-    after = pick(client, project_id, body["images"][0]["id"], 0).json()
-    assert after["revision"] == 1 and len(after["outline"]["sections"]) == 2
+    assert body["image"] and body["revision"] == 1 and len(body["outline"]["sections"]) == 2
+    assert body["result"]["totals"]["area_m2"] > 0
+    assert body["result"]["photo_quality"]["level"] == "poor"
+    assert "coarse" in body["result"]["photo_quality"]["reasons"]
+
+
+def test_the_photo_is_judged_again_after_every_edit(client, engine, storage):
+    project_id = new_project(engine)
+    prepare(engine, storage)
+    body = get(client, project_id)
+    first = body["result"]["photo_quality"]
+    assert first["checked_on"] == "drawing" and first["border_visible"] > 0.9
+    assert first["level"] == "good"
+    rating, order = body["images"][0]["rating"], [i["id"] for i in body["images"]]
+
+    # Every corner moved to where the photo shows no border.
+    moved = get(client, project_id)["outline"]
+    for corner in moved["corners"].values():
+        corner["x"] += 45
+        corner["y"] += 45
+    worse = put(client, project_id, 1, moved).json()["result"]["photo_quality"]
+    assert worse["border_visible"] < 0.5 and worse["score"] < first["score"]
+    assert worse["level"] == "poor" and "borders_hidden" in worse["reasons"]
+
+    # And corrected: good again. The stored rating and the order of the photos never change.
+    assert put(client, project_id, 2, body["outline"]).json()["result"]["photo_quality"] == first
+    after = get(client, project_id)
+    assert after["images"][0]["rating"] == rating and [i["id"] for i in after["images"]] == order
+
+
+def test_marking_an_edge_does_not_make_the_photo_better(client, engine, storage):
+    project_id = new_project(engine)
+    prepare(engine, storage, {2025: half_black()})
+    body = get(client, project_id)
+    before = body["result"]["photo_quality"]
+    assert before["level"] == "poor" and "borders_hidden" in before["reasons"]
+    notes = {e["key"]: {"type": None, "review": "confirmed"} for e in body["result"]["edges"]}
+    after = put(client, project_id, 1, body["outline"] | {"edge_notes": notes})
+    assert after.json()["result"]["photo_quality"] == before
 
 
 # --- going back -----------------------------------------------------------------------------
