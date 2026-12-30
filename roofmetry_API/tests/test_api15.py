@@ -80,6 +80,13 @@ RULES = {
     "POST /api/projects/{project_id}/checked-values": TEAM,
     "GET /api/projects/{project_id}/takeoffs/{product}": TEAM,
     "PUT /api/projects/{project_id}/takeoffs/{product}": TEAM,
+    "GET /api/groups": TEAM,
+    "POST /api/groups": TEAM,
+    "GET /api/groups/{group_id}": TEAM,
+    "DELETE /api/groups/{group_id}": TEAM,
+    "POST /api/groups/{group_id}/buildings": TEAM,
+    "DELETE /api/groups/{group_id}/buildings/{project_id}": TEAM,
+    "POST /api/groups/{group_id}/reports": TEAM,
     "GET /api/projects/{project_id}/side-photos": TEAM,
     "GET /api/projects/{project_id}/side-photos/{side}": TEAM,
     "PUT /api/projects/{project_id}/side-photos/{side}": TEAM,
@@ -185,7 +192,7 @@ def test_every_route_has_a_rule(app):
 @pytest.mark.parametrize("route", RULES)
 def test_every_route_lets_in_who_the_table_says(app, person, route):
     method, path = route.split(" ")
-    for name in ("project_id", "report_id", "user_id", "invite_id"):
+    for name in ("project_id", "report_id", "user_id", "invite_id", "group_id"):
         path = path.replace(f"{{{name}}}", str(uuid.uuid4()))
     path = path.replace("{side}", "north").replace("{kind}", "json").replace("{product}", "gutter")
     let_in = set()

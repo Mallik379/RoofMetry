@@ -521,6 +521,14 @@
 - Found on the way: the second survey (API-19) was not moved like the first when the map outline lies beside the house. Fixed, with a test.
 - Done when: 1,000 m², 130 m² and 1,243 m² - yes. The engine with 300 sections and 40,000 m² - yes, tested. **The drawing editor with 300 sections is not tested; that belongs to UI-18.**
 
+### API-23: several buildings in one job
+- `POST /api/groups` with `name`, `address`, `customer`, `place` and 2 to 100 `buildings`. A building is picked on the photo (`building_id`, or `x` and `y`) or is a project made from an upload before (`project_id`). `GET /api/groups`, `GET` and `DELETE /api/groups/{id}`, `POST …/buildings`, `DELETE …/buildings/{project_id}` (the project stays), `POST …/reports`.
+- States: `preparing`, `failed`, `open`, `changed` (after it was confirmed), `confirmed`. Only confirmed buildings count.
+- The combined PDF: cover, a table of all buildings with totals and the missing ones with the reason, then one page per building. It is downloaded like every report. Only for the roof; the products beside it have a PDF per building.
+- Deleting a job deletes its buildings, their files and its reports.
+- `app/making_reports.py` now makes every report, so that background work can use it too.
+- Done when: three buildings with one unconfirmed give a report with two and name the third - yes.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

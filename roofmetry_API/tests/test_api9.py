@@ -166,7 +166,7 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
     for path, methods in app.openapi()["paths"].items():
         for method in methods:
             url = path
-            for name in ("project_id", "report_id", "user_id", "invite_id"):
+            for name in ("project_id", "report_id", "user_id", "invite_id", "group_id"):
                 url = url.replace(f"{{{name}}}", str(uuid.uuid4()))
             url = (
                 url.replace("{side}", "north")

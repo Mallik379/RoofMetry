@@ -248,11 +248,12 @@ def waste_levels(chosen: float) -> list[float]:
 
 class Pages:
     title = "ROOF REPORT"
+    sharpness = 1800  # pixels along the longer side of a photo
 
-    def __init__(self, facts: ReportFacts) -> None:
+    def __init__(self, facts: ReportFacts, canvas: Canvas | None = None) -> None:
         self.f = facts
         self.file = io.BytesIO()
-        self.c = Canvas(self.file, pagesize=(WIDTH, HEIGHT))
+        self.c = canvas or Canvas(self.file, pagesize=(WIDTH, HEIGHT))
         self.c.setTitle(plain(f"Roof report - {facts.address}"))
         self.c.setAuthor(plain(facts.company))
         self.brand = HexColor(facts.colour)
@@ -386,8 +387,8 @@ class Pages:
         part = self.photo.crop(
             (round(left), round(top), round(min(left + w, full_w)), round(min(top + h, full_h)))
         )
-        if max(part.size) > 1800:
-            part.thumbnail((1800, 1800))
+        if max(part.size) > self.sharpness:
+            part.thumbnail((self.sharpness, self.sharpness))
         file = io.BytesIO()
         part.save(file, "JPEG", quality=88)
         file.seek(0)
