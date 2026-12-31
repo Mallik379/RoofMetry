@@ -32,6 +32,13 @@ const PATHS = {
   split: <path d="M4 5h16v14H4zM9 19l6-14" />,
   roof: <path d="m3 18 9-13 9 13" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  down: <path d="m6 9 6 6 6-6" />,
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  close: <path d="m6 6 12 12M18 6 6 18" />,
+  person: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1" />,
+  team: (
+    <path d="M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7Zm-6 9v-1a4.500 4.500 0 0 1 4.500-4.500h3A4.500 4.500 0 0 1 15 19v1M15.500 4.300a3.500 3.500 0 0 1 0 6.400M18 14.900a4.500 4.500 0 0 1 3 4.100v1" />
+  ),
 } satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof PATHS

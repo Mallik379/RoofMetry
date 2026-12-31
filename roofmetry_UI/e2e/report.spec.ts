@@ -23,6 +23,7 @@ test('confirm, make the PDF report, download it, and see when it is out of date'
   const report = page.getByRole('region', { name: 'Report' })
   await expect(report.getByText('You can make the report once the roof is confirmed.')).toBeVisible()
   await expect(report.getByRole('button', { name: 'Make PDF report' })).toHaveCount(0)
+  await expect(report.getByText('still missing')).toHaveCount(0) // it only has to be confirmed
 
   await page.getByRole('button', { name: 'Confirm measurement' }).click()
   await report.getByLabel('Prepared for (optional)').fill('Dana Reed\n352-555-0100')
@@ -33,6 +34,7 @@ test('confirm, make the PDF report, download it, and see when it is out of date'
   await expect(report.getByRole('alert')).toHaveText('South: Choose a picture: PNG, JPEG or WebP.')
   await report.getByLabel('Add south').setInputFiles(photo('s.png', png(600, 400, () => [90, 120, 200])))
   await expect(report.getByRole('alert')).toHaveCount(0)
+  await expect(report.getByText('Day not known')).toHaveCount(2)
   await report.getByRole('button', { name: 'Remove south' }).click()
   await expect(report.getByLabel('Add south')).toBeAttached()
   await report.getByRole('button', { name: 'Make PDF report' }).click()
@@ -43,6 +45,11 @@ test('confirm, make the PDF report, download it, and see when it is out of date'
   expect(file.suggestedFilename()).toBe('18 Alder Lane - Roof Report 1.pdf')
   expect((await readFile(await file.path())).subarray(0, 5).toString()).toBe('%PDF-')
   await page.screenshot({ path: 'test-results/report.png' })
+  await report.getByRole('button', { name: 'Preview report 1' }).click()
+  const preview = page.getByRole('dialog', { name: 'Report 1' })
+  await expect(preview.locator('iframe')).toHaveAttribute('src', /^blob:/)
+  await preview.getByRole('button', { name: 'Close' }).click()
+  await expect(preview).toHaveCount(0)
 
   const now = await getProject(page, id)
   await saveOutline(page, id, { ...now.outline, waste_pct: 15 }, now.revision)
@@ -54,4 +61,49 @@ test('confirm, make the PDF report, download it, and see when it is out of date'
   await report.getByRole('button', { name: 'Make PDF report' }).click()
   await expect(report.getByRole('link', { name: /^Download report/ })).toHaveCount(2)
   await expect(report.getByText(/out of date/)).toHaveCount(0)
+})
+
+test('before the roof is confirmed, the report says what is missing and leads there', async ({
+  page, account: _,
+}) => {
+  const id = await makeProject(page.request, png(900, 700, roof))
+  await saveOutline(page, id, GABLE)
+  await page.goto(`/projects/${id}`)
+  await page.getByRole('button', { name: 'Results', exact: true }).click()
+  const report = page.getByRole('region', { name: 'Report' })
+  await expect(report.getByText(/things are still missing/)).toBeVisible()
+  await report.getByRole('button', { name: 'Show what is missing' }).click()
+  const list = page.getByRole('heading', { name: 'Left to do' })
+  await expect(list).toBeFocused()
+  await expect(list).toBeInViewport()
+})
+
+test('a side photo can be dropped on its place, and shows the day it was taken', async ({
+  page, account: _,
+}) => {
+  const id = await makeProject(page.request, png(900, 700, roof))
+  await saveOutline(page, id, READY)
+  // The day usually comes from the camera; here it is sent along.
+  const stored = await page.request.put(`/api/projects/${id}/side-photos/west`, {
+    multipart: {
+      taken_on: '2026-12-12',
+      file: { name: 'w.png', mimeType: 'image/png', buffer: png(600, 400, roof) },
+    },
+  })
+  expect(stored.ok()).toBe(true)
+  await page.goto(`/projects/${id}`)
+  await page.getByRole('button', { name: 'Results', exact: true }).click()
+  await page.getByRole('button', { name: 'Confirm measurement' }).click()
+  const report = page.getByRole('region', { name: 'Report' })
+  await expect(report.getByText('Taken Dec 12, 2026')).toBeVisible()
+  const bytes = png(600, 400, () => [90, 120, 200]).toString('base64')
+  const files = await page.evaluateHandle((data) => {
+    const transfer = new DataTransfer()
+    const content = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+    transfer.items.add(new File([content], 'e.png', { type: 'image/png' }))
+    return transfer
+  }, bytes)
+  await report.locator('.side', { hasText: 'Add east' }).dispatchEvent('drop', { dataTransfer: files })
+  await expect(report.getByLabel('Change east')).toBeAttached()
+  await page.screenshot({ path: 'test-results/ui17-sides.png' })
 })

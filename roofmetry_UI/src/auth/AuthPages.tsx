@@ -6,9 +6,10 @@ import { RoofSign } from '../components/Icon.tsx'
 import { ProblemPage } from '../components/ProblemPage.tsx'
 import { RoofPicture } from '../components/RoofPicture.tsx'
 import { PRODUCT_NAME } from '../product.ts'
-import { signUp } from './api.ts'
+import { isTooShort, signUp } from './api.ts'
 import { useAuth } from './AuthProvider.tsx'
 import { SignInForm } from './SignInForm.tsx'
+import { homeOf, type Role } from '../roles.ts'
 
 function Loading() {
   return (
@@ -28,6 +29,15 @@ export function SignedInOnly() {
   return <Outlet />
 }
 
+/** Pages for some roles only. Others go to their own first page instead of a refusal. */
+export function RolesOnly({ roles }: { roles: readonly Role[] }) {
+  const { state } = useAuth()
+  if (state.kind !== 'in') return null
+  const { role } = state.me.user
+  return roles.includes(role) ? <Outlet /> : <Navigate to={homeOf(role)} replace />
+}
+
+/** The page of somebody who is not signed in yet. Who is signed in goes on to the app. */
 function AuthPage({ title, children }: { title: string; children: ReactNode }) {
   const { state, retry } = useAuth()
   const location = useLocation()
@@ -35,8 +45,12 @@ function AuthPage({ title, children }: { title: string; children: ReactNode }) {
   if (state.kind === 'problem') return <ProblemPage error={state.error} onRetry={retry} />
   if (state.kind === 'in') {
     const from = (location.state as { from?: { pathname: string; search: string } } | null)?.from
-    return <Navigate to={from ? from.pathname + from.search : '/projects'} replace />
+    return <Navigate to={from ? from.pathname + from.search : '/'} replace />
   }
+  return <AuthFrame title={title}>{children}</AuthFrame>
+}
+
+export function AuthFrame({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="auth">
       <main className="auth-side">
@@ -59,20 +73,28 @@ function AuthPage({ title, children }: { title: string; children: ReactNode }) {
 export function SignInPage() {
   const { signedIn } = useAuth()
   const { state } = useLocation()
+  const [second, setSecond] = useState(false)
+  const notice = (state as { notice?: string } | null)?.notice
   return (
-    <AuthPage title="Sign in">
-      <SignInForm button="Sign in" onSignedIn={signedIn} />
-      <p>
-        New here?{' '}
-        <Link to="/sign-up" state={state}>
-          Create an account
-        </Link>
-      </p>
+    <AuthPage title={second ? 'Enter your code' : 'Sign in'}>
+      {notice && !second && <p role="status">{notice}</p>}
+      <SignInForm button="Sign in" onSignedIn={signedIn} onSecondStep={setSecond} />
+      {!second && (
+        <>
+          <p>
+            <Link to="/forgot-password">Forgot your password?</Link>
+          </p>
+          <p>
+            New here?{' '}
+            <Link to="/sign-up" state={state}>
+              Create an account
+            </Link>
+          </p>
+        </>
+      )}
     </AuthPage>
   )
 }
-
-const MIN_PASSWORD = 12
 
 export function SignUpPage() {
   const { signedIn } = useAuth()
@@ -88,8 +110,7 @@ export function SignUpPage() {
     event.preventDefault()
     if (busy) return
     setError(null)
-    // Counted like the server does: in characters, not in UTF-16 halves.
-    const tooShort = [...password].length < MIN_PASSWORD
+    const tooShort = isTooShort(password)
     setShort(tooShort)
     if (tooShort) return
     setBusy(true)

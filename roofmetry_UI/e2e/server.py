@@ -39,6 +39,8 @@ def main() -> None:
         conn.execute(text(f'CREATE DATABASE "{name}"'))
     try:
         os.environ |= {"DATABASE_URL": url, "STORAGE_DIR": folder, "ENVIRONMENT": "development"}
+        # Never the real key: it is only for the secrets in this temporary database.
+        os.environ["SECRET_KEY"] = "browser-tests-only-browser-tests-only"
         get_settings.cache_clear()
         config = Config(str(API_DIR / "alembic.ini"))
         config.attributes["database_url"] = url
@@ -62,8 +64,10 @@ def serve(port: int, folder: Path) -> None:
     def prepare(project_id: uuid.UUID, plan: dict) -> None:
         saved_maps.prepare(app, project_id, plan)
 
+    people(app)
     # Every test makes its own company, all from one address.
-    app.state.guard.sign_ups.limit = 100_000
+    for limit in ("sign_ups", "place", "resets_here"):
+        getattr(app.state.guard, limit).limit = 100_000
     second_servers(app)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
 
@@ -80,6 +84,39 @@ def serve(port: int, folder: Path) -> None:
     threading.Thread(target=say_ready, daemon=True).start()
     server.run()
     app.state.engine.dispose()
+
+
+def people(app) -> None:
+    """Only for tests: what a person would read in their mailbox, and roles that no page
+    gives yet."""
+    from fastapi import HTTPException
+    from sqlalchemy import func, select
+
+    from app.models import Email, Membership, User
+
+    @app.get("/test/mail/{address}")
+    def newest_mail(address: str) -> dict[str, str]:
+        with app.state.session_factory() as db:
+            row = db.execute(
+                select(Email)
+                .where(func.lower(Email.to_email) == address.lower())
+                .order_by(Email.created_at.desc())
+                .limit(1)
+            ).scalar_one_or_none()
+            if row is None:
+                raise HTTPException(404)
+            return {"subject": row.subject, "body": row.body}
+
+    @app.put("/test/role/{address}/{role}")
+    def set_role(address: str, role: str) -> None:
+        with app.state.session_factory() as db:
+            member = db.execute(
+                select(Membership)
+                .join(User, User.id == Membership.user_id)
+                .where(func.lower(User.email) == address.lower())
+            ).scalar_one()
+            member.role = role
+            db.commit()
 
 
 def second_servers(app) -> None:

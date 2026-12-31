@@ -1,37 +1,42 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { asApiError } from '../api/useLoad.ts'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Field, FormError } from '../components/Field.tsx'
 import { signIn, type Me } from './api.ts'
+import { CodeForm } from './CodeForm.tsx'
+import { useSecondStep } from './useSecondStep.ts'
 
 interface Props {
   button: string
   email?: string
   /** May refuse the account by throwing. */
   onSignedIn: (me: Me) => void | Promise<void>
+  /** The form asks for the code now, or for the password again. */
+  onSecondStep?: (asked: boolean) => void
   children?: ReactNode
 }
 
-export function SignInForm({ button, email: first = '', onSignedIn, children }: Props) {
+export function SignInForm({ button, email: first = '', onSignedIn, onSecondStep, children }: Props) {
   const [email, setEmail] = useState(first)
   const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { asked, busy, error, submit, back } = useSecondStep(async (code) =>
+    onSignedIn(await signIn(email, password, code)),
+  )
+  useEffect(() => onSecondStep?.(asked), [asked, onSecondStep])
 
-  async function submit(event: FormEvent) {
+  if (asked) {
+    return (
+      <CodeForm button={button} busy={busy} error={error} onCode={(c) => void submit(c)} onBack={back}>
+        {children}
+      </CodeForm>
+    )
+  }
+
+  function send(event: FormEvent) {
     event.preventDefault()
-    if (busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      await onSignedIn(await signIn(email, password))
-    } catch (caught) {
-      setError(asApiError(caught).message)
-      setBusy(false)
-    }
+    void submit()
   }
 
   return (
-    <form className="form" onSubmit={(event) => void submit(event)}>
+    <form className="form" onSubmit={send}>
       <Field
         label="Email"
         type="email"

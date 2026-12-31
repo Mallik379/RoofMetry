@@ -138,6 +138,7 @@ main:focus {
 .menu {
   position: sticky;
   top: 0;
+  z-index: 20; /* its tooltips lie over the photo */
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -748,34 +749,180 @@ progress {
 
 /* --- narrow menu --- */
 
-.shell.narrow {
-  grid-template-columns: 60px minmax(0, 1fr);
+.menu-body {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
 }
 
-.narrow .menu {
-  padding: 20px var(--space-2) var(--space-3);
+.menu nav > div + div {
+  margin-top: 18px;
 }
 
-.narrow .name,
-.narrow .menu-group {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+button.brand {
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.narrow .brand {
-  padding: 0 var(--space-2);
+button.brand:hover {
+  background: #343632;
 }
 
-.narrow .button.new {
-  padding: 0;
+button.brand .icon {
+  margin-left: auto;
 }
 
-.narrow .menu-item {
-  justify-content: center;
-  padding: 0;
+.companies {
+  margin-bottom: 26px;
+}
+
+.companies .brand {
+  margin-bottom: 0;
+}
+
+.company-list {
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1);
+  border: 1px solid #4b4e48;
+  border-radius: var(--radius);
+  background: var(--ink);
+  list-style: none;
+}
+
+.company-list .menu-item {
+  justify-content: space-between;
+  padding-block: 6px;
+  overflow-wrap: anywhere;
+}
+
+.company-list small {
+  display: block;
+  color: #b9bbb5;
+}
+
+.menu-button {
+  display: none;
+}
+
+@media (min-width: 701px) {
+  .shell.narrow {
+    grid-template-columns: 60px minmax(0, 1fr);
+  }
+
+  .narrow .menu {
+    padding: 20px var(--space-2) var(--space-3);
+  }
+
+  .narrow .name,
+  .narrow .menu-group {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* The name as a tooltip. It is fixed, so the scrolling menu does not cut it off. */
+  .narrow :is(.menu-item, .button.new, button.brand):is(:hover, :focus-visible) .name {
+    position: fixed;
+    left: 66px;
+    z-index: 5;
+    width: auto;
+    height: auto;
+    padding: 5px 11px;
+    border-radius: var(--radius);
+    background: var(--ink);
+    color: var(--paper);
+    clip-path: none;
+    font-size: 15px;
+    font-weight: 500;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .narrow .brand {
+    padding: 0 var(--space-2);
+  }
+
+  .narrow .brand .icon {
+    display: none;
+  }
+
+  .narrow .company-list {
+    position: fixed;
+    left: 66px;
+    z-index: 6;
+    width: 240px;
+  }
+
+  .narrow .button.new {
+    padding: 0;
+  }
+
+  .narrow .menu-item {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .narrow .company-list .menu-item {
+    justify-content: space-between;
+    padding: 6px 12px;
+  }
+}
+
+/* On a phone the menu is a bar on top and opens from its button. */
+@media (max-width: 700px) {
+  .shell {
+    --top: 60px;
+  }
+
+  .menu {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    min-height: var(--top);
+    padding: var(--space-2) var(--space-3);
+    overflow: visible;
+  }
+
+  .brand,
+  .companies {
+    margin: 0;
+  }
+
+  .menu-button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid #6c6f68;
+    border-radius: var(--radius);
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .menu-body {
+    display: none;
+    grid-column: 1 / -1;
+    padding: var(--space-3) 0;
+  }
+
+  .opened .menu-body {
+    display: flex;
+  }
+
+  .menu-item.fold {
+    display: none;
+  }
 }
 
 /* --- editor --- */
@@ -783,7 +930,7 @@ progress {
 .editor {
   display: grid;
   grid-template: 64px minmax(0, 1fr) / minmax(0, 1fr) 380px;
-  height: 100vh;
+  height: calc(100vh - var(--top, 0px));
 }
 
 .editor-bar {
@@ -1836,7 +1983,7 @@ kbd {
 .preparing {
   display: grid;
   grid-template: 64px minmax(0, 1fr) / minmax(0, 6fr) minmax(0, 8fr);
-  height: 100vh;
+  height: calc(100vh - var(--top, 0px));
 }
 
 .preparing > div {
@@ -2042,6 +2189,29 @@ button.link {
   object-fit: cover;
 }
 
+.side.over img,
+.side.over .empty {
+  outline: 3px dashed var(--ink);
+}
+
+.side small {
+  display: block;
+}
+
+.dialog.wide {
+  width: min(1000px, 100vw - 2 * var(--space-3));
+}
+
+.dialog iframe {
+  width: 100%;
+  height: 70vh;
+  border: 1px solid var(--line);
+}
+
+.versions .buttons {
+  flex: none;
+}
+
 .side input {
   position: absolute;
   inset: 0;
@@ -2061,4 +2231,189 @@ button.link {
   background: none;
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* --- team and account --- */
+
+.projects tbody th {
+  padding: 14px 16px;
+  border-top: 1px solid #d5d6d1;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.projects tbody th p {
+  font-weight: 400;
+}
+
+.projects th .badge {
+  margin-left: 10px;
+}
+
+.projects td select {
+  min-width: 150px;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid #8a8d86;
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.projects td.when {
+  white-space: nowrap;
+}
+
+.why {
+  display: inline-block;
+  max-width: 300px;
+  font-size: 15px;
+}
+
+.two-parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: var(--space-5);
+  width: 100%;
+}
+
+.two-parts > section,
+.under-line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  padding-top: var(--space-4);
+  border-top: 1px solid #d5d6d1;
+}
+
+.two-parts h2,
+.under-line h2 {
+  font-size: 22px;
+}
+
+.two-parts p:empty {
+  display: none;
+}
+
+.invite {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.activity .button {
+  align-self: flex-start;
+}
+
+.activity .versions li {
+  gap: 16px;
+}
+
+.activity .versions span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.activity .versions .when {
+  flex: none;
+}
+
+.activity .list-tools select {
+  max-width: 220px;
+}
+
+.two-step {
+  flex-flow: row wrap;
+  align-items: flex-start;
+  padding: 22px;
+  border-radius: var(--radius-big);
+  background: var(--grey);
+}
+
+.two-step > div {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.qr {
+  width: 200px;
+  height: 200px;
+  border-radius: var(--radius);
+}
+
+.two-step code {
+  overflow-wrap: anywhere;
+}
+
+.field input.code {
+  font-size: 22px;
+  letter-spacing: 0.12em;
+}
+
+.field input[readonly] {
+  background: var(--grey);
+}
+
+.codes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 22px;
+  border-radius: var(--radius-big);
+  background: var(--yellow);
+}
+
+.codes ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.codes code {
+  font-size: 17px;
+}
+
+.on-paper {
+  display: none;
+}
+
+@media (max-width: 1000px) {
+  .two-parts,
+  .invite {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Only the recovery codes go on paper. */
+@media print {
+  body:has(.codes) * {
+    visibility: hidden;
+  }
+
+  body:has(.codes) .codes,
+  body:has(.codes) .codes * {
+    visibility: visible;
+  }
+
+  .codes {
+    position: absolute;
+    inset: 0 0 auto;
+    background: none;
+  }
+
+  .codes .buttons,
+  .codes .buttons *,
+  .codes [role='status'] {
+    display: none;
+  }
+
+  .on-paper {
+    display: block;
+  }
 }

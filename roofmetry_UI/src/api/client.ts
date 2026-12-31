@@ -110,6 +110,20 @@ export async function requestOnce<T>(path: string, options: RequestOptions = {})
   }
 }
 
+/** A file, to show it inside the page. */
+export const requestFile = (path: string, signal?: AbortSignal) =>
+  withSession(async () => {
+    let response: Response
+    try {
+      response = await fetch(path, { credentials: 'same-origin', signal })
+      if (response.ok) return await response.blob()
+    } catch (error) {
+      if (signal?.aborted) throw error
+      throw unreachable()
+    }
+    throw errorFrom(response.status, await response.text())
+  }, signal)
+
 export interface Health {
   status: string
   database: string
