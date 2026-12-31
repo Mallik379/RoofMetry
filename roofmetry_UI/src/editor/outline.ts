@@ -128,17 +128,32 @@ export interface Edge {
   sections: string[]
 }
 
+/** An outline never changes in place, so its edges are worked out once. Several parts of a
+ * page ask for them at every step of a drag. */
+const known = new WeakMap<Outline, readonly Edge[]>()
+
 /** Every side of every section, split where another corner lies on it, like the server. */
-export function edgesOf(outline: Outline): Edge[] {
+export function edgesOf(outline: Outline): readonly Edge[] {
+  let edges = known.get(outline)
+  if (!edges) known.set(outline, (edges = findEdges(outline)))
+  return edges
+}
+
+function findEdges(outline: Outline): Edge[] {
   const used = [...new Set(outline.sections.flatMap((s) => s.corners))]
+    .flatMap((id) => (outline.corners[id] ? [{ id, p: outline.corners[id] }] : []))
   const edges = new Map<string, Edge>()
   for (const section of outline.sections) {
     for (const [from, to] of sidesOf(section)) {
       const [a, b] = [outline.corners[from], outline.corners[to]]
       if (!a || !b) continue
+      // Most corners are nowhere near: with 200 sections this saves nearly all of the work.
+      const [left, right] = [Math.min(a.x, b.x) - ON_LINE_PX, Math.max(a.x, b.x) + ON_LINE_PX]
+      const [top, bottom] = [Math.min(a.y, b.y) - ON_LINE_PX, Math.max(a.y, b.y) + ON_LINE_PX]
       const inner = used
-        .filter((id) => id !== from && id !== to)
-        .map((id) => ({ id, ...nearestOnLine(outline.corners[id]!, a, b) }))
+        .filter(({ id, p }) =>
+          p.x >= left && p.x <= right && p.y >= top && p.y <= bottom && id !== from && id !== to)
+        .map(({ id, p }) => ({ id, ...nearestOnLine(p, a, b) }))
         .filter((c) => c.t > 0 && c.t < 1 && c.distance <= ON_LINE_PX)
         .sort((c, d) => c.t - d.t)
       const chain = [from, ...inner.map((c) => c.id), to]
@@ -183,7 +198,10 @@ export function findSnap(
   for (const section of outline.sections) {
     for (const [from, to] of sidesOf(section)) {
       if (from === without || to === without) continue
-      const near = nearestOnLine(p, outline.corners[from]!, outline.corners[to]!)
+      const [a, b] = [outline.corners[from]!, outline.corners[to]!]
+      if (p.x < Math.min(a.x, b.x) - radius || p.x > Math.max(a.x, b.x) + radius) continue
+      if (p.y < Math.min(a.y, b.y) - radius || p.y > Math.max(a.y, b.y) + radius) continue
+      const near = nearestOnLine(p, a, b)
       if (near.distance <= radius && near.distance < (best?.distance ?? Infinity)) {
         best = { snap: { kind: 'edge', at: near.at }, distance: near.distance }
       }

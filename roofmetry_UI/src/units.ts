@@ -9,12 +9,14 @@ export const toSquareFeet = (m2: number) => m2 / M2_PER_SQFT
 /** A roofing square is 100 square feet. */
 export const toSquares = (m2: number) => toSquareFeet(m2) / 100
 
-const number = (value: number, digits: number) =>
+/** Making a formatter is slow, and a large roof shows hundreds of lengths. */
+const FORMATS = [0, 1, 2].map((digits) =>
+  new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }),
+)
+
+const number = (value: number, digits: 0 | 1 | 2) =>
   // Adding 0 turns -0 into 0.
-  (Number(value.toFixed(digits)) + 0).toLocaleString('en-US', {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  })
+  FORMATS[digits]!.format(Number(value.toFixed(digits)) + 0)
 
 export function formatArea(m2: number, units: Units): string {
   return units === 'ft' ? `${number(toSquareFeet(m2), 0)} sq ft` : `${number(m2, 1)} m²`

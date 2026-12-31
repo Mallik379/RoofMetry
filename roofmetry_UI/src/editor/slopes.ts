@@ -136,7 +136,7 @@ export function nameOfEdge(outline: Outline, edge: Edge, type: EdgeType | null):
 
 /** The edge nearest to a point, within reach. */
 export function nearestEdge<T extends { a: Point; b: Point }>(
-  edges: T[], p: Point, reach: number,
+  edges: readonly T[], p: Point, reach: number,
 ): T | null {
   let best: { edge: T; distance: number } | null = null
   for (const edge of edges) {

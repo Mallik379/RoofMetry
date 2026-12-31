@@ -16,6 +16,8 @@ interface HandleProps {
   /** Image pixels. */
   at: Point
   name: string
+  /** A corner is round, a downspout square. */
+  kind?: 'corner' | 'spout' | 'drain'
   selected?: boolean
   /** Clicked, or reached with the Tab key. */
   onSelect?: () => void
@@ -30,7 +32,7 @@ interface HandleProps {
 
 /** A round handle that can be dragged, or moved with the arrow keys. */
 export function Handle(props: HandleProps) {
-  const { viewer, at, name, selected, onSelect, onPress, onMove, onDrop, passive } = props
+  const { viewer, at, name, kind = 'corner', selected, onSelect, onPress, onMove, onDrop, passive } = props
   const drag = useRef<{ from: Point; grab: Point; moved: boolean } | null>(null)
   const p = toScreen(viewer.view, at)
 
@@ -66,7 +68,7 @@ export function Handle(props: HandleProps) {
 
   return (
     <g
-      className={selected ? 'handle selected' : 'handle'}
+      className={`handle ${kind}${selected ? ' selected' : ''}`}
       tabIndex={passive ? -1 : 0}
       style={passive ? { pointerEvents: 'none' } : undefined}
       role="button"
@@ -85,7 +87,11 @@ export function Handle(props: HandleProps) {
       onKeyDown={keyDown}
     >
       <circle r="12" className="handle-room" />
-      <circle r="7" className="handle-dot" />
+      {kind === 'spout' ? (
+        <rect x="-8" y="-8" width="16" height="16" rx="3" className="handle-dot" />
+      ) : (
+        <circle r="7" className="handle-dot" />
+      )}
     </g>
   )
 }

@@ -68,7 +68,7 @@ export function SectionLetter({ viewer, outline, section }: {
 export function PlainEdges({ viewer, outline, edges, result, units, labels }: {
   viewer: Canvas
   outline: Outline
-  edges: Edge[]
+  edges: readonly Edge[]
   result: Result | null
   units: Units
   labels: boolean
@@ -93,7 +93,7 @@ export function PlainEdges({ viewer, outline, edges, result, units, labels }: {
 export function TypedEdges({ viewer, outline, edges, result, units, chosen, short }: {
   viewer: Canvas
   outline: Outline
-  edges: Edge[]
+  edges: readonly Edge[]
   result: Result | null
   units: Units
   chosen?: string | null

@@ -519,7 +519,7 @@
 - `parapets`, `objects`, `drains`, `level_heights`, `waste_pct`, `curb_height_m`. For parapets and objects `null` means the app's proposal; a list is what a person decided.
 - `app/heights/above.py` reads walls and objects from the laser points during the preparation. The thresholds are those of the plan; how they are grouped is written new, because the old code is not here. **Tried only on made-up points, not on a real commercial roof.** A small flat face in the middle of the roof that lies higher than all round it counts as an object.
 - Found on the way: the second survey (API-19) was not moved like the first when the map outline lies beside the house. Fixed, with a test.
-- Done when: 1,000 m², 130 m² and 1,243 m² - yes. The engine with 300 sections and 40,000 m² - yes, tested. **The drawing editor with 300 sections is not tested; that belongs to UI-18.**
+- Done when: 1,000 m², 130 m² and 1,243 m² - yes. The engine with 300 sections and 40,000 m² - yes, tested. The drawing editor: see UI-18.
 
 ### API-23: several buildings in one job
 - `POST /api/groups` with `name`, `address`, `customer`, `place` and 2 to 100 `buildings`. A building is picked on the photo (`building_id`, or `x` and `y`) or is a project made from an upload before (`project_id`). `GET /api/groups`, `GET` and `DELETE /api/groups/{id}`, `POST …/buildings`, `DELETE …/buildings/{project_id}` (the project stays), `POST …/reports`.
@@ -700,8 +700,23 @@
 - Both numbers and their difference stand side by side. A border more than 2% away shows "Your site value is 1 ft 2 in longer. Correct this border?", with a button that zooms to it. The drawing is not changed.
 - Done when: feet and inches such as 32' 6" can be entered, and a wrong entry explains the expected form - yes.
 
-### UI-18 to UI-30: not started
-- Their routes exist now (API-20 to API-37).
+### UI-18: Gutters, fascia, siding and commercial
+- Four tabs between Results and Report (`src/products/`): options on the left, drawing in the middle, numbers on the right. The first time a button works the product out; from then on it is in the list of the Report tab, and every change is saved and calculated by the server.
+- Every number says Calculated, Proposed, Estimated or Not available, with the reason or what to enter.
+- **Gutters:** runs, corners and downspouts on the picture. Downspouts are dragged along the eave, moved with the arrow keys, added, removed, or put back to the app's proposal.
+- **Fascia:** level and rake lines. An empty size is "Not available", never zero.
+- **Siding:** a drawing of each side in one scale, with typed openings. When north is told later, the openings stay on their walls. Where they stand on the wall is only an example.
+- **Commercial:** levels in shades, arrows for the fall (yellow under 1/4 inch per foot), parapets, objects and drains to confirm, remove, draw or place. A typed height per level.
+- While the roof is changed but not confirmed, the tabs show the old numbers and say so; the options are back after confirming. Undo is off in these tabs, because it would change the roof.
+- Done when: changing the border and confirming updates every tab with the options kept - yes, tested in the browser for all four.
+- Large roofs: a step of dragging a corner took 0.95 s with 200 sections; now about 0.12 s (`edgesOf` is worked out once per drawing).
+- **Open:** API-6 refuses more than 200 sections, API-22 asks to try the editor with 300. The limit is still 200. Tried once with 300: 0.15 s per step. The proposals for parapets and objects from real roof heights were not tried in the browser.
+
+### The proxy of `npm run dev` and the browser tests
+- On Node 24, Vite's proxy sometimes never ended an answer of about 64 KB or more, so a photo or PDF kept loading. `roofmetry_UI/proxy.ts` keeps the connections to the backend open, which ends this.
+
+### UI-19 to UI-30: not started
+- Their routes exist now (API-23 to API-37).
 
 ## Open
 

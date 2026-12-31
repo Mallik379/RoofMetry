@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef } from 'react'
 import type { ProjectDetail, ProjectImage } from '../api/projects.ts'
+import type { ProductId } from '../api/takeoffs.ts'
 import type { ToolEvents } from '../viewer/ImageViewer.tsx'
 import type { Viewer } from '../viewer/useViewer.ts'
 import type { Point } from '../viewer/view.ts'
@@ -12,10 +13,15 @@ export const STEP_NAMES: Record<StepId, string> = {
   pitch: 'Pitch',
   check: 'Check edges',
   results: 'Results',
+  gutter: 'Gutters',
+  fascia: 'Fascia',
+  siding: 'Siding',
+  commercial: 'Commercial',
   report: 'Report',
 }
 
-export type StepId = 'photo' | 'scale' | 'draw' | 'pitch' | 'check' | 'results' | 'report'
+export type StepId =
+  | 'photo' | 'scale' | 'draw' | 'pitch' | 'check' | 'results' | ProductId | 'report'
 
 export interface Tool extends ToolEvents {
   cursor?: string
@@ -39,6 +45,8 @@ export interface EditorParts {
   layer: SVGGElement | null
   /** Where a step puts its buttons, over the image. */
   tools: HTMLElement | null
+  /** Where a product puts its options, left of the image. */
+  left: HTMLElement | null
   /** Shows the magnifier around this image point. */
   setMagnify: (at: Point | null) => void
   setTool: (tool: Tool | null) => void

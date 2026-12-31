@@ -3,6 +3,10 @@ import { Link, useSearchParams } from 'react-router'
 import { imageUrl, type ProjectDetail, type ProjectImage } from '../api/projects.ts'
 import { Icon } from '../components/Icon.tsx'
 import { ImageViewer } from '../viewer/ImageViewer.tsx'
+import { CommercialStep } from '../products/CommercialStep.tsx'
+import { FasciaStep } from '../products/FasciaStep.tsx'
+import { GuttersStep } from '../products/GuttersStep.tsx'
+import { SidingStep } from '../products/SidingStep.tsx'
 import type { Point } from '../viewer/view.ts'
 import { useViewer } from '../viewer/useViewer.ts'
 import { EditorContext, STEP_NAMES, useKeys, type EditorParts, type StepId, type Tool } from './context.ts'
@@ -28,12 +32,19 @@ const STEPS: { id: StepId; Panel: () => React.ReactNode }[] = [
   { id: 'pitch', Panel: PitchStep },
   { id: 'check', Panel: CheckStep },
   { id: 'results', Panel: ResultsStep },
+  { id: 'gutter', Panel: GuttersStep },
+  { id: 'fascia', Panel: FasciaStep },
+  { id: 'siding', Panel: SidingStep },
+  { id: 'commercial', Panel: CommercialStep },
   { id: 'report', Panel: ReportStep },
 ]
 
+/** They come after the measurement. They are never "done", and nobody has to open them. */
+const AFTER: StepId[] = ['gutter', 'fascia', 'siding', 'commercial', 'report']
+
 function isDone(step: StepId, { outline, result, status, save }: StoreState, hasPhoto: boolean): boolean {
   if (step === 'photo') return hasPhoto
-  if (step === 'report') return false // there can always be another one
+  if (AFTER.includes(step)) return false
   if (step === 'results') return status === 'confirmed' && save === 'saved'
   if (step === 'scale') return outline.references.length >= 2
   const drawn = outline.sections.length > 0
@@ -62,23 +73,27 @@ export function Editor({ project: loaded }: { project: ProjectDetail }) {
   const listed = STEPS.filter((s) => s.id !== (onMap ? 'scale' : 'photo'))
   const [layer, setLayer] = useState<SVGGElement | null>(null)
   const [tools, setTools] = useState<HTMLElement | null>(null)
+  const [left, setLeft] = useState<HTMLElement | null>(null)
   const [magnify, setMagnify] = useState<Point | null>(null)
   const [tool, setTool] = useState<Tool | null>(null)
   const [query, setQuery] = useSearchParams()
   const [first] = useState<StepId>(
-    listed.find((s) => s.id !== 'report' && !isDone(s.id, state, hasPhoto))?.id ?? 'results',
+    listed.find((s) => !AFTER.includes(s.id) && !isDone(s.id, state, hasPhoto))?.id ?? 'results',
   )
   const wanted = query.get('step')
   const allowed = STEPS.filter((s) => (hasPhoto ? onMap || s.id !== 'photo' : s.id === 'photo'))
   const step = allowed.find((s) => s.id === wanted) ?? allowed.find((s) => s.id === first) ?? allowed[0]!
   const at = onMap && step.id === 'scale' ? 'photo' : step.id
 
+  // Undo changes the drawing of the roof, which is not what a product tab shows.
+  const product = step.id !== 'report' && AFTER.includes(step.id)
+
   const goTo = useCallback(
     (id: StepId) => void setQuery({ step: id }, { replace: true }),
     [setQuery],
   )
   useKeys((event) => {
-    if (!(event.ctrlKey || event.metaKey)) return
+    if (!(event.ctrlKey || event.metaKey) || product) return
     const key = event.key.toLowerCase()
     if (key === 'z') (event.shiftKey ? store.redo : store.undo)()
     else if (key === 'y') store.redo()
@@ -87,8 +102,8 @@ export function Editor({ project: loaded }: { project: ProjectDetail }) {
   })
 
   const parts = useMemo<EditorParts>(
-    () => ({ project, image, onProject, look, setLook, store, state, viewer, goTo, layer, tools, setMagnify, setTool }),
-    [project, image, look, store, state, viewer, goTo, layer, tools],
+    () => ({ project, image, onProject, look, setLook, store, state, viewer, goTo, layer, tools, left, setMagnify, setTool }),
+    [project, image, look, store, state, viewer, goTo, layer, tools, left],
   )
   const magnifyLines = useMemo(
     () => (magnify ? edgesOf(state.outline).map((e): [Point, Point] => [e.a, e.b]) : []),
@@ -97,7 +112,7 @@ export function Editor({ project: loaded }: { project: ProjectDetail }) {
   const shown = look ?? (project.images.find((i) => i.selected) ?? project.images[0])?.id
   return (
     <EditorContext value={parts}>
-      <div className="editor">
+      <div className={product ? 'editor with-options' : 'editor'}>
         <header className="editor-bar">
           <Link to="/projects" aria-label="Back to the projects" title="Back to the projects">
             <Icon name="back" />
@@ -119,14 +134,15 @@ export function Editor({ project: loaded }: { project: ProjectDetail }) {
             ))}
           </nav>
           <div className="history">
-            <button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!state.canUndo} onClick={store.undo}>
+            <button type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!state.canUndo || product} onClick={store.undo}>
               <Icon name="undo" />
             </button>
-            <button type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!state.canRedo} onClick={store.redo}>
+            <button type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!state.canRedo || product} onClick={store.redo}>
               <Icon name="redo" />
             </button>
           </div>
         </header>
+        {product && <section className="panel options" aria-label="Options" ref={setLeft} key={step.id} />}
         <ImageViewer
           viewer={viewer}
           url={imageUrl(project, 'original', shown)}

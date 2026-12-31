@@ -2667,3 +2667,335 @@ button.link {
   flex-direction: column;
   gap: 8px;
 }
+
+/* --- products: gutters, fascia, siding, commercial --- */
+
+.editor.with-options {
+  grid-template-columns: 306px minmax(0, 1fr) 380px;
+}
+
+.options {
+  padding: 24px;
+  border-right: 1px solid #d5d6d1;
+  border-left: 0;
+}
+
+.options h2 {
+  font-size: 22px;
+}
+
+/* Ten steps do not fit into a narrow window. */
+.editor-bar nav {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.editor-bar nav button {
+  flex: none;
+}
+
+.with-options .editor-bar nav button {
+  padding: 0 11px;
+}
+
+.field.number > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px 44px;
+  gap: 10px;
+  align-items: center;
+}
+
+.field.number input {
+  text-align: right;
+}
+
+.numbers.takeoff small {
+  display: block;
+  padding-right: 12px;
+  font-size: 14px;
+}
+
+.numbers.takeoff td {
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.thin .line-base {
+  stroke-width: 0;
+}
+
+.thin .line-top {
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+
+.product .line-base {
+  stroke-width: 10;
+}
+
+.product .line-top {
+  stroke-width: 6;
+}
+
+.parapet .line-base {
+  stroke: #fff;
+  stroke-width: 11;
+}
+
+.parapet .line-top {
+  stroke: var(--ink);
+  stroke-width: 7;
+}
+
+.parapet.marked .line-base {
+  stroke: var(--yellow);
+  stroke-width: 17;
+}
+
+.turn {
+  fill: #fff;
+  stroke: var(--ink);
+  stroke-width: 3;
+  pointer-events: none;
+}
+
+.handle.spout .handle-dot {
+  fill: var(--yellow);
+}
+
+.handle.drain .handle-dot {
+  fill: var(--valley);
+  stroke: #fff;
+}
+
+.handle.spout.selected .handle-dot,
+.handle.drain.selected .handle-dot {
+  stroke: var(--focus);
+  stroke-width: 5;
+}
+
+.level {
+  fill: #fff;
+  fill-opacity: 0.72;
+}
+
+.level.shade-1 {
+  fill: #c9cbc4;
+}
+
+.level.shade-2 {
+  fill: #a5a89f;
+}
+
+.level.shade-3 {
+  fill: #80837a;
+}
+
+.level.shade-4 {
+  fill: #5c5f57;
+}
+
+.fall {
+  fill: var(--valley);
+  stroke: #fff;
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.fall.little {
+  fill: var(--yellow);
+  stroke: var(--ink);
+}
+
+.rooftop {
+  fill: #c9cbc4;
+  fill-opacity: 0.85;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+.rooftop.chosen {
+  fill: var(--yellow);
+}
+
+.rooftop-new {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+  pointer-events: none;
+}
+
+.rooftop-new circle {
+  fill: var(--yellow);
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.modes .button {
+  padding: 0 10px;
+}
+
+.legend,
+.openings,
+.marked {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend {
+  padding-top: 16px;
+  border-top: 1px solid #d5d6d1;
+  font-size: 15px;
+}
+
+.legend li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.legend i {
+  flex: none;
+  width: 22px;
+  height: 8px;
+  background: var(--eave);
+}
+
+.legend .rake {
+  background: repeating-linear-gradient(90deg, var(--rake) 0 8px, transparent 8px 11px);
+}
+
+.legend .parapet {
+  background: var(--ink);
+}
+
+.legend .fall {
+  background: var(--valley);
+}
+
+.legend .fall.little {
+  background: var(--yellow);
+  outline: 1px solid var(--ink);
+}
+
+.legend .spout,
+.legend .turn,
+.legend .rooftop,
+.legend .drain {
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  margin: 0 3px;
+  border: 2.5px solid var(--ink);
+  background: var(--yellow);
+}
+
+.legend .turn {
+  border-radius: 50%;
+  background: #fff;
+}
+
+.legend .rooftop {
+  background: #c9cbc4;
+}
+
+.legend .drain {
+  border-color: #fff;
+  border-radius: 50%;
+  background: var(--valley);
+}
+
+.openings li,
+.marked li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #d5d6d1;
+}
+
+.openings button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.marked button {
+  text-align: left;
+}
+
+.marked span {
+  flex: none;
+  color: var(--ink-soft);
+}
+
+.walls {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 28px;
+  align-content: center;
+  padding: 32px;
+  overflow-y: auto;
+  background: var(--grey);
+}
+
+.walls figure {
+  margin: 0;
+}
+
+.walls svg {
+  display: block;
+  width: 100%;
+}
+
+.walls svg * {
+  vector-effect: non-scaling-stroke;
+}
+
+.walls figcaption {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 4% 0;
+}
+
+.walls > p {
+  grid-column: 1 / -1;
+}
+
+.wall {
+  fill: #fff;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.opening {
+  fill: #bcd0de;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.ground {
+  stroke: #74776f;
+  stroke-width: 2;
+}
+
+@media (max-width: 900px) {
+  .editor.with-options {
+    grid-template: 64px auto 55vh auto / minmax(0, 1fr);
+  }
+
+  .options {
+    border-right: 0;
+  }
+}
