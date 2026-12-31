@@ -1,6 +1,7 @@
 import { GABLE, saveOutline } from './editor.ts'
 import { png } from './files.ts'
 import { join, setRole } from './people.ts'
+import { requestPage } from './requests.ts'
 import { expect, makeProject, newAccount, signUp, test } from './test.ts'
 
 /** The table of UI-13, as far as the pages exist. A new page adds its item here too. */
@@ -8,7 +9,7 @@ const TABLE = {
   owner: ['New project', 'Projects', 'Requests', 'Request page', 'Prices', 'Team', 'Branding', 'Your account'],
   manager: ['New project', 'Projects', 'Requests', 'Request page', 'Prices', 'Team', 'Branding', 'Your account'],
   staff: ['New project', 'Projects', 'Requests', 'Your account'],
-  customer: ['Your account'],
+  customer: ['My requests', 'New request', 'Your account'],
   partner: ['Your account'],
 }
 
@@ -21,6 +22,7 @@ for (const [role, items] of Object.entries(TABLE)) {
     else {
       const owner = await browser.newContext()
       await signUp(owner.request, baseURL!)
+      await requestPage(owner.request)
       await join(owner.request, page.request, role === 'manager' ? 'manager' : 'staff', account)
       await owner.close()
       if (role === 'customer' || role === 'partner') await setRole(account.email, role)
@@ -43,7 +45,7 @@ for (const [role, items] of Object.entries(TABLE)) {
     if (!items.includes('Team')) {
       for (const theirs of ['/team', '/branding', '/request-page', '/prices']) {
         await page.goto(theirs)
-        await expect(page).toHaveURL(items.includes('Projects') ? /\/projects$/ : /\/account$/)
+        await expect(page).toHaveURL(items.includes('Projects') ? /\/projects$/ : role === 'customer' ? /\/my-requests$/ : /\/account$/)
       }
     }
   })

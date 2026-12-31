@@ -47,16 +47,19 @@ class FormInfo(BaseModel):
 # --- the page -----------------------------------------------------------------------------
 
 
-def _page(site: Website) -> HTMLResponse:
-    """Only the company's own proved domain may show it inside its pages."""
+def _page(site: Website, mine: bool = False) -> HTMLResponse:
+    """Only the company's own proved domain may show it inside its pages, and the app itself
+    for a customer who is signed in (`mine`)."""
     around = f"{site.domain} *.{site.domain}" if site.kind == "site" else "'none'"
+    if mine:
+        around = "'self'"
     rules = (
         "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
         f"connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors {around}"
     )
     text = (FILES / "form.html").read_text(encoding="utf-8")
     return HTMLResponse(
-        text.replace("%KEY%", escape(site.public_key)),
+        text.replace("%KEY%", escape(site.public_key)).replace("%MINE%", "yes" if mine else ""),
         headers={
             "Content-Security-Policy": rules,
             "Cache-Control": "no-cache",
@@ -69,7 +72,7 @@ def _page(site: Website) -> HTMLResponse:
 @router.get("/r/{slug}", summary="The request page of a company", response_class=HTMLResponse)
 def hosted_page(slug: Key, db: Db) -> HTMLResponse:
     key = db.execute(select(Website.public_key).where(Website.slug == slug)).scalar_one_or_none()
-    return _closed_or(db, key or "")
+    return closed_or(db, key or "")
 
 
 @router.get(
@@ -78,17 +81,17 @@ def hosted_page(slug: Key, db: Db) -> HTMLResponse:
     response_class=HTMLResponse,
 )
 def framed_page(public_key: Key, db: Db) -> HTMLResponse:
-    return _closed_or(db, public_key)
+    return closed_or(db, public_key)
 
 
-def _closed_or(db, public_key: str) -> HTMLResponse:
+def closed_or(db, public_key: str, mine: bool = False) -> HTMLResponse:
     try:
         site, _ = open_website(db, public_key)
     except ApiError as error:
         words = f"<!doctype html><title>Closed</title><p>{escape(error.message)}</p>"
         rules = {"Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'"}
         return HTMLResponse(words, status_code=404, headers=rules)
-    return _page(site)
+    return _page(site, mine)
 
 
 def _file(name: str, media_type: str) -> FileResponse:

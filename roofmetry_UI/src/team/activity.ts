@@ -26,6 +26,12 @@ const KINDS: Record<string, { name: string; words: (e: Activity) => string }> = 
   website_removed: { name: 'Websites removed', words: (e) => `removed the website ${e.target}` },
   website_changed: { name: 'Request page changes', words: () => 'changed the request page' },
   ordering_changed: { name: 'Price changes', words: () => 'changed prices or ordering' },
+  customer_invited: { name: 'Customers invited', words: (e) => `sent ${e.target} a link to open an account` },
+  customer_removed: { name: 'Customers removed', words: (e) => `closed the access of ${e.target}` },
+  project_shared: {
+    name: 'Projects shared',
+    words: (e) => (e.detail.to === 'nobody' ? `stopped sharing ${e.target}` : `shared ${e.target} with ${String(e.detail.to)}`),
+  },
   request_started: { name: 'Requests started', words: () => 'started a request' },
   request_erased: { name: 'Requests erased', words: () => 'erased a request' },
   report_made: {

@@ -32,7 +32,7 @@ from app.projects import get_project
 from app.routes.address import Finder
 from app.routes.projects import CompanyId, Storage
 from app.routes.reports import report_file
-from app.routes.request_form import FormInfo, form_info
+from app.routes.request_form import FormInfo, closed_or, form_info
 from app.routes.visitors import (
     Followed,
     Product,
@@ -129,6 +129,15 @@ def _no_customer() -> ApiError:
     return ApiError(
         404, "customer_not_found", "This person has no customer account here. Invite them first."
     )
+
+
+@router.get("/projects/{project_id}/customer", summary="Who a project is shared with")
+def shared_with(project_id: uuid.UUID, db: Db, company_id: CompanyId) -> Shared:
+    project = get_project(db, company_id, project_id)
+    person = project.customer_user_id and customer(db, company_id, project.customer_user_id)
+    if not person:
+        return Shared(customer_id=None, email=None)
+    return Shared(customer_id=person.id, email=person.email)
 
 
 @router.put("/projects/{project_id}/customer", summary="Share a project with a customer")
@@ -279,6 +288,11 @@ def _page(db: Session, user: SignedIn) -> str:
 def my_form(db: Db, user: Customer) -> MyForm:
     key = _page(db, user)
     return MyForm(**form_info(db, key).model_dump(), public_key=key)
+
+
+@own.get("/form/page", summary="The form, shown inside the app", response_class=Response)
+def my_form_page(db: Db, user: Customer) -> Response:
+    return closed_or(db, _page(db, user), mine=True)
 
 
 @own.post("/requests", status_code=201, summary="Send a request")

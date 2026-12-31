@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import type { Product } from '../api/reports.ts'
 import { asApiError, useLoad } from '../api/useLoad.ts'
+import { useAuth } from '../auth/AuthProvider.tsx'
 import { FormError } from '../components/Field.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { PhotoWithOutline } from '../components/PhotoWithOutline.tsx'
@@ -57,6 +58,7 @@ function Follow({ token, seen, reload }: { token: string; seen: Followed; reload
   const photo = usePicture(seen.photo, useCallback((s) => followPhoto(token, s), [token]))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { state } = useAuth()
   const [mailed, setMailed] = useState(false)
   const pay = usePaying(token.slice(-12), seen.can_pay, reload)
 
@@ -114,7 +116,9 @@ function Follow({ token, seen, reload }: { token: string; seen: Followed; reload
           <p className="soft">Keep this link private. Whoever has it can see this page.</p>
         </div>
       </div>
-      <section className="stack" aria-labelledby="account">
+      {state.kind === 'in' && state.me.user.role === 'customer' ? (
+        <p><Link to="/my-requests">Back to my requests</Link></p>
+      ) : <section className="stack" aria-labelledby="account">
         <h2 id="account">All your requests in one place</h2>
         {mailed ? (
           <p role="status">We sent a link to the email address of this request. Open it to choose a password.</p>
@@ -129,7 +133,7 @@ function Follow({ token, seen, reload }: { token: string; seen: Followed; reload
             </button>
           </p>
         )}
-      </section>
+      </section>}
     </VisitorFrame>
   )
 }

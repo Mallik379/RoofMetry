@@ -6,6 +6,8 @@ import { AccountPage } from './pages/AccountPage.tsx'
 import { BrandingPage } from './pages/BrandingPage.tsx'
 import { ChoosePagePage } from './pages/ChoosePagePage.tsx'
 import { JobPage } from './pages/JobPage.tsx'
+import { MyRequestsPage } from './pages/MyRequestsPage.tsx'
+import { NewRequestPage } from './pages/NewRequestPage.tsx'
 import { NewProjectPage } from './pages/NewProjectPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
 import { PickBuildingPage } from './pages/PickBuildingPage.tsx'
@@ -18,7 +20,7 @@ import { RequestPagePage } from './pages/RequestPagePage.tsx'
 import { RequestsPage } from './pages/RequestsPage.tsx'
 import { StatusPage } from './pages/StatusPage.tsx'
 import { TeamPage } from './pages/TeamPage.tsx'
-import { homeOf, MANAGERS, TEAM } from './roles.ts'
+import { CUSTOMERS, homeOf, MANAGERS, TEAM } from './roles.ts'
 import { FollowPage } from './visitors/FollowPage.tsx'
 import { PayPage } from './visitors/PayPage.tsx'
 import { AppShell } from './shell/AppShell.tsx'
@@ -52,6 +54,10 @@ export function App() {
               <Route path="branding" element={<BrandingPage />} />
               <Route path="request-page" element={<RequestPagePage />} />
               <Route path="prices" element={<PricesPage />} />
+            </Route>
+            <Route element={<RolesOnly roles={CUSTOMERS} />}>
+              <Route path="my-requests" element={<MyRequestsPage />} />
+              <Route path="my-requests/new" element={<NewRequestPage />} />
             </Route>
             <Route element={<RolesOnly roles={TEAM} />}>
               <Route path="requests" element={<RequestsPage />} />

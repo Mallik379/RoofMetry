@@ -757,7 +757,15 @@
 - Done when: works at 320 px, with the keyboard, and with a screen reader - tested at 320 px with the keyboard only, and every step passes the automatic check for screen readers.
 - **Open:** nobody has listened to it with a real screen reader yet.
 
-### UI-24 to UI-30: not started
+### UI-24: Customer area
+- `/my-requests`: requests with state, pay and download, and projects shared by the company. `/my-requests/new`: the same form as for visitors, inside the app (`GET /api/my/form/page`), without asking for the email again. Customers start here after signing in.
+- "New request" is hidden while the company takes no requests.
+- On the report step of a project the team shares it with a customer, invites one, or stops sharing (`src/projects/ShareWithCustomer.tsx`).
+- Added to API-28: `GET /api/projects/{id}/customer` and `GET /api/my/form/page`.
+- Done when: a customer never sees a menu item or button that answers "not allowed" - yes: a test opens every page a customer can reach, presses every button, and the server refuses nothing.
+- **Open:** there is no page yet to close a customer's access (`DELETE /api/customers/{id}` is there).
+
+### UI-25 to UI-30: not started
 - Their routes exist now (API-23 to API-37).
 
 ## Open

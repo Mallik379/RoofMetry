@@ -6,6 +6,7 @@ import {
 } from '../api/reports.ts'
 import { asApiError, useLoad } from '../api/useLoad.ts'
 import { formatChange } from '../dates.ts'
+import { ShareWithCustomer } from '../projects/ShareWithCustomer.tsx'
 import { useEditor, useTool } from './context.ts'
 import { IssueList } from './IssueList.tsx'
 import { isOutOfDate, nameOfReport, PRODUCT_NAMES, REASONS, wasteLevels } from './reportWords.ts'
@@ -195,6 +196,7 @@ export function ReportStep() {
           </div>
         </section>
       )}
+      <ShareWithCustomer project={id} />
       {shown && <ReportPreview report={shown} onClose={() => setShown(null)} />}
     </>
   )

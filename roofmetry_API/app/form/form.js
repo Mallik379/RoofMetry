@@ -1,5 +1,7 @@
 // The request form of a company: address or drawing, the building, the person's details.
 const root = `/api/public/${encodeURIComponent(document.body.dataset.key)}`
+// Inside the app, for a customer who is signed in: their name and email are known there.
+const mine = document.body.dataset.mine === 'yes'
 const top_ = document.getElementById('top')
 const main = document.getElementById('main')
 const say = (words) => { document.getElementById('say').textContent = words }  // for screen readers
@@ -257,7 +259,7 @@ function detailsStep() {
   return h('form', { class: 'side alone', onsubmit: send },
     title('Your details'), problem(),
     field('contact_name', 'Name', { required: true, maxlength: 120, autocomplete: 'name' }),
-    field('contact_email', 'Email', { required: true, maxlength: 254, type: 'email', autocomplete: 'email' }),
+    !mine && field('contact_email', 'Email', { required: true, maxlength: 254, type: 'email', autocomplete: 'email' }),
     field('contact_phone', 'Phone (if you like)', { maxlength: 40, type: 'tel', autocomplete: 'tel' }),
     field('note', 'Anything we should know? (if you like)', { maxlength: 1000, rows: 3 }),
     h('div', { class: 'trap', 'aria-hidden': 'true' },
@@ -281,7 +283,8 @@ function send(event) {
     const form = new FormData()
     form.append('data', JSON.stringify(body))
     if (now.file) form.append('file', now.file)
-    now.link = (await ask(`${root}/requests`, { method: 'POST', body: form })).follow_url
+    now.link = (await ask(mine ? '/api/my/requests' : `${root}/requests`, { method: 'POST', body: form })).follow_url
+    if (mine) return parent.postMessage({ requestSent: true }, location.origin)
     now.step = 3
   }, 'Sending…')
 }
@@ -302,7 +305,7 @@ function draw(newStep) {
     h('li', { class: i <= now.step ? 'on' : '', 'aria-current': i === now.step ? 'step' : null }, h('i', { 'aria-hidden': 'true' }, `${i + 1}`), words,
       i < now.step && h('span', { class: 'hidden' }, ', done'))))
   const card = h('div', { class: 'card' }, [whereStep, buildingStep, detailsStep, thanks][now.step]())
-  main.replaceChildren(h('h1', {}, 'Get your roof measured'), steps, card)
+  main.replaceChildren(...(mine ? [] : [h('h1', {}, 'Get your roof measured')]), steps, card)
   const back = document.getElementById(newStep ? 'title' : focused)
   if (back) back.focus({ preventScroll: !newStep })
 }
@@ -314,12 +317,14 @@ function dress() {
   const light = 0.2126 * r + 0.7152 * g + 0.0722 * b
   document.documentElement.style.setProperty('--brand', info.colour)
   document.documentElement.style.setProperty('--on-brand', light > 0.18 ? '#1b1d1a' : '#ffffff')
+  document.body.classList.toggle('mine', mine)
+  if (mine) return top_.remove()  // the app around it shows the company
   top_.append(info.logo ? h('img', { src: `${root}/logo`, alt: info.company }) : h('b', {}, info.company),
     info.contact ? h('span', {}, info.contact) : '')
 }
 
 try {
-  info = await ask(`${root}/info`)
+  info = await ask(mine ? '/api/my/form' : `${root}/info`)
   if (info.offers.length === 1 || info.offers.some((o) => o.product === 'roof'))
     now.wanted.add(info.offers.length === 1 ? info.offers[0].product : 'roof')
   dress()

@@ -124,6 +124,23 @@ def test_earlier_requests_come_along_after_the_email_is_proved(team, visitor, db
     assert code(again) == (404, "invite_not_valid")
 
 
+def test_the_form_inside_the_app_and_who_sees_a_project(team, visitor, db, person):  # noqa: F811
+    kim = person()
+    page = kim.get("/api/my/form/page")
+    assert page.status_code == 200 and 'data-mine="yes"' in page.text
+    assert "frame-ancestors 'self'" in page.headers["content-security-policy"]
+    assert code(team.get("/api/my/form/page")) == (403, "not_allowed")
+    hosted = visitor.get("/r/alder")
+    assert 'data-mine=""' in hosted.text
+    assert "frame-ancestors 'none'" in hosted.headers["content-security-policy"]
+    _, project = started(team, visitor)
+    url = f"/api/projects/{project}/customer"
+    assert team.get(url).json() == {"customer_id": None, "email": None}
+    team.put(url, json={"customer_id": kim.id})
+    assert team.get(url).json() == {"customer_id": kim.id, "email": kim.email}
+    assert code(kim.get(url)) == (403, "not_allowed")
+
+
 def test_asking_does_not_link_anything_yet(team, visitor, db, person):  # noqa: F811
     token = token_of(send(visitor))
     visitor.post("/api/public/follow/account", json={"token": token})

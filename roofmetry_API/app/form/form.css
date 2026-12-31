@@ -39,3 +39,4 @@ polygon.picked { stroke: #ffe100; stroke-width: 4px; fill: rgb(255 225 0 / .15) 
 circle { fill: #ffe100; stroke: #1b1d1a; stroke-width: 2px; vector-effect: non-scaling-stroke; cursor: move; touch-action: none }
 circle.add { fill: #fff; opacity: .85; cursor: copy }
 a { color: inherit; overflow-wrap: anywhere }
+.mine { background: #fff } .mine main { padding: 4px } .mine .card { border: 1px solid #d5d6d1 }

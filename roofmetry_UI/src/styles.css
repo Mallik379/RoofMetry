@@ -3646,3 +3646,25 @@ button.link {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* --- customer area --- */
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.buttons.end {
+  justify-content: flex-end;
+}
+
+.form-frame {
+  display: block;
+  width: 100%;
+  max-width: 1000px;
+  border: 0;
+}

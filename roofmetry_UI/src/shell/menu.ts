@@ -1,16 +1,25 @@
 import type { IconName } from '../components/Icon.tsx'
-import { MANAGERS, TEAM, type Role } from '../roles.ts'
+import { CUSTOMERS, MANAGERS, TEAM, type Role } from '../roles.ts'
 
 export interface MenuItem {
   to: string
   label: string
   icon: IconName
   roles: readonly Role[]
+  /** Only while the company takes requests. */
+  whenOpen?: boolean
 }
 
 /** The table of UI-13. Each module adds its line here when its page exists, so that no
  * item leads nowhere. */
 const GROUPS: { name: string; items: MenuItem[] }[] = [
+  {
+    name: 'Your roofs',
+    items: [
+      { to: '/my-requests', label: 'My requests', icon: 'mail', roles: CUSTOMERS },
+      { to: '/my-requests/new', label: 'New request', icon: 'plus', roles: CUSTOMERS, whenOpen: true },
+    ],
+  },
   {
     name: 'Work',
     items: [
@@ -35,7 +44,7 @@ const GROUPS: { name: string; items: MenuItem[] }[] = [
 ]
 
 /** The groups this role sees; a group without items is left out. */
-export const menuFor = (role: Role) =>
-  GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.roles.includes(role)) })).filter(
+export const menuFor = (role: Role, formOpen = true) =>
+  GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.roles.includes(role) && (formOpen || !i.whenOpen)) })).filter(
     (g) => g.items.length > 0,
   )

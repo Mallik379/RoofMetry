@@ -120,6 +120,7 @@ function Join({ token, invite }: { token: string; invite: InviteSeen }) {
   const { signedIn } = useAuth()
   const [password, setPassword] = useState('')
   const [short, setShort] = useState(false)
+  const customer = invite.role === 'customer'
   const { asked, busy, error, submit, back } = useSecondStep(async (code) => {
     signedIn(await acceptInvite(token, password, code))
     void navigate('/', { replace: true })
@@ -141,9 +142,11 @@ function Join({ token, invite }: { token: string; invite: InviteSeen }) {
   }
 
   return (
-    <AuthFrame title={`Join ${invite.company}`}>
+    <AuthFrame title={customer ? `Your account with ${invite.company}` : `Join ${invite.company}`}>
       <p>
-        You are invited as {ROLE_NAMES[invite.role].toLowerCase()}.{' '}
+        {customer
+          ? 'Here you see your requests and reports.'
+          : `You are invited as ${ROLE_NAMES[invite.role].toLowerCase()}.`}{' '}
         {invite.has_account
           ? 'You have an account already. Enter its password to join.'
           : 'Choose a password to start.'}
