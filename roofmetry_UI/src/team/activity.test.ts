@@ -16,5 +16,5 @@ test('an entry reads as a plain sentence', () => {
 
 test('a kind this page does not know is still shown', () => {
   expect(activityWords(entry('key_created', 'Website'))).toBe('key created Website')
-  expect(activityWords(entry('data_exported'))).toBe('data exported')
+  expect(activityWords(entry('roof_painted'))).toBe('roof painted')
 })

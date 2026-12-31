@@ -46,6 +46,15 @@ const KINDS: Record<string, { name: string; words: (e: Activity) => string }> = 
   },
   company_brought: { name: 'Companies brought', words: (e) => `added the company ${e.target}` },
   request_started: { name: 'Requests started', words: () => 'started a request' },
+  project_erased: { name: 'Projects erased', words: () => 'erased a project' },
+  data_exported: { name: 'Exports made', words: () => 'asked for an export of everything' },
+  data_downloaded: { name: 'Exports downloaded', words: () => 'downloaded the export of everything' },
+  retention_changed: {
+    name: 'Keeping time changes',
+    words: (e) => (Number(e.target) ? `set projects to be erased after ${e.target} days` : 'set projects to be kept without a limit'),
+  },
+  company_closing: { name: 'Closing the company', words: () => 'closed the company' },
+  company_kept: { name: 'Keeping the company', words: () => 'kept the company' },
   request_erased: { name: 'Requests erased', words: () => 'erased a request' },
   report_made: {
     name: 'Reports made',

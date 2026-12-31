@@ -787,7 +787,13 @@
 - Done when: each alert says what happened, since when, and what to do - yes, checked for every open alert of the test.
 - Found on the way: three server addresses of UI-23 and UI-24 had no line in the tables of access rules (`test_api9.py`, `test_api15.py`). Now they have.
 
-### UI-29 and UI-30: not started
+### UI-29: Your data
+- `/settings/data` for owners: export with progress, download and the link of the email; how long to keep projects; erase one project; close the company with the date, and "Keep the company" until then.
+- "Erase one project" is not in the plan. The server could do it since API-36, but no page offered it. It removes more than "Delete": also emails, messages and older exports.
+- Done when: each dangerous button names what will be lost before it does anything - yes, for all three (a keeping time, one project, the company). The tests also check that nothing is sent to the server before the password is given.
+- **Differs from the mockup:** it promises an email 14 days before old projects are erased. The server sends no such email, so the page says that none comes. Tell me if you want it; that is a change in API-36.
+
+### UI-30: not started
 - Their routes exist now (API-23 to API-37).
 
 ## Open

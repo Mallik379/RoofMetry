@@ -45,6 +45,7 @@ const GROUPS: { name: string; items: MenuItem[] }[] = [
       { to: '/branding', label: 'Branding', icon: 'branding', roles: MANAGERS },
       { to: '/settings/billing', label: 'Billing', icon: 'card', roles: OWNERS, when: 'billing' },
       { to: '/software', label: 'API', icon: 'code', roles: OWNERS },
+      { to: '/settings/data', label: 'Your data', icon: 'box', roles: OWNERS },
     ],
   },
   {

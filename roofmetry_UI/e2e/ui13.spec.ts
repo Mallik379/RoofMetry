@@ -7,7 +7,7 @@ import { expect, makeProject, newAccount, signUp, test } from './test.ts'
 
 /** The table of UI-13, as far as the pages exist. A new page adds its item here too. */
 const TABLE = {
-  owner: ['New project', 'Projects', 'Requests', 'Request page', 'Prices', 'Team', 'Branding', 'Payments', 'API', 'Your account'],
+  owner: ['New project', 'Projects', 'Requests', 'Request page', 'Prices', 'Team', 'Branding', 'Payments', 'API', 'Your data', 'Your account'],
   manager: ['New project', 'Projects', 'Requests', 'Request page', 'Prices', 'Team', 'Branding', 'Your account'],
   staff: ['New project', 'Projects', 'Requests', 'Your account'],
   customer: ['My requests', 'New request', 'Your account'],
@@ -47,7 +47,7 @@ for (const [role, items] of Object.entries(TABLE)) {
     }
     // A page that is not theirs leads to their own first page, not to a refusal.
     if (!items.includes('Team')) {
-      for (const theirs of ['/team', '/branding', '/request-page', '/prices', '/software', '/settings/billing']) {
+      for (const theirs of ['/team', '/branding', '/request-page', '/prices', '/software', '/settings/billing', '/settings/data', '/platform']) {
         await page.goto(theirs)
         await expect(page).toHaveURL(items.includes('Projects') ? /\/projects$/ : role === 'customer' ? /\/my-requests$/ : /\/partner$/)
       }
@@ -63,14 +63,14 @@ test('the whole menu works with the keyboard', async ({ page, account: _ }) => {
   const order = [
     ['link', 'New project'], ['link', 'Projects'], ['link', 'Requests'],
     ['link', 'Request page'], ['link', 'Prices'], ['link', 'Team'],
-    ['link', 'Branding'], ['link', 'Payments'], ['link', 'API'],
+    ['link', 'Branding'], ['link', 'Payments'], ['link', 'API'], ['link', 'Your data'],
     ['button', 'Fold the menu'], ['link', 'Your account'], ['button', 'Sign out'],
   ] as const
   for (const [kind, name] of order) {
     await page.keyboard.press('Tab')
     await expect(menu.getByRole(kind, { name, exact: true })).toBeFocused()
   }
-  for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+Tab')
+  for (let i = 0; i < 7; i++) await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'Team', exact: true })).toBeVisible()
   await expect(menu.getByRole('link', { name: 'Team' })).toHaveAttribute('aria-current', 'page')

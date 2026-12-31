@@ -5,7 +5,9 @@ test('the menu, the title and unknown addresses', async ({ page, account }) => {
   await page.goto('/')
   await expect(page).toHaveURL(/\/projects$/)
   await expect(page).toHaveTitle('Roofmetry')
-  await expect(page.getByRole('navigation').getByRole('link')).toHaveText(['Projects', 'Team', 'Branding'])
+  await expect(page.getByRole('navigation').getByRole('link')).toHaveText([
+    'Projects', 'Requests', 'Request page', 'Prices', 'Team', 'Branding', 'Payments', 'API', 'Your data',
+  ])
   await expect(page.getByRole('banner')).toContainText(account.company)
   await page.goto('/nowhere')
   await expect(page.getByRole('heading', { name: 'There is nothing here' })).toBeVisible()

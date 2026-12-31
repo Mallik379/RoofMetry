@@ -24,6 +24,7 @@ import { RequestsPage } from './pages/RequestsPage.tsx'
 import { SoftwarePage } from './pages/SoftwarePage.tsx'
 import { StatusPage } from './pages/StatusPage.tsx'
 import { TeamPage } from './pages/TeamPage.tsx'
+import { YourDataPage } from './pages/YourDataPage.tsx'
 import { CUSTOMERS, homeOf, MANAGERS, OWNERS, PARTNERS, TEAM } from './roles.ts'
 import { FollowPage } from './visitors/FollowPage.tsx'
 import { PayPage } from './visitors/PayPage.tsx'
@@ -63,6 +64,7 @@ export function App() {
               <Route path="software" element={<SoftwarePage />} />
               <Route path="settings/billing" element={<BillingPage />} />
               <Route path="settings/billing/connected" element={<ConnectedPage />} />
+              <Route path="settings/data" element={<YourDataPage />} />
             </Route>
             <Route element={<PlatformStaffOnly />}>
               <Route path="platform" element={<PlatformPage />} />
