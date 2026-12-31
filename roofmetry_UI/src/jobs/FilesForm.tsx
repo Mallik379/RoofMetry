@@ -18,7 +18,7 @@ interface Item {
   error: string | null
 }
 
-const isDrawing = (file: File) => /\.pdf$/i.test(file.name)
+const isDrawing = (file: File) => /\.(pdf|dxf)$/i.test(file.name)
 
 export function FilesForm({ start, onStart }: { start: Start; onStart: (part: Partial<Start>) => void }) {
   const navigate = useNavigate()
@@ -133,7 +133,7 @@ export function FilesForm({ start, onStart }: { start: Start; onStart: (part: Pa
           <Icon name="upload" /> Choose files
           <input
             type="file" className="hidden" multiple disabled={busy}
-            accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff"
+            accept=".pdf,.dxf,.png,.jpg,.jpeg,.webp,.tif,.tiff"
             onChange={(e) => {
               add([...(e.target.files ?? [])])
               e.target.value = ''

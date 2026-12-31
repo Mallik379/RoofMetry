@@ -3162,3 +3162,36 @@ button.link {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* --- found in a drawing --- */
+
+.found-face {
+  fill: rgb(29 99 214 / 10%);
+  stroke: var(--focus);
+  stroke-width: 3;
+  stroke-dasharray: 9 6;
+}
+
+.found-face.added {
+  fill: rgb(255 225 0 / 35%);
+  stroke: var(--ink);
+  stroke-dasharray: none;
+}
+
+.found-face.on {
+  fill: rgb(29 99 214 / 26%);
+}
+
+.found-scale {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 20px;
+  border-radius: var(--radius);
+  background: var(--yellow);
+}
+
+.found-list button[aria-disabled='true'] {
+  color: var(--ink-soft);
+  cursor: default;
+}

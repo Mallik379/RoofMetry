@@ -1,6 +1,9 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { getProposals } from '../api/proposals.ts'
+import { useLoad } from '../api/useLoad.ts'
 import { Icon } from '../components/Icon.tsx'
+import { FoundInDrawing } from '../drawings/FoundInDrawing.tsx'
 import type { Units } from '../units.ts'
 import type { Point } from '../viewer/view.ts'
 import { AboutImage } from './AboutImage.tsx'
@@ -104,7 +107,52 @@ function Advice({ outline, result }: { outline: Outline; result: Result | null }
   )
 }
 
+/** Of a drawing with lines, first what was found in it. A person can always go past it. */
 export function ScaleStep() {
+  const { project, image, state } = useEditor()
+  const { references, sections } = state.outline
+  const readable = image.source_kind === 'drawing' && project.location === null
+  const { data: found, error, loading, reload } = useLoad(
+    useCallback(
+      async (signal: AbortSignal) => (readable ? getProposals(project.id, signal) : null),
+      [readable, project.id],
+    ),
+  )
+  const [open, setOpen] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  // Whoever has begun by hand is not interrupted when the reading ends.
+  const untouched = references.length === 0 && sections.length === 0 && !busy
+  const isFound = found?.status === 'found'
+  useEffect(() => {
+    if (isFound) setOpen((now) => now ?? untouched)
+  }, [isFound, untouched])
+  if (isFound && (open ?? untouched)) return <FoundInDrawing found={found} onLeave={() => setOpen(false)} />
+  return (
+    <SetScale onBusy={setBusy}>
+      {readable && loading && !found && (
+        <p className="advice" role="status">
+          Looking for the roof and the scale in the drawing. You can already begin yourself.
+        </p>
+      )}
+      {readable && !loading && (error || found?.status === 'failed') && (
+        <div className="advice warning stack">
+          <p>{error?.message ?? found?.message}</p>
+          <p>You can set the scale and draw the roof yourself.</p>
+          {(error || found?.code === 'busy' || found?.code === 'too_slow') && (
+            <button type="button" className="button plain" onClick={reload}>Try to read it again</button>
+          )}
+        </div>
+      )}
+      {isFound && (
+        <button type="button" className="button plain" onClick={() => setOpen(true)}>
+          Show what was found in the drawing
+        </button>
+      )}
+    </SetScale>
+  )
+}
+
+function SetScale({ children, onBusy }: { children: ReactNode; onBusy: (busy: boolean) => void }) {
   const { project, image, store, state, viewer, layer, goTo, setMagnify } = useEditor()
   const { outline, result } = state
   const units = project.display_units
@@ -115,6 +163,8 @@ export function ScaleStep() {
   const [adding, setAdding] = useState(outline.references.length < wanted)
   const [hover, setHover] = useState<Point | null>(null)
   const placing = adding && !line?.b
+  const started = line !== null
+  useEffect(() => onBusy(started), [started, onBusy])
 
   const inside = (p: Point): Point => ({
     x: Math.min(Math.max(p.x, 0), image.width_px),
@@ -239,6 +289,7 @@ export function ScaleStep() {
         Click both ends of a line you know, then type its length.
         {onMap && ' The scale still comes from the map; you see how far your length is off.'}
       </p>
+      {children}
       {outline.references.map((r, i) => (
         <div className="card" key={r.id}>
           <LengthForm

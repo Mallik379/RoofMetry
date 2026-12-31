@@ -726,7 +726,14 @@
 - Done when: 20 buildings can be picked and named with the keyboard alone - yes, tested in the browser without a mouse.
 - **Open:** one photo shows the buildings within 60 m of the address. A larger site needs "Add a building" with another address.
 
-### UI-20 to UI-30: not started
+### UI-20: Reading a drawing
+- After uploading a PDF with lines or a DXF, the Scale step begins with what was found: the scale with the words it came from, and the faces lightly on the drawing. A click, or a button for each face, adds it as a section with its written pitch; "Add all" is one step for undo. Code in `src/drawings/`.
+- A scale that does not fit the written lengths shows the warning and recommends "No, set it myself". Shapes of the title block stay apart until asked for.
+- The file pickers take `.dxf` now. A file that cannot be read says why, and can be tried again when the server was only busy.
+- Done when: every proposal can be ignored and the roof drawn by hand - yes. A scan without lines goes straight to setting the scale - yes. Both tested in the browser.
+- **Open:** tried with made-up drawings only, because no real plans are on this computer.
+
+### UI-21 to UI-30: not started
 - Their routes exist now (API-23 to API-37).
 
 ## Open

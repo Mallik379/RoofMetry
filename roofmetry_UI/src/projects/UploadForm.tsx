@@ -10,7 +10,7 @@ import type { Start } from './start.ts'
 
 const KINDS = [
   { value: 'photo', name: 'Photo', about: 'Taken from straight above' },
-  { value: 'drawing', name: 'Drawing', about: 'Plan or scan, PDF or image' },
+  { value: 'drawing', name: 'Drawing', about: 'Plan or scan, PDF, DXF or image' },
 ] as const
 
 export function UploadForm({ start, onStart }: { start: Start; onStart: (part: Partial<Start>) => void }) {
@@ -27,8 +27,8 @@ export function UploadForm({ start, onStart }: { start: Start; onStart: (part: P
   function choose(chosen: File) {
     setFile(chosen)
     setError(null)
-    // A PDF is nearly always a drawing. The person can still change it.
-    if (/\.pdf$/i.test(chosen.name)) setKind('drawing')
+    // These are nearly always drawings. The person can still change it.
+    if (/\.(pdf|dxf)$/i.test(chosen.name)) setKind('drawing')
   }
 
   async function submit(event: FormEvent) {

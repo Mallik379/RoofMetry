@@ -43,7 +43,7 @@ export function FilePicker({ file, disabled, onChoose }: Props) {
     >
       <div className="file-view">
         {preview && (
-          // A PDF or TIFF has no preview in the browser; then only the name is shown.
+          // A PDF, DXF or TIFF has no preview in the browser; then only the name is shown.
           <img
             key={preview}
             src={preview}
@@ -68,7 +68,7 @@ export function FilePicker({ file, disabled, onChoose }: Props) {
             {file ? file.name : 'No file chosen'}
           </p>
           <p className="soft">
-            {file ? (size ?? megabytes(file.size)) : 'PDF, PNG, JPEG, WebP or TIFF, up to 40 MB'}
+            {file ? (size ?? megabytes(file.size)) : 'PDF, DXF, PNG, JPEG, WebP or TIFF, up to 40 MB'}
           </p>
         </div>
         <label className={disabled ? 'button plain off' : 'button plain'}>
@@ -78,7 +78,7 @@ export function FilePicker({ file, disabled, onChoose }: Props) {
             type="file"
             className="hidden"
             aria-describedby={`${id}-name`}
-            accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff"
+            accept=".pdf,.dxf,.png,.jpg,.jpeg,.webp,.tif,.tiff"
             disabled={disabled}
             onChange={(e) => {
               const chosen = e.target.files?.[0]
