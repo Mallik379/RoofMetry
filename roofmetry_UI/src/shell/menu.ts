@@ -1,5 +1,5 @@
 import type { IconName } from '../components/Icon.tsx'
-import { CUSTOMERS, MANAGERS, OWNERS, PARTNERS, TEAM, type Role } from '../roles.ts'
+import { CUSTOMERS, MANAGERS, OWNERS, PARTNERS, TEAM, EVERYONE, type Role } from '../roles.ts'
 
 export interface MenuItem {
   to: string
@@ -7,7 +7,7 @@ export interface MenuItem {
   icon: IconName
   roles: readonly Role[]
   /** Shown only under this condition; see `Known`. */
-  when?: 'formOpen' | 'billing'
+  when?: 'formOpen' | 'billing' | 'platform'
 }
 
 /** The table of UI-13. Each module adds its line here when its page exists, so that no
@@ -47,6 +47,10 @@ const GROUPS: { name: string; items: MenuItem[] }[] = [
       { to: '/software', label: 'API', icon: 'code', roles: OWNERS },
     ],
   },
+  {
+    name: 'Platform',
+    items: [{ to: '/platform', label: 'Platform', icon: 'globe', roles: EVERYONE, when: 'platform' }],
+  },
 ]
 
 /** What the menu has to ask the server for. */
@@ -54,6 +58,8 @@ export interface Known {
   formOpen: boolean
   /** The name of the item, or null for none. */
   billing: string | null
+  /** This person helps to run the whole app. */
+  platform: boolean
 }
 
 /** The groups this role sees; a group without items is left out. */

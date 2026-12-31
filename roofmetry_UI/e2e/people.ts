@@ -1,6 +1,6 @@
 /** Emails, colleagues and authenticator codes for the tests about accounts. */
 import { createHmac } from 'node:crypto'
-import type { APIRequestContext } from '@playwright/test'
+import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, newAccount, type Account } from './test.ts'
 
 /** The link in the newest email to this address, as a path of the app. */
@@ -57,4 +57,25 @@ export function appCode(secret: string, ahead = 0): string {
   const digest = createHmac('sha1', key).update(step).digest()
   const at = digest[digest.length - 1]! & 15
   return String((digest.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, '0')
+}
+
+/** Turns two-step sign-in on with the code of the step before, so that later ones are left. */
+export async function turnOn(page: Page, account: Account) {
+  await page.goto('/account')
+  await page.getByRole('button', { name: 'Set it up' }).click()
+  await page.getByLabel('Your password').fill(account.password)
+  await page.getByRole('button', { name: 'Go on' }).click()
+  await expect(page.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible()
+  const secret = await page.locator('.two-step code').innerText()
+  await page.getByLabel('2. Type the code it shows').fill(appCode(secret, -1))
+  await page.getByRole('button', { name: 'Turn it on' }).click()
+  const codes = page.getByRole('region', { name: 'Your recovery codes' }).getByRole('listitem')
+  await expect(codes).toHaveCount(10)
+  return { secret, codes: await codes.allInnerTexts() }
+}
+
+export async function signInWith(page: Page, account: Account) {
+  await page.getByLabel('Email').fill(account.email)
+  await page.getByLabel('Password').fill(account.password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
 }

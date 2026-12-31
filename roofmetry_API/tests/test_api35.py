@@ -515,3 +515,8 @@ def test_the_web_server_writes_json_on_a_server(tmp_path):
         "started", "/api/health", "to (email)",
     ]  # fmt: skip
     assert "203.0" not in done.stdout + done.stderr
+
+
+def test_the_app_knows_whether_somebody_runs_the_platform(boss, team):  # noqa: F811
+    assert boss.get("/api/auth/me").json()["user"]["platform_staff"] is True
+    assert team.get("/api/auth/me").json()["user"]["platform_staff"] is False

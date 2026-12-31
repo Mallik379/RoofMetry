@@ -2,7 +2,7 @@ import { request, requestOnce } from '../api/client.ts'
 import type { Role } from '../roles.ts'
 
 export interface Me {
-  user: { id: string; email: string; role: Role }
+  user: { id: string; email: string; role: Role; platform_staff: boolean }
   company: { id: string; name: string }
 }
 

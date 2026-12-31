@@ -37,6 +37,14 @@ export function RolesOnly({ roles }: { roles: readonly Role[] }) {
   return roles.includes(role) ? <Outlet /> : <Navigate to={homeOf(role)} replace />
 }
 
+/** The people who run the whole app, whatever their role in a company is. */
+export function PlatformStaffOnly() {
+  const { state } = useAuth()
+  if (state.kind !== 'in') return null
+  const { role, platform_staff } = state.me.user
+  return platform_staff ? <Outlet /> : <Navigate to={homeOf(role)} replace />
+}
+
 /** The page of somebody who is not signed in yet. Who is signed in goes on to the app. */
 function AuthPage({ title, children }: { title: string; children: ReactNode }) {
   const { state, retry } = useAuth()

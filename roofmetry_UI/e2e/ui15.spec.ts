@@ -1,27 +1,5 @@
-import type { Page } from '@playwright/test'
-import { appCode, inviteOver, linkFor } from './people.ts'
-import { expect, signUp, test, type Account } from './test.ts'
-
-/** Turns two-step sign-in on with the code of the step before, so that later ones are left. */
-async function turnOn(page: Page, account: Account) {
-  await page.goto('/account')
-  await page.getByRole('button', { name: 'Set it up' }).click()
-  await page.getByLabel('Your password').fill(account.password)
-  await page.getByRole('button', { name: 'Go on' }).click()
-  await expect(page.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible()
-  const secret = await page.locator('.two-step code').innerText()
-  await page.getByLabel('2. Type the code it shows').fill(appCode(secret, -1))
-  await page.getByRole('button', { name: 'Turn it on' }).click()
-  const codes = page.getByRole('region', { name: 'Your recovery codes' }).getByRole('listitem')
-  await expect(codes).toHaveCount(10)
-  return { secret, codes: await codes.allInnerTexts() }
-}
-
-async function signInWith(page: Page, account: Account) {
-  await page.getByLabel('Email').fill(account.email)
-  await page.getByLabel('Password').fill(account.password)
-  await page.getByRole('button', { name: 'Sign in' }).click()
-}
+import { appCode, inviteOver, linkFor, signInWith, turnOn } from './people.ts'
+import { expect, signUp, test } from './test.ts'
 
 test('two-step sign-in: with a code, with a recovery code, and after a password reset', async ({
   page, account,

@@ -72,6 +72,7 @@ def serve(port: int, folder: Path) -> None:
     second_servers(app)
     web.routes(app)
     paying(app)
+    checking(app, folder)
     # With a limit, because on Windows the end of a browser connection is sometimes not
     # noticed, and the server would wait for it for ever.
     config = uvicorn.Config(
@@ -213,6 +214,40 @@ def paying(app) -> None:
         answer = stripe.arrives(client, ref, account) if account else stripe.paid(client, ref)
         if answer.status_code != 200:
             raise HTTPException(500, answer.text)
+
+
+def checking(app, folder: Path) -> None:
+    """Only for tests: the side jobs of the worker, when a test wants them. The checks ask
+    one photo source, which is made up."""
+    from app.alerts import raise_alert
+    from app.health_checks import HealthChecks, all_checks
+    from app.keeping import DataKeeper
+    from app.storage import LocalStorage
+    from tests.test_api35 import Photos
+
+    source = Photos()
+    storage = LocalStorage(folder)
+    sessions = app.state.session_factory
+    checks = HealthChecks(sessions, all_checks(get_settings(), storage, [source], [], pause_s=0))
+
+    @app.post("/test/checks")
+    def run_checks(photos_down: bool = False) -> int:
+        """Runs every check whose time has come."""
+        source.down = photos_down
+        return sum(iter(checks.work_one, False))
+
+    @app.post("/test/payment-alert/{payment_id}")
+    def payment_alert(payment_id: uuid.UUID) -> None:
+        with sessions() as db:
+            words = "The amount that was paid differs from the order. No credits were added."
+            facts = {"problem": words, "currency": "USD", "amount_minor": 2000}
+            raise_alert(db, f"payment:{payment_id}", facts)
+            db.commit()
+
+    @app.post("/test/data")
+    def keep_data() -> int:
+        """Makes exports and erases what has to go."""
+        return sum(iter(DataKeeper(sessions, storage).work_one, False))
 
 
 def second_servers(app) -> None:

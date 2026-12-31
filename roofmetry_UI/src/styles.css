@@ -3769,3 +3769,63 @@ button.link {
   gap: 10px 16px;
   align-items: center;
 }
+
+/* --- platform --- */
+
+.platform-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 22px 24px;
+  width: 100%;
+  margin: 0;
+  padding: 22px 26px;
+  border-radius: var(--radius-big);
+  background: var(--grey);
+  list-style: none;
+}
+
+.platform-numbers li {
+  display: flex;
+  flex-direction: column;
+}
+
+.platform-numbers .number {
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.alerts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.alerts li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 16px 0;
+  border-top: 1px solid #d5d6d1;
+}
+
+.alerts li > div:first-child {
+  flex: 1 1 380px;
+  max-width: 760px;
+}
+
+.alerts h3 {
+  margin: 0;
+}
+
+.alerts p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.alerts summary {
+  margin-top: 6px;
+  cursor: pointer;
+}

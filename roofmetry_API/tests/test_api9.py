@@ -92,6 +92,7 @@ def project_calls(project_id, image_id):
         ("post", "/payment-link"): lambda c: c.post(
             f"{root}/payment-link", json={"amount_minor": 100, "currency": "USD"}
         ),
+        ("get", "/customer"): lambda c: c.get(f"{root}/customer"),
         ("put", "/customer"): lambda c: c.put(f"{root}/customer", json={"customer_id": None}),
         ("get", "/side-photos"): lambda c: c.get(f"{root}/side-photos"),
         ("get", "/side-photos/{side}"): lambda c: c.get(f"{root}/side-photos/north"),
@@ -234,6 +235,7 @@ def test_every_endpoint_but_a_few_needs_a_signed_in_user(app, browser):
         ("get", "/api/public/{public_key}/address/photo"),
         ("post", "/api/public/follow"),
         ("post", "/api/public/follow/logo"),
+        ("post", "/api/public/follow/photo"),
         ("post", "/api/public/follow/account"),
         ("post", "/api/public/follow/pay"),
         ("post", "/api/public/pay"),
@@ -273,7 +275,9 @@ def test_the_first_sign_up_keeps_the_projects_made_before(engine, browser):
     body = answer.json()
     assert body["company"] == {"id": str(DEFAULT_COMPANY_ID), "name": "Alder Roofing"}
     assert body["user"]["email"] == "ann@example.com" and body["user"]["role"] == "owner"
-    assert set(body) == {"user", "company"} and set(body["user"]) == {"id", "email", "role"}
+    assert set(body) == {"user", "company"}
+    assert set(body["user"]) == {"id", "email", "role", "platform_staff"}
+    assert body["user"]["platform_staff"] is False
     assert ann.get("/api/auth/me").json() == body  # signed in at once
     assert [p["name"] for p in ann.get("/api/projects").json()] == ["From before"]
 

@@ -68,6 +68,7 @@ class UserOut(BaseModel):
     id: uuid.UUID
     email: str
     role: str
+    platform_staff: bool  # may open the platform page, with two-step sign-in
 
 
 class CompanyOut(BaseModel):
@@ -82,8 +83,9 @@ class Me(BaseModel):
 
 def me_out(db: Session, email: str, member: Membership) -> Me:
     company = db.get(Company, member.company_id)
+    staff = db.get(User, member.user_id).platform_role is not None
     return Me(
-        user=UserOut(id=member.user_id, email=email, role=member.role),
+        user=UserOut(id=member.user_id, email=email, role=member.role, platform_staff=staff),
         company=CompanyOut(id=company.id, name=company.name),
     )
 

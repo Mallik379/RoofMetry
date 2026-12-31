@@ -2,11 +2,12 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router'
 import { useAuth } from '../auth/AuthProvider.tsx'
 import type { Me } from '../auth/api.ts'
-import { Icon, type IconName } from '../components/Icon.tsx'
+import { Icon, RoofSign, type IconName } from '../components/Icon.tsx'
 import { useBillingMenu } from '../billing/useBillingMenu.ts'
 import { useFormOpen } from '../customer/useFormOpen.ts'
-import { TEAM } from '../roles.ts'
+import { homeOf, TEAM } from '../roles.ts'
 import { useNewRequests } from '../requests/useNewRequests.ts'
+import { PRODUCT_NAME } from '../product.ts'
 import { CompanyName } from './CompanyName.tsx'
 import { menuFor } from './menu.ts'
 import { useFold } from './useFold.ts'
@@ -30,6 +31,8 @@ function Shell({ me }: { me: Me }) {
   const formOpen = useFormOpen(role === 'customer') === true
   const billing = useBillingMenu(role === 'owner')
   const project = useMatch('/projects/:id')
+  // That page is about the whole app, not about this company.
+  const platform = useMatch('/platform') !== null
   // Beside a photo the menu starts as a narrow bar with icons, so the photo keeps its room.
   const picking = useMatch('/projects/new/building') !== null
   const beside = picking || (project !== null && project.params.id !== 'new')
@@ -55,7 +58,9 @@ function Shell({ me }: { me: Me }) {
           event.currentTarget.querySelector<HTMLElement>('.menu-button')?.focus()
         }}
       >
-        <CompanyName me={me} leave={leave} />
+        {platform ? (
+          <div className="brand"><RoofSign /><span className="name">{PRODUCT_NAME}</span></div>
+        ) : <CompanyName me={me} leave={leave} />}
         <button
           type="button"
           className="menu-button"
@@ -67,14 +72,15 @@ function Shell({ me }: { me: Me }) {
           Menu
         </button>
         <div className="menu-body" id={body}>
-          {TEAM.includes(role) && (
+          {TEAM.includes(role) && !platform && (
             <Link to="/projects/new" className="button yellow new">
               <Icon name="plus" />
               <span className="name">New project</span>
             </Link>
           )}
           <nav aria-label="Main">
-            {menuFor(role, { formOpen, billing }).map((group) => (
+                        {menuFor(role, { formOpen, billing, platform: me.user.platform_staff })
+              .filter((group) => !platform || group.name === 'Platform').map((group) => (
               <div key={group.name} role="group" aria-label={group.name}>
                 <p className="menu-group" aria-hidden="true">
                   {group.name}
@@ -86,6 +92,7 @@ function Shell({ me }: { me: Me }) {
                 ))}
               </div>
             ))}
+            {platform && <Item to={homeOf(role)} icon="back">Back to {me.company.name}</Item>}
           </nav>
           <div className="menu-end">
             {problem && <p role="alert">{problem}</p>}

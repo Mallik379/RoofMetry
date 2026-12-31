@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router'
-import { RolesOnly, SignedInOnly, SignInPage, SignUpPage } from './auth/AuthPages.tsx'
+import { PlatformStaffOnly, RolesOnly, SignedInOnly, SignInPage, SignUpPage } from './auth/AuthPages.tsx'
 import { AuthProvider, useAuth } from './auth/AuthProvider.tsx'
 import { ForgotPasswordPage, InvitePage, NewPasswordPage } from './auth/LinkPages.tsx'
 import { AccountPage } from './pages/AccountPage.tsx'
@@ -14,6 +14,7 @@ import { NotFoundPage } from './pages/NotFoundPage.tsx'
 import { PartnerPage } from './pages/PartnerPage.tsx'
 import { PickBuildingPage } from './pages/PickBuildingPage.tsx'
 import { PickBuildingsPage } from './pages/PickBuildingsPage.tsx'
+import { PlatformPage } from './pages/PlatformPage.tsx'
 import { PricesPage } from './pages/PricesPage.tsx'
 import { PrintPage } from './pages/PrintPage.tsx'
 import { ProjectPage } from './pages/ProjectPage.tsx'
@@ -62,6 +63,9 @@ export function App() {
               <Route path="software" element={<SoftwarePage />} />
               <Route path="settings/billing" element={<BillingPage />} />
               <Route path="settings/billing/connected" element={<ConnectedPage />} />
+            </Route>
+            <Route element={<PlatformStaffOnly />}>
+              <Route path="platform" element={<PlatformPage />} />
             </Route>
             <Route element={<RolesOnly roles={PARTNERS} />}>
               <Route path="partner" element={<PartnerPage />} />

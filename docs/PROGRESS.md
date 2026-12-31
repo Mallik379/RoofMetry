@@ -781,7 +781,13 @@
 - Done when: nothing on the page names an address or a customer - yes: the test measures a house in the brought company and then searches the page and every answer of the server for its name, address, id and the owner's email.
 - The mockup shows the share per company. The server gives it per payment, so the page lists each commission instead.
 
-### UI-28 to UI-30: not started
+### UI-28: Platform page
+- `/platform`, in the menu only for platform staff (`python -m app.operator staff <email> admin`). The server now says in `/api/auth/me` whether somebody is (`platform_staff`). Without two-step sign-in the page says what to do. The menu shows the product name there, and a way back to the company.
+- Numbers, open alerts, closed alerts, sources, and checks with "Run now" and "Run all checks". After "Run now" the row says that it waits until a newer result is there. "Approve" and "Reject" are only for payments; they write down the decision and move no money, and the question says so.
+- Done when: each alert says what happened, since when, and what to do - yes, checked for every open alert of the test.
+- Found on the way: three server addresses of UI-23 and UI-24 had no line in the tables of access rules (`test_api9.py`, `test_api15.py`). Now they have.
+
+### UI-29 and UI-30: not started
 - Their routes exist now (API-23 to API-37).
 
 ## Open
