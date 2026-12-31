@@ -41,6 +41,17 @@ def simplify(faces: list[Face], mend: bool = False) -> list[Face]:
     ]
 
 
+def without_kinks(shapes: list[Polygon], size_m: float) -> list[Polygon]:
+    """The same faces without bends smaller than about `size_m`. Faces that do not fit
+    together exactly, before or after, stay as they are."""
+    if not shapely.coverage_is_valid(shapes):
+        return shapes
+    plain = list(shapely.coverage_simplify(shapes, size_m))
+    if any(not isinstance(p, Polygon) or p.is_empty or not p.is_valid for p in plain):
+        return shapes
+    return _join_corners(_without_needless_corners(plain), min(size_m, SAME_CORNER_M))
+
+
 def _sharing_borders(shapes: list[Polygon]) -> list[Polygon] | None:
     """The faces with every corner of a neighbour on their own border too. None when they
     overlap or fall apart: then nothing is changed."""
@@ -179,7 +190,7 @@ def _without_needless_corners(shapes: list[Polygon]) -> list[Polygon]:
     return out
 
 
-def _join_corners(shapes: list[Polygon]) -> list[Polygon]:
+def _join_corners(shapes: list[Polygon], reach_m: float = SAME_CORNER_M) -> list[Polygon]:
     """A border that ends just beside a corner of the building ends in that corner, and
     borders that nearly meet do meet. Corners of the building never move. Each move is
     made only when the faces still fit together afterwards."""
@@ -202,7 +213,7 @@ def _join_corners(shapes: list[Polygon]) -> list[Polygon]:
     kept: list[tuple] = []
     for p in order:
         near = sorted(
-            (q for q in kept if math.dist(p, q) < SAME_CORNER_M), key=lambda q: math.dist(p, q)
+            (q for q in kept if math.dist(p, q) < reach_m), key=lambda q: math.dist(p, q)
         )
         for q in [] if p in fixed else near:
             if p in on_border and q not in on_border:

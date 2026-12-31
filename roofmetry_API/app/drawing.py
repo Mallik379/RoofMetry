@@ -15,10 +15,14 @@ from app.engine import Outline, PhotoScale, measure
 from app.engine.edges import FLAT_SLOPE, LEVEL_RATIO
 from app.engine.validate import MAX_CORNERS, MAX_SECTIONS
 from app.grid import Grid, building_rings
-from app.heights.simplify import simplify
+from app.heights.simplify import simplify, without_kinks
 
 JOIN_M = 0.30  # corners closer than this become one shared corner
+EXACT_M = 0.02  # exact faces were joined before: only rounding is left
 STEP_M = 0.30  # two faces further apart in height than this do not meet
+ROUNDED_M = 0.10  # what rounding does to the height of an exact border
+WALL_M = 0.50  # the height a wall beside an exact border reaches; less is a border a bit off
+WALL_GRADE = 0.20  # lower walls show by growing at least this much per metre
 PLACE_M = 0.20  # how far a border may be from its true place; steep faces then differ in height
 
 Spot = tuple[float, float]  # metres east and north
@@ -32,7 +36,20 @@ def draw(
     `faces` are those of API-13, `shift_px` is where the photo shows the roof beside its
     place on the map."""
     rings = building_rings(building, grid)
-    found = _from_faces(simplify(faces), rings, grid, shift_px) if faces else None
+    exact = bool(faces) and all(f.get("exact") for f in faces)
+    plain = faces if exact else simplify(faces)
+    found = _from_faces(plain, rings, grid, shift_px) if faces else None
+    for size_m in (0.7, 1.0) if exact and found and _broken(found) else ():
+        # Corners that nearly touch: bend the borders a little less, and keep every face.
+        shapes = without_kinks([Polygon(f["corners"]) for f in faces], size_m)
+        plain = [
+            f | {"corners": list(s.exterior.coords)[:-1]}
+            for f, s in zip(faces, shapes, strict=True)
+        ]
+        other = _from_faces(plain, rings, grid, shift_px)
+        if other and not _broken(other):
+            found = other
+            break
     if found and _broken(found):
         # Only then: on a plain roof the first way keeps the borders straighter.
         mended = _from_faces(simplify(faces, mend=True), rings, grid, shift_px)
@@ -68,8 +85,11 @@ def _from_faces(
         for r in rings
         for x, y in zip(*grid.pixel_to_metres(r[:, 0], r[:, 1]), strict=True)
     ]
-    faces = _without_slivers(faces)
-    spots, shapes = join_corners([[tuple(c) for c in f["corners"]] for f in faces], fixed)
+    exact = all(f.get("exact") for f in faces)
+    if not exact:
+        faces = _without_slivers(faces)
+    rough = [[tuple(c) for c in f["corners"]] for f in faces]
+    spots, shapes = join_corners(rough, fixed, EXACT_M if exact else JOIN_M)
     names = {n: f"c{i + 1}" for i, n in enumerate(dict.fromkeys(n for s in shapes for n in s))}
     corners = {}
     for n, name in names.items():
@@ -160,9 +180,9 @@ def _outline(corners: dict, sections: list, edge_notes: dict) -> dict[str, Any] 
 
 
 def join_corners(
-    faces: list[list[Spot]], fixed: list[Spot] = ()
+    faces: list[list[Spot]], fixed: list[Spot] = (), within: float = JOIN_M
 ) -> tuple[list[Spot], list[list[int]]]:
-    """Corners closer than 0.3 m become one, so faces that touch share their corners.
+    """Corners closer than 0.3 m (`within`) become one, so faces that touch share them.
 
     Returns the places, and each face as numbers of places. No two corners of one group are
     further apart than 0.3 m, so a row of corners never collapses into one. A group with a
@@ -175,11 +195,11 @@ def join_corners(
         (float(gap), i, i + 1 + j)
         for i in range(len(every))
         for j, gap in enumerate(np.hypot(*(at[i + 1 :] - at[i]).T))
-        if gap < JOIN_M
+        if gap < within
     ]
     for _, i, j in sorted(near):
         a, b = group[i], group[j]
-        if a == b or any(math.dist(every[p], every[q]) >= JOIN_M
+        if a == b or any(math.dist(every[p], every[q]) >= within
                          for p in members[a] for q in members[b]):  # fmt: skip
             continue
         for p in members.pop(b):
@@ -200,14 +220,16 @@ def join_corners(
         numbers = [order[group[start + k]] for k in range(len(face))]
         start += len(face)
         shapes.append(_no_repeats(numbers))
-    return spots, [_with_corners_on_sides(s, spots, shapes) for s in shapes]
+    return spots, [_with_corners_on_sides(s, spots, shapes, within) for s in shapes]
 
 
 def _no_repeats(ring: list[int]) -> list[int]:
     return [n for k, n in enumerate(ring) if n != ring[k - 1]] if len(ring) > 1 else ring
 
 
-def _with_corners_on_sides(ring: list[int], spots: list[Spot], shapes) -> list[int]:
+def _with_corners_on_sides(
+    ring: list[int], spots: list[Spot], shapes, within: float = JOIN_M
+) -> list[int]:
     """The ring with every other face's corner that lies on one of its sides: without it
     the two faces would share no edge there."""
     if len(ring) < 3:
@@ -223,7 +245,7 @@ def _with_corners_on_sides(ring: list[int], spots: list[Spot], shapes) -> list[i
                 continue
             along = ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length
             beside = abs((x - ax) * (by - ay) - (y - ay) * (bx - ax)) / length
-            if 0 < along < length and beside < JOIN_M and (best is None or beside < best[0]):
+            if 0 < along < length and beside < within and (best is None or beside < best[0]):
                 best = (beside, k)
         if best is None:
             continue
@@ -238,7 +260,10 @@ def _with_corners_on_sides(ring: list[int], spots: list[Spot], shapes) -> list[i
 
 def _steps(outline: dict, faces: dict[str, dict], grid: Grid, shift_px: Spot) -> dict[str, dict]:
     """Shared edges where one roof ends above the other. Along the slope of the lower roof
-    it is step flashing, along its level top it is wall flashing."""
+    it is step flashing, along its level top it is wall flashing.
+
+    Where a face had to be cut in two (a section is one ring of corners), the cut is a
+    `pitch_break`: nothing is built there, and it must not count as a valley."""
     result = measure(outline, photo_scale=PhotoScale(grid.m_per_px))
     notes = {}
     for edge in result.edges:
@@ -251,10 +276,23 @@ def _steps(outline: dict, faces: dict[str, dict], grid: Grid, shift_px: Spot) ->
         planes = [np.array(faces[s]["plane"], dtype=float) for s in edge.sections]
         where = np.array([[*(a + t * (b - a)), 1.0] for t in (0.1, 0.5, 0.9)])
         apart = where @ planes[0] - where @ planes[1]
-        slack = STEP_M + PLACE_M * float(np.hypot(*(planes[0] - planes[1])[:2]))
-        if not (apart.min() > slack or apart.max() < -slack):
+        exact = all(faces[s].get("exact") for s in edge.sections)
+        if exact and np.abs(planes[0] - planes[1]).max() < 1e-6:
+            notes[edge.key] = {"type": "pitch_break"}
             continue
-        lower = planes[1] if apart.min() > 0 else planes[0]
+        if exact:
+            # The side of a dormer starts at no height and grows. A hip or valley that lies
+            # a little off is some height off too, but hardly grows along its length.
+            one_way = apart.min() >= -ROUNDED_M or apart.max() <= ROUNDED_M
+            most = np.abs(apart).max()
+            grows = abs(apart[2] - apart[0]) / (0.8 * math.dist(a, b)) > WALL_GRADE
+            if not one_way or most < STEP_M or (most < WALL_M and not grows):
+                continue
+        else:
+            slack = STEP_M + PLACE_M * float(np.hypot(*(planes[0] - planes[1])[:2]))
+            if not (apart.min() > slack or apart.max() < -slack):
+                continue
+        lower = planes[1] if apart.sum() > 0 else planes[0]
         slope = float(np.hypot(*lower[:2]))
         grade = abs(float(lower[:2] @ (b - a))) / math.dist(a, b)
         level = slope < FLAT_SLOPE or grade / slope < LEVEL_RATIO

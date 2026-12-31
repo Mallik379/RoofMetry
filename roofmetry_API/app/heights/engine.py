@@ -7,6 +7,7 @@ answer. Positions are metres east and north on the project's grid (app/grid.py).
 result is a suggestion for a person to check on the photo, never a measurement.
 """
 
+import logging
 import math
 from dataclasses import dataclass, field
 
@@ -17,7 +18,10 @@ from shapely.affinity import translate
 from shapely.geometry import MultiPoint, MultiPolygon, Polygon
 
 from app.heights.planes import Plane, find_planes, local_slopes
+from app.heights.regular import regular_faces
 from app.heights.shapes import MIN_FACE_M2, fill, polygons, trace
+
+log = logging.getLogger(__name__)
 
 # --- limits. Starting values, tried on few real roofs. ------------------------------------
 GROUND, NOISE, WATER = 2, (7, 18), 9
@@ -34,6 +38,8 @@ BESIDE_M = 9.0  # further out than this the photo (12 m past the map outline) ma
 AS_LARGE = (0.6, 1.5)  # outside this the points show another building, or a whole row
 FLAT_PITCH12 = 0.25  # flatter than this has no downhill direction
 MOST_POINTS = 250_000
+NEAR_FACE_M = 0.20
+WELL_FITTED = 0.90  # share of the points that must lie on the lined-up faces
 
 NO_GROUND = "no_ground"
 NO_ROOF = "no_roof_points"
@@ -57,6 +63,7 @@ class Face:
     downhill_deg: float | None  # 0 is north, 90 is east; None when flat
     points: int  # laser points behind it
     plane: Plane
+    exact: bool = False  # borders follow from geometry: nothing is left to straighten
 
     def as_json(self) -> dict:
         return {
@@ -65,7 +72,7 @@ class Face:
             "downhill_deg": self.downhill_deg,
             "points": self.points,
             "plane": [round(v, 6) for v in (self.plane.a, self.plane.b, self.plane.c)],
-        }
+        } | ({"exact": True} if self.exact else {})
 
 
 @dataclass(frozen=True)
@@ -150,6 +157,11 @@ def roof_from_heights(
 
     x0, y0, z0 = middle
     planes = [Plane(p.a, p.b, float(p.c + z0 - p.a * x0 - p.b * y0)) for p in planes]
+    from_points = traced or better is not None
+    exact = _exact(roof, planes, label, building, from_points, ground)
+    if exact is not None:
+        faces, outline = exact
+        return Roof(faces, traced=from_points, outline=outline if from_points else None, off_m=off)
     shapes = fill(roof[:, :2], label, planes, building)
     faces = []
     for i, parts in shapes.items():
@@ -173,7 +185,42 @@ def roof_from_heights(
     if not faces:
         return Roof(reason=NO_FACES, traced=traced, off_m=off)
     faces.sort(key=lambda f: -f.points)
-    return Roof(faces=faces, traced=traced or better is not None, outline=better, off_m=off)
+    return Roof(faces=faces, traced=from_points, outline=better, off_m=off)
+
+
+def _exact(roof, planes, label, building, traced, ground) -> tuple[list[Face], Polygon] | None:
+    """The faces of a house built at right angles. None for any other roof, and when these
+    faces leave too many points beside them: then the usual way is taken."""
+    try:
+        found = regular_faces(roof, planes, label, building, traced, ground)
+    except Exception:  # odd geometry: the usual way is still there
+        log.exception("the roof could not be lined up")
+        return None
+    if found is None:
+        return None
+    shaped, outline = found
+    faces, on = [], 0
+    for shape, plane in ((s.shape, s.plane) for s in shaped):
+        mine = roof[contains_xy(shape, roof[:, 0], roof[:, 1])]
+        near = int(np.count_nonzero(np.abs(plane.at(mine[:, :2]) - mine[:, 2]) < NEAR_FACE_M))
+        on += near
+        pitch = 12 * math.hypot(plane.a, plane.b)
+        downhill = math.degrees(math.atan2(-plane.a, -plane.b)) % 360
+        faces.append(
+            Face(
+                corners=[(float(x), float(y)) for x, y in shape.exterior.coords[:-1]],
+                pitch12=round(pitch, 2),
+                downhill_deg=round(downhill, 1) if pitch >= FLAT_PITCH12 else None,
+                points=near,
+                plane=plane,
+                exact=True,
+            )
+        )
+    known = np.count_nonzero((label >= 0) & contains_xy(outline, roof[:, 0], roof[:, 1]))
+    if not faces or on < WELL_FITTED * known:
+        return None
+    faces.sort(key=lambda f: -f.points)
+    return faces, outline
 
 
 def _better_outline(points: Points, building, ground: float) -> Polygon | None:

@@ -800,6 +800,18 @@
 - Done when: no corner moves without a click on "Use it" - yes: after asking, showing, hiding, keeping and loading again, nothing was saved and all corners are where they were. "Use it" moves only the two corners of that border.
 - **Open:** tried with a stand-in for the AI only. How good the suggestions of a real service are is not measured.
 
+### API-13 and API-14: exact borders for houses built at right angles
+- Asked for by the owner after comparing `docs/1.pdf` (a bought report) with our own for 6804 NW 81 Blvd, Gainesville. "Confirm" is not blocked by bad drawings: the owner decided so.
+- The laser points there (15 per m2) show the gables and dormers. Our own cleaning step threw them away (faces under 6 m2 went to a neighbour, borders bent up to 1.2 m).
+- New: `app/heights/regular.py`. It finds the direction of the house, lets faces look exactly four ways with shared pitches, drops blurred strips along hips, cuts the roof where faces really meet, and gives each piece to the face its points lie on, with as little border as they allow (minimum cuts). Low flat "faces" under 2.7 m beside a traced outline (hedges, fences) are left out; a flat roof that the map knows stays.
+- Used only when 85% of the steep points follow the house and 90% of the points lie on the new faces. Any other roof, and any error, takes the way from before. Faces made this way carry `exact: true` in `locations.heights`; `app/drawing.py` then does not simplify them and sets edge types more precisely (dormer walls are step flashing; a cut through one face is `pitch_break`, no longer a valley).
+- 6804 NW 81 Blvd, bought report / ours before / now: facets 35 / 14 / 23; ridges 117 / 63 / 112 ft; valleys 211 / 47 / 161; hips 286 / 103 / 185; eaves 401 / 180 / 218; rakes 119 / 115 / 127; wall flashing 60 / 55 / 35; step flashing 108 / 67 / 90; area 5,880 / 5,457 / 5,359 sq ft. Warnings that faces do not fit: 13, now 3. 6731 NW 81 Blvd: 20 faces became 34, such warnings 30 became 2.
+- **Not the same as the bought report, and why:** it counts roof hidden under other roofs (eaves of dormers, seven pieces of 4 sq ft), which one drawing seen from above cannot hold. It has a hip at the south end of the garage where the laser points show a gable. It says 8:12; every large face measures 8.9 to 9.1 in 12. Nobody has measured the roof itself.
+- Two Lexington houses the step was not tuned on (3308 and 3324 Nantucket Dr) match their photos by eye. The second showed a false strip along its ridge: fixed, with a test.
+- Tests: 34 in `tests/test_regular.py`. The whole backend suite ran once before that last fix: all passed but `test_api26::test_huge_and_slow_answers` (a time limit under load; its file passes alone). After the fix all files that use heights or the drawing were run again and pass (`test_api27` alone: it does not bear other test files beside it).
+- **Limits:** side walls shorter than about 1 m may be drawn as part of the valley. 201 N Mill St (2.6 points per m2) still takes the old way. The limits were set on two houses and made-up roofs.
+- Projects made before keep their drawing: make the project again to get the new one.
+
 ### UI-31: not started
 - Their routes exist now (API-23 to API-37).
 
