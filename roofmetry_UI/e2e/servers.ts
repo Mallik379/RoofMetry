@@ -31,10 +31,11 @@ export function freePort(): Promise<number> {
 }
 
 /** The real backend on a temporary database. Resolves once it answers. */
-export function startBackend(port: number): Promise<Running> {
+export function startBackend(port: number, env: Record<string, string> = {}): Promise<Running> {
   return new Promise((resolve, reject) => {
     const child = spawn(python, [path.join(root, 'e2e/server.py'), String(port)], {
       stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, ...env },
     })
     let log = ''
     const ended = new Promise<void>((done) => child.once('exit', () => done()))

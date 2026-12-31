@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router'
 import { useAuth } from '../auth/AuthProvider.tsx'
 import type { Me } from '../auth/api.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
+import { useBillingMenu } from '../billing/useBillingMenu.ts'
 import { useFormOpen } from '../customer/useFormOpen.ts'
 import { TEAM } from '../roles.ts'
 import { useNewRequests } from '../requests/useNewRequests.ts'
@@ -27,6 +28,7 @@ function Shell({ me }: { me: Me }) {
   const { role } = me.user
   const fresh = useNewRequests(TEAM.includes(role))
   const formOpen = useFormOpen(role === 'customer') === true
+  const billing = useBillingMenu(role === 'owner')
   const project = useMatch('/projects/:id')
   // Beside a photo the menu starts as a narrow bar with icons, so the photo keeps its room.
   const picking = useMatch('/projects/new/building') !== null
@@ -72,7 +74,7 @@ function Shell({ me }: { me: Me }) {
             </Link>
           )}
           <nav aria-label="Main">
-            {menuFor(role, formOpen).map((group) => (
+            {menuFor(role, { formOpen, billing }).map((group) => (
               <div key={group.name} role="group" aria-label={group.name}>
                 <p className="menu-group" aria-hidden="true">
                   {group.name}

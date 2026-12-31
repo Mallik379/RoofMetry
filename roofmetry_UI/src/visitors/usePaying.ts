@@ -34,8 +34,16 @@ export function usePaying(id: string, waiting: boolean, ask: () => void) {
     return () => removeEventListener('pageshow', shown)
   }, [])
 
+  // Said once: the next visit to this page is an ordinary one.
+  const arrived = since !== null && !waiting
+  useEffect(() => {
+    if (arrived) sessionStorage.removeItem(key)
+  }, [arrived, key])
+
   return {
     paying,
+    /** The provider has confirmed what they went to pay. */
+    arrived,
     /** It takes longer than usual. */
     late: paying && late,
     go(url: string) {

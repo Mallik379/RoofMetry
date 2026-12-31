@@ -3726,3 +3726,46 @@ button.link {
 .usage summary {
   cursor: pointer;
 }
+
+/* --- billing --- */
+
+.big-number {
+  font-size: 46px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.under-line.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.offers li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px;
+  border: 1px solid #d5d6d1;
+  border-radius: var(--radius-big);
+}
+
+.offers .button {
+  margin-top: auto;
+}
+
+.account-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+}

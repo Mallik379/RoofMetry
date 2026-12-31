@@ -72,7 +72,12 @@ def serve(port: int, folder: Path) -> None:
     second_servers(app)
     web.routes(app)
     paying(app)
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    # With a limit, because on Windows the end of a browser connection is sometimes not
+    # noticed, and the server would wait for it for ever.
+    config = uvicorn.Config(
+        app, host="127.0.0.1", port=port, log_level="warning", timeout_graceful_shutdown=5
+    )
+    server = uvicorn.Server(config)
 
     def until_input_closes() -> None:
         sys.stdin.read()
@@ -188,10 +193,23 @@ def paying(app) -> None:
             db.add(PaymentAccount(company_id=company_id, provider="stripe", account_ref=ref))
             db.commit()
 
+    @app.post("/test/operator")
+    def operator(words: list[str]) -> str:
+        """What the platform does on its command line, such as packs, plans and partners."""
+        from app.operator import run
+
+        with app.state.session_factory() as db:
+            return run(db, words, app.state.payment_providers)
+
     @app.post("/test/pay/{ref}")
     def pay(ref: str) -> None:
         """The person has paid on the page of the provider, which now tells us."""
         account = stripe.sessions[ref]["account"]
+        if stripe.sessions[ref]["mode"] == "subscription":
+            plan = stripe.subscribe(ref)
+            stripe.plan_event(client, plan)
+            stripe.charged(client, plan)
+            return
         answer = stripe.arrives(client, ref, account) if account else stripe.paid(client, ref)
         if answer.status_code != 200:
             raise HTTPException(500, answer.text)

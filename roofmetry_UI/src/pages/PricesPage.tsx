@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { CURRENCIES, getOrdering, saveOrdering, type Currency, type OrderingNow } from '../api/websites.ts'
 import { asApiError, useLoad } from '../api/useLoad.ts'
+import { useAuth } from '../auth/AuthProvider.tsx'
 import { Field, FormError } from '../components/Field.tsx'
 import { ProblemPage } from '../components/ProblemPage.tsx'
 import { Switch } from '../components/Switch.tsx'
@@ -32,6 +34,9 @@ function PricesForm({ first }: { first: OrderingNow }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState('')
+  const [noAccount, setNoAccount] = useState(false)
+  const { state } = useAuth()
+  const owner = state.kind === 'in' && state.me.user.role === 'owner'
   const change = (part: Partial<OrderingNow>) => {
     setSaved('')
     setNow({ ...now, ...part })
@@ -48,6 +53,7 @@ function PricesForm({ first }: { first: OrderingNow }) {
     if (!something || PRODUCTS.some(bad)) return
     setBusy(true)
     setError(null)
+    setNoAccount(false)
     const { auto_confirm_allowed: _, ...ordering } = now
     try {
       const next = await saveOrdering({
@@ -62,7 +68,9 @@ function PricesForm({ first }: { first: OrderingNow }) {
       setNow(next)
       setSaved('Saved. It counts for new requests.')
     } catch (caught) {
-      setError(asApiError(caught).message)
+      const problem = asApiError(caught)
+      setNoAccount(problem.code === 'no_payment_account')
+      setError(problem.message)
     } finally {
       setBusy(false)
     }
@@ -129,6 +137,9 @@ function PricesForm({ first }: { first: OrderingNow }) {
           hint="Left empty, the owners get them." onChange={(e) => change({ notify_email: e.target.value })}
         />
         <FormError message={error} />
+        {noAccount && (owner
+          ? <p><Link to="/settings/billing">Connect an account</Link></p>
+          : <p>An owner of your company can connect one.</p>)}
         <button type="submit" className="button dark wide" disabled={busy}>Save</button>
         <p role="status">{saved}</p>
       </section>

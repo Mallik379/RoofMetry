@@ -770,7 +770,13 @@
 - `src/components/ShownOnce.tsx` shows a secret once. The app now uses the data router of React Router (`main.tsx`), because only that one can hold back the back button.
 - Done when: leaving the page after creating a key asks whether it was copied - yes: by the menu, the back button, "Done" and closing the tab.
 
-### UI-26 to UI-30: not started
+### UI-26: Billing
+- `/settings/billing` for owners. While billing is on: balance, what each product costs, packs, plans, "Cancel at the end of the period", movements with a link to the project, and receipts. Code in `src/billing/`.
+- Below it the payments from customers: connect Stripe, payment links, withdraw, disconnect. This part also shows while billing is off, because "Customers pay first" needs a connected account. The menu then says "Payments", and no screen speaks of credits.
+- Done when: after coming back from the payment page the screen waits for the confirmation, and does not claim success before it - yes: only a new purchase in the list of movements ends the waiting.
+- **Open:** tried with a stand-in for Stripe only (as in API-32 and API-33). Nothing is shown for Razorpay accounts besides their name, because the operator connects them.
+
+### UI-27 to UI-30: not started
 - Their routes exist now (API-23 to API-37).
 
 ## Open

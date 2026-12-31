@@ -6,8 +6,8 @@ export interface MenuItem {
   label: string
   icon: IconName
   roles: readonly Role[]
-  /** Only while the company takes requests. */
-  whenOpen?: boolean
+  /** Shown only under this condition; see `Known`. */
+  when?: 'formOpen' | 'billing'
 }
 
 /** The table of UI-13. Each module adds its line here when its page exists, so that no
@@ -17,7 +17,7 @@ const GROUPS: { name: string; items: MenuItem[] }[] = [
     name: 'Your roofs',
     items: [
       { to: '/my-requests', label: 'My requests', icon: 'mail', roles: CUSTOMERS },
-      { to: '/my-requests/new', label: 'New request', icon: 'plus', roles: CUSTOMERS, whenOpen: true },
+      { to: '/my-requests/new', label: 'New request', icon: 'plus', roles: CUSTOMERS, when: 'formOpen' },
     ],
   },
   {
@@ -39,13 +39,26 @@ const GROUPS: { name: string; items: MenuItem[] }[] = [
     items: [
       { to: '/team', label: 'Team', icon: 'team', roles: MANAGERS },
       { to: '/branding', label: 'Branding', icon: 'branding', roles: MANAGERS },
+      { to: '/settings/billing', label: 'Billing', icon: 'card', roles: OWNERS, when: 'billing' },
       { to: '/software', label: 'API', icon: 'code', roles: OWNERS },
     ],
   },
 ]
 
+/** What the menu has to ask the server for. */
+export interface Known {
+  formOpen: boolean
+  /** The name of the item, or null for none. */
+  billing: string | null
+}
+
 /** The groups this role sees; a group without items is left out. */
-export const menuFor = (role: Role, formOpen = true) =>
-  GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.roles.includes(role) && (formOpen || !i.whenOpen)) })).filter(
+export const menuFor = (role: Role, known: Known) =>
+  GROUPS.map((g) => ({
+    ...g,
+    items: g.items
+      .filter((i) => i.roles.includes(role) && (!i.when || known[i.when]))
+      .map((i) => (i.when === 'billing' ? { ...i, label: known.billing! } : i)),
+  })).filter(
     (g) => g.items.length > 0,
   )

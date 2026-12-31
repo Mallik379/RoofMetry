@@ -106,6 +106,7 @@ test('what the company cannot switch on yet says why', async ({ page, account: _
   await page.getByRole('switch', { name: 'Customers pay first' }).check()
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('alert')).toContainText('Connect an account for payments first.')
+  await expect(page.getByRole('link', { name: 'Connect an account' })).toHaveAttribute('href', '/settings/billing')
   await page.getByRole('switch', { name: 'Customers pay first' }).uncheck()
   await page.getByRole('checkbox', { name: 'Roof', exact: true }).uncheck()
   await page.getByRole('button', { name: 'Save' }).click()
