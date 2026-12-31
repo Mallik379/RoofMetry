@@ -6,15 +6,18 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel
+from shapely.geometry import Polygon
 from sqlalchemy import func, select
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
+from app.address import quick_grid
 from app.audit import log as log_action
 from app.customer_requests import STATE, STATES, follow_url, with_state
 from app.deps import CurrentUser, Db
 from app.erasing import erase_request
 from app.errors import ApiError
+from app.grid import building_rings
 from app.models import Company, CustomerRequest, Project, Website
 from app.request_projects import give_to_customer, project_of
 from app.routes.address import Finder, not_stored
@@ -39,6 +42,8 @@ class RequestOut(BaseModel):
     address: str
     lon: float | None
     lat: float | None
+    # The building the customer pointed at, in pixels of the quick photo of the place.
+    outline: list[dict[str, float]]
     note: str
     file_name: str | None
     contact_name: str
@@ -64,6 +69,14 @@ class Start(BaseModel):
     without_payment: bool = False
 
 
+def _outline(row: CustomerRequest) -> list[dict[str, float]]:
+    if row.lon is None or row.lat is None:
+        return []
+    rings = building_rings(row.building, quick_grid(row.lon, row.lat))
+    largest = max(rings, key=lambda ring: Polygon(ring).area, default=[])
+    return [{"x": round(float(x), 1), "y": round(float(y), 1)} for x, y in largest]
+
+
 def _out(row: CustomerRequest, state: str, came_from: str | None) -> RequestOut:
     return RequestOut(
         id=row.id,
@@ -73,6 +86,7 @@ def _out(row: CustomerRequest, state: str, came_from: str | None) -> RequestOut:
         address=row.address,
         lon=row.lon,
         lat=row.lat,
+        outline=_outline(row),
         note=row.note,
         file_name=row.upload_name,
         contact_name=row.contact_name,

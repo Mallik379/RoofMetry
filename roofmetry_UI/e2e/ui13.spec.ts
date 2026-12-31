@@ -5,9 +5,9 @@ import { expect, makeProject, newAccount, signUp, test } from './test.ts'
 
 /** The table of UI-13, as far as the pages exist. A new page adds its item here too. */
 const TABLE = {
-  owner: ['New project', 'Projects', 'Team', 'Branding', 'Your account'],
-  manager: ['New project', 'Projects', 'Team', 'Branding', 'Your account'],
-  staff: ['New project', 'Projects', 'Your account'],
+  owner: ['New project', 'Projects', 'Requests', 'Team', 'Branding', 'Your account'],
+  manager: ['New project', 'Projects', 'Requests', 'Team', 'Branding', 'Your account'],
+  staff: ['New project', 'Projects', 'Requests', 'Your account'],
   customer: ['Your account'],
   partner: ['Your account'],
 }
@@ -55,7 +55,7 @@ test('the whole menu works with the keyboard', async ({ page, account: _ }) => {
   await expect(menu.getByRole('link', { name: 'Team' })).toBeVisible()
   await page.getByRole('link', { name: 'Skip to the content' }).focus()
   const order = [
-    ['link', 'New project'], ['link', 'Projects'], ['link', 'Team'],
+    ['link', 'New project'], ['link', 'Projects'], ['link', 'Requests'], ['link', 'Team'],
     ['link', 'Branding'],
     ['button', 'Fold the menu'], ['link', 'Your account'], ['button', 'Sign out'],
   ] as const

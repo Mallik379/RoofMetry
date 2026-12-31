@@ -13,6 +13,7 @@ import { PickBuildingsPage } from './pages/PickBuildingsPage.tsx'
 import { PrintPage } from './pages/PrintPage.tsx'
 import { ProjectPage } from './pages/ProjectPage.tsx'
 import { ProjectsPage } from './pages/ProjectsPage.tsx'
+import { RequestsPage } from './pages/RequestsPage.tsx'
 import { StatusPage } from './pages/StatusPage.tsx'
 import { TeamPage } from './pages/TeamPage.tsx'
 import { homeOf, MANAGERS, TEAM } from './roles.ts'
@@ -45,6 +46,8 @@ export function App() {
               <Route path="branding" element={<BrandingPage />} />
             </Route>
             <Route element={<RolesOnly roles={TEAM} />}>
+              <Route path="requests" element={<RequestsPage />} />
+              <Route path="requests/:id" element={<RequestsPage />} />
               <Route path="projects" element={<ProjectsPage />} />
               <Route path="projects/new" element={<NewProjectPage />} />
               <Route path="projects/new/building" element={<PickBuildingPage />} />

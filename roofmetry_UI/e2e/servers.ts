@@ -54,7 +54,7 @@ export function startBackend(port: number): Promise<Running> {
   })
 }
 
-/** The built UI, passing /api on to the given backend. */
+/** The built UI, passing /api and the request pages on to the given backend. */
 export async function startUi(apiPort: number): Promise<Running> {
   const port = await freePort()
   const server = await preview({
@@ -64,7 +64,7 @@ export async function startUi(apiPort: number): Promise<Running> {
       port,
       strictPort: true,
       host: '127.0.0.1',
-      proxy: { '/api': passOn(`http://127.0.0.1:${apiPort}`) },
+      proxy: { '/api': passOn(`http://127.0.0.1:${apiPort}`), '/r/': passOn(`http://127.0.0.1:${apiPort}`) },
     },
   })
   return { url: `http://127.0.0.1:${port}`, stop: () => server.close() }

@@ -733,7 +733,15 @@
 - Done when: every proposal can be ignored and the roof drawn by hand - yes. A scan without lines goes straight to setting the scale - yes. Both tested in the browser.
 - **Open:** tried with made-up drawings only, because no real plans are on this computer.
 
-### UI-21 to UI-30: not started
+### UI-21: Requests
+- `/requests` for the whole team, with filters and counts; `/requests/:id` (the link in the email) opens one beside the list. The menu shows how many are new. Code in `src/requests/`.
+- A request shows contact, note, file, price, a small aerial photo with the building the customer chose, and the link to Google Maps. A picture can be started as a photo or a drawing; a PDF or DXF is always a drawing.
+- When a colleague was faster, "Start measuring" opens their project. A request that waits for its payment can be started without it, and the page says so.
+- Added to API-25: `outline` of a request, in pixels of the quick photo.
+- `src/money.ts`, `src/components/Ask.tsx` and `CopyButton.tsx` are there for the next modules too.
+- Done when: starting a request opens the editor with nothing to type again - yes, tested for an address, a drawing and a photo.
+
+### UI-22 to UI-30: not started
 - Their routes exist now (API-23 to API-37).
 
 ## Open

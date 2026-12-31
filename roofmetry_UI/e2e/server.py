@@ -66,7 +66,7 @@ def serve(port: int, folder: Path) -> None:
 
     people(app)
     # Every test makes its own company, all from one address.
-    for limit in ("sign_ups", "place", "resets_here"):
+    for limit in ("sign_ups", "place", "resets_here", "requests_here", "looks", "photos"):
         getattr(app.state.guard, limit).limit = 100_000
     second_servers(app)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))

@@ -3195,3 +3195,147 @@ button.link {
   color: var(--ink-soft);
   cursor: default;
 }
+
+/* --- requests --- */
+
+.menu-item .count {
+  margin-left: auto;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.narrow .menu-item {
+  position: relative;
+}
+
+.narrow .menu-item .count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0 5px;
+  font-size: 12px;
+}
+
+.requests {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr);
+  gap: 40px;
+  align-items: start;
+  width: 100%;
+}
+
+.request-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.filters a {
+  padding: 8px 14px;
+  border: 1px solid #8a8d86;
+  border-radius: var(--radius);
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.filters a[aria-current] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.requests td:first-child a {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.requests tr.chosen td {
+  background: var(--grey);
+}
+
+.request-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  border-radius: var(--radius-big);
+  background: var(--grey);
+  overflow-wrap: anywhere;
+}
+
+.request-card .wide {
+  justify-content: center;
+}
+
+.place-photo {
+  margin: 0;
+  font-size: 14px;
+}
+
+.place-photo svg {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius);
+}
+
+.facts {
+  margin: 0;
+}
+
+.facts > div {
+  display: flex;
+  gap: 20px;
+  justify-content: space-between;
+  padding: 9px 0;
+  border-top: 1px solid #d5d6d1;
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.request-card blockquote {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.kind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.copy {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.copy input {
+  width: 100%;
+}
+
+@media (max-width: 1100px) {
+  .requests {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* What was chosen stands above the list, not far below it. */
+  .request-card {
+    order: -1;
+  }
+}

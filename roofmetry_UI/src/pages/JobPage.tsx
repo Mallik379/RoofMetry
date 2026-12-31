@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ApiError } from '../api/client.ts'
 import { deleteJob, getJob, makeJobReport, takeOut, type Job, type JobBuilding } from '../api/jobs.ts'
 import { reportAddress } from '../api/reports.ts'
 import { asApiError, useLoad } from '../api/useLoad.ts'
-import { Dialog } from '../components/Dialog.tsx'
+import { Ask } from '../components/Ask.tsx'
 import { FormError } from '../components/Field.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { ProblemPage } from '../components/ProblemPage.tsx'
@@ -185,42 +184,5 @@ function JobView({ job, reload }: { job: Job; reload: () => void }) {
         />
       )}
     </div>
-  )
-}
-
-function Ask({ title, words, yes, danger, act, onDone, onNo }: {
-  title: string
-  words: string
-  yes: string
-  danger: boolean
-  act: () => Promise<unknown>
-  onDone: () => void
-  onNo: () => void
-}) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  async function go() {
-    setBusy(true)
-    setError(null)
-    try {
-      await act()
-    } catch (caught) {
-      // Somebody else was faster: it is gone, as wanted.
-      if (!(caught instanceof ApiError && caught.status === 404)) {
-        setError(asApiError(caught).message)
-        return setBusy(false)
-      }
-    }
-    onDone()
-  }
-  return (
-    <Dialog title={title} onCancel={busy ? undefined : onNo}>
-      <p>{words}</p>
-      <FormError message={error} />
-      <div className="buttons">
-        <button type="button" className={danger ? 'button danger' : 'button dark'} disabled={busy} onClick={() => void go()}>{yes}</button>
-        <button type="button" className="button plain" disabled={busy} data-first-focus onClick={onNo}>Keep it</button>
-      </div>
-    </Dialog>
   )
 }

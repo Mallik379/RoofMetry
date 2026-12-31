@@ -11,7 +11,13 @@ export interface MenuItem {
 /** The table of UI-13. Each module adds its line here when its page exists, so that no
  * item leads nowhere. */
 const GROUPS: { name: string; items: MenuItem[] }[] = [
-  { name: 'Work', items: [{ to: '/projects', label: 'Projects', icon: 'projects', roles: TEAM }] },
+  {
+    name: 'Work',
+    items: [
+      { to: '/projects', label: 'Projects', icon: 'projects', roles: TEAM },
+      { to: '/requests', label: 'Requests', icon: 'mail', roles: TEAM },
+    ],
+  },
   {
     name: 'Company',
     items: [

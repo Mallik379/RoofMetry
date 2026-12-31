@@ -22,6 +22,8 @@ const KINDS: Record<string, { name: string; words: (e: Activity) => string }> = 
   measurement_confirmed: { name: 'Measurements confirmed', words: (e) => `confirmed ${e.target}` },
   project_deleted: { name: 'Projects deleted', words: (e) => `deleted ${e.target}` },
   group_deleted: { name: 'Jobs deleted', words: (e) => `deleted the job ${e.target}` },
+  request_started: { name: 'Requests started', words: () => 'started a request' },
+  request_erased: { name: 'Requests erased', words: () => 'erased a request' },
   report_made: {
     name: 'Reports made',
     words: (e) => `made report ${String(e.detail.version)} of ${e.target}`,

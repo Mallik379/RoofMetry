@@ -501,3 +501,15 @@ def test_the_email_has_the_name_of_the_company(team, visitor, db, engine):
     assert kim["Reply-To"] == "office@alder.example"
     office = next(m for m in sent if m["To"] == "office@alder.example")
     assert office["From"].addresses[0].display_name == get_settings().PRODUCT_NAME
+
+
+def test_the_outline_lies_on_the_quick_photo(team, visitor):
+    send(visitor)
+    [row] = team.get("/api/requests").json()["requests"]
+    near = team.get(f"/api/address/buildings?lon={LON}&lat={LAT}").json()["buildings"]
+    home = next(b for b in near if b["id"] == "home")["corners"]
+    assert len(row["outline"]) == len(home) == 4
+    for got, right in zip(row["outline"], home, strict=True):
+        assert got == pytest.approx(right, abs=0.1)
+    send(visitor, place=PLACE, building={"building_id": None, "x": 600, "y": 600})
+    assert team.get("/api/requests").json()["requests"][0]["outline"] == []

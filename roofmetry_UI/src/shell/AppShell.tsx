@@ -4,16 +4,18 @@ import { useAuth } from '../auth/AuthProvider.tsx'
 import type { Me } from '../auth/api.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
 import { TEAM } from '../roles.ts'
+import { useNewRequests } from '../requests/useNewRequests.ts'
 import { CompanyName } from './CompanyName.tsx'
 import { menuFor } from './menu.ts'
 import { useFold } from './useFold.ts'
 import { useLeave } from './useLeave.ts'
 
-function Item({ to, icon, children }: { to: string; icon: IconName; children: ReactNode }) {
+function Item({ to, icon, count, children }: { to: string; icon: IconName; count?: number | null; children: ReactNode }) {
   return (
     <NavLink to={to} className="menu-item">
       <Icon name={icon} />
       <span className="name">{children}</span>
+      {count ? <span className="count">{count}<span className="hidden"> new</span></span> : null}
     </NavLink>
   )
 }
@@ -22,6 +24,7 @@ function Shell({ me }: { me: Me }) {
   const { signOut } = useAuth()
   const { leave, problem } = useLeave()
   const { role } = me.user
+  const fresh = useNewRequests(TEAM.includes(role))
   const project = useMatch('/projects/:id')
   // Beside a photo the menu starts as a narrow bar with icons, so the photo keeps its room.
   const picking = useMatch('/projects/new/building') !== null
@@ -73,7 +76,7 @@ function Shell({ me }: { me: Me }) {
                   {group.name}
                 </p>
                 {group.items.map((item) => (
-                  <Item key={item.to} to={item.to} icon={item.icon}>
+                  <Item key={item.to} to={item.to} icon={item.icon} count={item.to === '/requests' ? fresh : null}>
                     {item.label}
                   </Item>
                 ))}
