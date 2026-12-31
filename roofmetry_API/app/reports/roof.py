@@ -6,7 +6,6 @@ called "not measured", never 0.
 
 import io
 import math
-import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -22,6 +21,7 @@ from shapely.geometry import Polygon
 from app.engine import Outline
 from app.engine.contract import Result
 from app.engine.edges import downhill
+from app.fonts import BOLD, NORMAL, plain
 from app.materials import MaterialSettings, materials
 from app.shape3d import corner_heights
 from app.site_checks import SiteCheck
@@ -34,7 +34,6 @@ WASTE = (0, 5, 10, 12, 15, 17, 20)
 SAME_BUILDING_M = 0.5  # roof parts closer together than this belong to one building
 SMALLEST_TEXT = 4.5
 
-NORMAL, BOLD = "Helvetica", "Helvetica-Bold"
 SOFT = HexColor("#595959")
 PALE = HexColor("#e9eef4")
 LINE = HexColor("#bfc7d1")
@@ -113,19 +112,6 @@ class OlderPhoto:
 
 
 # --- words and numbers ----------------------------------------------------------------
-
-
-def plain(text: str) -> str:
-    """The built-in PDF letters cover western European languages only."""
-    out = []
-    for letter in text.replace("\u2019", "'").replace("\u2013", "-"):
-        try:
-            letter.encode("cp1252")
-            out.append(letter)
-        except UnicodeEncodeError:
-            base = unicodedata.normalize("NFKD", letter).encode("cp1252", "ignore").decode("cp1252")
-            out.append(base or "?")
-    return "".join(out)
 
 
 def day(when: date) -> str:
@@ -353,8 +339,16 @@ class Pages:
         """A word in the widest place of each section, as large as fits."""
         for s in self.f.result.sections:
             words = words_of(s)
-            circle = maximum_inscribed_circle(self.shapes[s.id])
+            shape = self.shapes[s.id]
+            circle = maximum_inscribed_circle(shape)
             centre, rim = circle.coords[0], circle.coords[-1]
+            # A long section is equally wide in many places. Then its middle looks best.
+            middle, room = shape.centroid, 0.9 * math.dist(centre, rim)
+            if shape.contains(middle) and shape.exterior.distance(middle) >= room:
+                centre, rim = (
+                    middle.coords[0],
+                    shape.exterior.interpolate(shape.exterior.project(middle)).coords[0],
+                )
             radius = math.dist(at(centre), at(rim))
             size = max(5.0, min(12.0, 1.8 * radius / max(stringWidth(words, BOLD, 1), 0.1)))
             x, y = at(centre)
@@ -447,8 +441,9 @@ class Pages:
 
         y = HEIGHT - 246
         self.text(MARGIN, y, "Contents", 11, BOLD)
-        for i, name in enumerate(self.contents(), 1):
-            y -= 17
+        names = self.contents()
+        for i, name in enumerate(names, 1):
+            y -= min(17, 165 / len(names))  # the numbers below keep their place
             self.text(MARGIN, y, name, 10)
             self.text(232, y, f"Page {i}", 10, align="right")
         y = 158
@@ -576,7 +571,7 @@ class Pages:
             self.text(x + 34, row, words, 9.5, BOLD, style.colour, room=col - 40)
 
     def lengths(self, number: int) -> None:
-        self.start("LENGTHS", number)
+        self.start("LENGTHS DIAGRAM", number)
         at = self.place(MARGIN + 30, 112, WIDTH - 2 * MARGIN - 60, HEIGHT - 112 - 82)
         self.edges(at)
         left_out = 0
@@ -603,12 +598,16 @@ class Pages:
         unit = "feet and inches" if self.f.units == "ft" else "metres"
         words = f"Lengths along the slope, in {unit}."
         if left_out:
-            words += f" {left_out} short edges have no number here but are in the totals."
+            one = left_out == 1
+            words += (
+                f" {left_out} short edge{'' if one else 's'} {'has' if one else 'have'} no number "
+            )
+            words += f"here but {'is' if one else 'are'} in the totals."
         self.text(MARGIN, 42, words, 8, colour=SOFT)
         self.end()
 
     def pitch_page(self, number: int) -> None:
-        self.start("PITCHES", number)
+        self.start("PITCHES DIAGRAM", number)
         at = self.place(MARGIN + 180, 66, WIDTH - 2 * MARGIN - 210, HEIGHT - 66 - 80)
         self.edges(at)
         self.in_sections(at, lambda s: "?" if s.pitch12 is None else f"{whole_pitch(s.pitch12)}:12")
@@ -634,7 +633,7 @@ class Pages:
         self.end()
 
     def area_page(self, number: int) -> None:
-        self.start("AREAS", number)
+        self.start("AREA DIAGRAM", number)
         at = self.place(MARGIN + 30, 80, WIDTH - 2 * MARGIN - 60, HEIGHT - 80 - 80)
         self.edges(at)
         units = self.f.units
@@ -648,7 +647,7 @@ class Pages:
         self.end()
 
     def sides(self, number: int) -> None:
-        self.start("SIDE PHOTOS", number)
+        self.start("DRONE IMAGES", number)
         order = ("north", "south", "east", "west")
         views = {v.side: v for v in self.f.side_views}
         wide, high = (WIDTH - 2 * MARGIN - 24) / 2, 205
@@ -869,15 +868,15 @@ class Pages:
         """Every page after the cover, in order, with its name in the contents."""
         pages = [
             ("Report summary", self.summary_page),
-            ("3D diagram and waste", self.diagram_3d),
-            ("Lengths", self.lengths),
-            ("Pitches", self.pitch_page),
-            ("Areas", self.area_page),
+            ("3D diagram", self.diagram_3d),
+            ("Lengths diagram", self.lengths),
+            ("Pitches diagram", self.pitch_page),
+            ("Area diagram", self.area_page),
         ]
         if self.heights is not None:
             pages.append(("3D views", self.views))
         if self.has_sides:
-            pages.append(("Side photos", self.sides))
+            pages.append(("Drone images", self.sides))
         pages.append(("Materials", self.material_page))
         if self.f.older is not None:
             pages.append(("Older photo", self.older_page))

@@ -1,6 +1,7 @@
 """Reports: make the PDF of a confirmed roof, list the versions, download one."""
 
 import re
+import unicodedata
 import uuid
 from datetime import datetime
 from typing import Annotated, Literal
@@ -19,7 +20,6 @@ from app.grid import grid_for
 from app.making_reports import add_report, save_report
 from app.models import BuildingGroup, Location, Measurement, Project, Report
 from app.projects import get_project
-from app.reports.roof import plain
 from app.storage import LocalStorage
 from app.takeoffs import PRODUCTS
 
@@ -126,7 +126,7 @@ def report_file(of: Project | BuildingGroup, storage: LocalStorage, report: Repo
 
 
 def _file(of: Project | BuildingGroup, data: bytes, media_type: str, ending: str) -> Response:
-    name = plain(of.address or of.name).encode("ascii", "ignore").decode()
+    name = unicodedata.normalize("NFKD", of.address or of.name).encode("ascii", "ignore").decode()
     name = re.sub(r"[^A-Za-z0-9 ,.-]+", " ", name).strip(" .")[:100] or "Roof"
     return Response(
         data,

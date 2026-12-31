@@ -6,9 +6,9 @@ from dataclasses import dataclass, replace
 
 from reportlab.lib.colors import HexColor
 
+from app.fonts import BOLD, NORMAL
 from app.reports.roof import (
     AUTOMATIC,
-    BOLD,
     HEIGHT,
     MARGIN,
     PALE,
@@ -130,7 +130,7 @@ class GroupPages(Pages):
                 cells = ["" if at is None else str(pages + at + 1)]
                 cells += [area_number(row.area_m2, units), squares(row.area_m2), row.pitch]
                 cells += [total_length(v, units) for v in row.lengths]
-                font = BOLD if at is None else "Helvetica"
+                font = BOLD if at is None else NORMAL
                 for i, cell in enumerate(cells):
                     x = left + first + col * (i + 0.5)
                     self.text(x, y + 7, cell, 10, font, align="centre", room=col - 6)

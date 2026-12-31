@@ -16,6 +16,7 @@ from sqlalchemy import text
 from app.engine import Outline, measure
 from app.engine.edges import edge_keys
 from app.exports import Exported, as_csv, as_dxf, as_geojson, as_json
+from app.fonts import plain
 from app.grid import grid_for
 from app.main import create_app
 from app.materials import MaterialSettings, materials
@@ -26,7 +27,6 @@ from app.reports.roof import (
     SideView,
     buildings,
     by_pitch,
-    plain,
     roof_pdf,
     short_length,
     summary,
@@ -73,7 +73,8 @@ def facts(roof=GABLE, **more) -> ReportFacts:
 def test_the_pages_come_in_the_order_of_the_sample():
     data = roof_pdf(facts(customer="Dana Reed\n352-555-0100"))
     got = pages(data)
-    titles = ["ROOF REPORT", "REPORT SUMMARY", "3D DIAGRAM", "LENGTHS", "PITCHES", "AREAS"]
+    titles = ["ROOF REPORT", "REPORT SUMMARY", "3D DIAGRAM", "LENGTHS DIAGRAM"]
+    titles += ["PITCHES DIAGRAM", "AREA DIAGRAM"]
     titles += ["3D VIEWS", "MATERIALS", "HOW MEASURED"]
     assert len(got) == 9
     for page, title in zip(got, titles, strict=True):
@@ -147,7 +148,38 @@ def test_waste_lengths_and_letters():
     assert short_length(3.048, "ft") == "10'" and short_length(3.0, "ft") == "9' 10\""
     assert short_length(3.6575, "ft") == "12'"  # never 11' 12"
     assert short_length(3.0, "m") == "3.00"
-    assert plain("Łódź – Peña’s") == "?ódz - Peña's"
+
+
+def test_names_keep_their_letters():
+    names = "Łódź – Peña’s, Dvořák, Ağaoğlu, Παπαδόπουλος, Київ"
+    assert plain(names) == names
+    assert plain("Z\u0301\tA\u200b") == "Ź A"  # an accent of its own, a tab, a hidden sign
+    assert plain("屋根 Roof") == "?? Roof"  # not in the font: seen, not silently gone
+    f = facts(company="Dvořák Střechy", address="ul. Żółta 5, Łódź", customer="Παπαδόπουλος")
+    got = pages(roof_pdf(f))
+    assert "Παπαδόπουλος" in got[0] and all("ul. Żółta 5, Łódź" in p for p in got)
+    assert all("Dvořák Střechy" in p for p in got)
+
+
+def test_the_drone_page_has_all_four_sides():
+    views = [SideView(s, files.picture("JPEG")) for s in ("west", "north", "east", "south")]
+    got = pages(roof_pdf(facts(side_views=tuple(views))))
+    [page] = [p for p in got if "DRONE IMAGES" in p]
+    assert all(f"{s} SIDE" in page for s in ("NORTH", "SOUTH", "EAST", "WEST"))
+    assert "Drone images" in got[0]
+    assert not any("DRONE IMAGES" in p for p in pages(roof_pdf(facts())))
+
+
+def test_numbers_stand_in_the_middle_of_a_long_section():
+    page = pypdfium2.PdfDocument(io.BytesIO(roof_pdf(facts())))[5]
+    paths = [o.get_bounds() for o in page.get_objects() if o.type == 2]
+    words = page.get_textpage()
+    place = words.search("481").get_next()
+    left, _, right, _ = words.get_charbox(place[0])
+    # The roof is the only thing drawn between the head and the foot of the page.
+    lines = [b for b in paths if 70 < b[1] and b[3] < 520 and b[2] - b[0] > 200]
+    middle = (min(b[0] for b in lines) + max(b[2] for b in lines)) / 2
+    assert abs((left + right) / 2 - middle) < 15
 
 
 @pytest.mark.parametrize("roof", [HIP, WING])

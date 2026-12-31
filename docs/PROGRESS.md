@@ -693,6 +693,15 @@
 ### UI-18 to UI-30: not started
 - Their routes do not exist: UI-18 needs API-20 to 22, UI-19 API-23, UI-20 API-24, UI-21 API-25, UI-22 and 23 API-26 and 27, UI-24 API-28, UI-25 API-29 and 30, UI-26 API-31 to 33, UI-27 API-34, UI-28 API-35, UI-29 API-36, UI-30 API-37.
 
+### API-18 (third part): names of the sample, all letters, a look at every page
+
+- The drawing pages carry the names of the owner's sample: 3D DIAGRAM, LENGTHS DIAGRAM, PITCHES DIAGRAM, AREA DIAGRAM, DRONE IMAGES. The owner's list named LENGTHS DIAGRAM twice; the sample has PITCHES DIAGRAM there, so that is what we build.
+- DRONE IMAGES shows the side photos a person uploaded. Without photos the page is left out.
+- Every PDF (roof, products, buildings, receipts) now uses Liberation Sans (SIL Open Font License, `app/font_files`), as wide as the old letters. Polish, Czech, Turkish, Greek and Cyrillic names stay as they are. Signs outside the font, such as Chinese or Hindi, still become "?".
+- Numbers stand in the middle of long sections, and a cover with ten or more pages in its contents keeps its space.
+- Looked at: a simple made-up roof, a complicated made-up roof (two buildings, estimated borders, older photo, four side photos) and the confirmed real project. **Still open: the owner's own look, page by page.**
+- Seen on the real project: its confirmed borders do not lie well on the roof in the photo. That is the drawing, not the report.
+
 ## Open
 
 - Before the app goes on the internet: be the first to sign up there, because the first sign-up gets the default company. Behind a proxy, the server must be told to trust it (`uvicorn --forwarded-allow-ips`), or all visitors count as one address; the proxy must pass on the `Host`.

@@ -4,7 +4,8 @@ import math
 
 from reportlab.lib.colors import HexColor, white
 
-from app.reports.roof import BOLD, HEIGHT, MARGIN, PALE, SOFT, WIDTH, Pages, ReportFacts
+from app.fonts import BOLD, plain
+from app.reports.roof import HEIGHT, MARGIN, PALE, SOFT, WIDTH, Pages, ReportFacts
 from app.takeoffs import PRODUCTS
 from app.takeoffs.common import FT, SQFT, Line
 
@@ -32,11 +33,7 @@ class ProductPages(Pages):
     def __init__(self, facts: ReportFacts, product: str, result: dict) -> None:
         super().__init__(facts)
         self.product, self.title = product, PRODUCTS[product].title.upper()
-        self.c.setTitle(
-            f"{PRODUCTS[product].title} - {facts.address}".encode("cp1252", "replace").decode(
-                "cp1252"
-            )
-        )
+        self.c.setTitle(plain(f"{PRODUCTS[product].title} - {facts.address}"))
         self.lines = [Line.model_validate(x) for x in result.get("lines", [])]
         self.drawing, self.issues = result.get("drawing") or {}, result.get("issues") or []
         self.estimated = self.estimated or any(x.status == "estimated" for x in self.lines)

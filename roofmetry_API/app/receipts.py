@@ -10,8 +10,9 @@ from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen.canvas import Canvas
 from sqlalchemy.orm import Session
 
+from app.fonts import BOLD, NORMAL, plain
 from app.models import Payment, receipt_numbers
-from app.reports.roof import BOLD, NORMAL, SOFT, day, plain
+from app.reports.roof import SOFT, day
 
 # How many digits after the point. All others have two.
 NO_DECIMALS = {
