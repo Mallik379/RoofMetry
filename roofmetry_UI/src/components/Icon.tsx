@@ -12,6 +12,7 @@ const PATHS = {
   signOut: <path d="M10 4H5v16h5M10 12h10m-4-4 4 4-4 4" />,
   search: <path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13Zm5-1.500 4.500 4.500" />,
   trash: <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />,
+  branding: <path d="m6 16 10-11 3 3L9 18l-4 1zM4 22h16" />,
   upload: <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />,
   photo: <path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9h.01" />,
   drawing: <path d="M3 5h18v14H3zM3 5l5 7-5 7M21 5l-5 7 5 7M8 12h8" />,

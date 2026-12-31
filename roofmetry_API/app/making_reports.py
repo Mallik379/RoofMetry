@@ -6,6 +6,7 @@
 `add_report` does not commit; `save_report` does, and takes the file away when that fails."""
 
 import uuid
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
@@ -93,9 +94,14 @@ def facts_of(
 
 
 def add_report(
-    db: Session, storage: LocalStorage, project: Project, product: str
+    db: Session,
+    storage: LocalStorage,
+    project: Project,
+    product: str,
+    waste_pct: float | None = None,
 ) -> tuple[Report, Measurement]:
-    """The caller holds the project's lock and commits with `save_report`."""
+    """The caller holds the project's lock and commits with `save_report`. `waste_pct` is the
+    waste this report highlights; without it, the one the roof was confirmed with."""
     measured = confirmed_roof(db, project.id)
     takeoff = None
     if product != "roof":
@@ -116,6 +122,9 @@ def add_report(
     version = (last or 0) + 1
     try:
         facts = facts_of(db, storage, project, measured, version, now)
+        if waste_pct is not None:
+            outline = facts.outline.model_copy(update={"waste_pct": waste_pct})
+            facts = replace(facts, outline=outline)
         data = roof_pdf(facts) if takeoff is None else product_pdf(facts, product, takeoff.result)
     except FileNotFoundError:
         raise ApiError(

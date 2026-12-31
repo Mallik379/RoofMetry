@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { getReport, reportAddress, type Report } from '../api/reports.ts'
 import { useLoad } from '../api/useLoad.ts'
 import { Dialog } from '../components/Dialog.tsx'
+import { nameOfReport } from './reportWords.ts'
 
 /** The finished PDF, inside the page. */
 export function ReportPreview({ report, onClose }: { report: Report; onClose: () => void }) {
@@ -14,11 +15,11 @@ export function ReportPreview({ report, onClose }: { report: Report; onClose: ()
     return () => URL.revokeObjectURL(made)
   }, [data])
   return (
-    <Dialog title={`Report ${report.version}`} onCancel={onClose} wide>
+    <Dialog title={nameOfReport(report)} onCancel={onClose} wide>
       {error ? (
         <p role="alert">{error.message}</p>
       ) : address ? (
-        <iframe src={address} title={`Pages of report ${report.version}`} />
+        <iframe src={address} title={`Pages of ${nameOfReport(report).toLowerCase()}`} />
       ) : (
         <p role="status">Loading…</p>
       )}

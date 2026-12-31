@@ -24,7 +24,7 @@ test('a wrong file type shows the message of the server and keeps what was typed
   const file = page.locator('input[type=file]')
   await file.setInputFiles({ name: 'roof.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('hello') })
   await page.getByRole('button', { name: 'Create project' }).click()
-  await expect(page.getByRole('alert')).toContainText('not a PDF, PNG, JPEG, WebP or TIFF')
+  await expect(page.getByRole('alert')).toContainText('not a PDF, PNG, JPEG, WebP, TIFF or DXF')
   await expect(page.getByLabel('Name')).toHaveValue('Miller house')
   await expect(page.getByLabel('Address', { exact: false }).and(page.getByRole('textbox'))).toHaveValue('18 Alder Lane')
   await expect(page.getByLabel('Units')).toHaveValue('m')

@@ -25,6 +25,12 @@ const KINDS: Record<string, { name: string; words: (e: Activity) => string }> = 
     name: 'Reports made',
     words: (e) => `made report ${String(e.detail.version)} of ${e.target}`,
   },
+  exported: {
+    name: 'Files for other programs',
+    words: (e) => `exported ${e.target} as ${String(e.detail.kind).toUpperCase()}`,
+  },
+  company_changed: { name: 'Branding changes', words: () => 'changed the branding' },
+  logo_changed: { name: 'Logo changes', words: () => 'changed the logo' },
   password_changed: { name: 'Password changes', words: () => 'changed their password' },
   two_step_on: { name: 'Two-step sign-in on', words: () => 'switched two-step sign-in on' },
   two_step_off: { name: 'Two-step sign-in off', words: () => 'switched two-step sign-in off' },

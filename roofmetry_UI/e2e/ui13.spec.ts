@@ -5,8 +5,8 @@ import { expect, makeProject, newAccount, signUp, test } from './test.ts'
 
 /** The table of UI-13, as far as the pages exist. A new page adds its item here too. */
 const TABLE = {
-  owner: ['New project', 'Projects', 'Team', 'Your account'],
-  manager: ['New project', 'Projects', 'Team', 'Your account'],
+  owner: ['New project', 'Projects', 'Team', 'Branding', 'Your account'],
+  manager: ['New project', 'Projects', 'Team', 'Branding', 'Your account'],
   staff: ['New project', 'Projects', 'Your account'],
   customer: ['Your account'],
   partner: ['Your account'],
@@ -41,8 +41,10 @@ for (const [role, items] of Object.entries(TABLE)) {
     }
     // A page that is not theirs leads to their own first page, not to a refusal.
     if (!items.includes('Team')) {
-      await page.goto('/team')
-      await expect(page).toHaveURL(items.includes('Projects') ? /\/projects$/ : /\/account$/)
+      for (const theirs of ['/team', '/branding']) {
+        await page.goto(theirs)
+        await expect(page).toHaveURL(items.includes('Projects') ? /\/projects$/ : /\/account$/)
+      }
     }
   })
 }
@@ -54,13 +56,14 @@ test('the whole menu works with the keyboard', async ({ page, account: _ }) => {
   await page.getByRole('link', { name: 'Skip to the content' }).focus()
   const order = [
     ['link', 'New project'], ['link', 'Projects'], ['link', 'Team'],
+    ['link', 'Branding'],
     ['button', 'Fold the menu'], ['link', 'Your account'], ['button', 'Sign out'],
   ] as const
   for (const [kind, name] of order) {
     await page.keyboard.press('Tab')
     await expect(menu.getByRole(kind, { name, exact: true })).toBeFocused()
   }
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+Tab')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'Team', exact: true })).toBeVisible()
   await expect(menu.getByRole('link', { name: 'Team' })).toHaveAttribute('aria-current', 'page')

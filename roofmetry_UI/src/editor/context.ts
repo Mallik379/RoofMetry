@@ -12,9 +12,10 @@ export const STEP_NAMES: Record<StepId, string> = {
   pitch: 'Pitch',
   check: 'Check edges',
   results: 'Results',
+  report: 'Report',
 }
 
-export type StepId = 'photo' | 'scale' | 'draw' | 'pitch' | 'check' | 'results'
+export type StepId = 'photo' | 'scale' | 'draw' | 'pitch' | 'check' | 'results' | 'report'
 
 export interface Tool extends ToolEvents {
   cursor?: string

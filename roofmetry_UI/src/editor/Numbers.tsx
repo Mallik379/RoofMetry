@@ -11,7 +11,14 @@ export function LineSample({ type }: { type: EdgeType }) {
   )
 }
 
-export function LengthsTable({ result, units }: { result: Result; units: Units }) {
+interface LengthsProps {
+  result: Result
+  units: Units
+  /** Enters a value from the site for all edges of this type. */
+  onCheck?: (type: EdgeType) => void
+}
+
+export function LengthsTable({ result, units, onCheck }: LengthsProps) {
   const rows = EDGE_TYPES.flatMap((type) => {
     const total = result.totals.lengths[type]
     return total && total.count > 0 ? [{ type, ...total }] : []
@@ -30,6 +37,16 @@ export function LengthsTable({ result, units }: { result: Result; units: Units }
           <tr key={r.type}>
             <th scope="row">
               <LineSample type={r.type} /> {TYPE_NAMES[r.type]}
+              {onCheck && (
+                <button
+                  type="button"
+                  className="link"
+                  aria-label={`Checked on site: ${TYPE_NAMES[r.type].toLowerCase()}`}
+                  onClick={() => onCheck(r.type)}
+                >
+                  Checked on site
+                </button>
+              )}
             </th>
             <td className="strong">{formatLength(r.length_m, units)}</td>
             <td className="soft">

@@ -2417,3 +2417,253 @@ button.link {
     display: block;
   }
 }
+
+/* --- branding --- */
+
+.branding > .form {
+  max-width: 560px;
+}
+
+.branding fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.branding fieldset.materials {
+  padding-top: var(--space-4);
+  border-top: 1px solid #d5d6d1;
+}
+
+.materials .waste input {
+  width: 96px;
+}
+
+.materials .unit {
+  width: 60px;
+}
+
+.button.off:has(input:disabled) {
+  cursor: default;
+}
+
+.colours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  margin-bottom: 12px;
+}
+
+.colours .field {
+  width: 150px;
+}
+
+.colour {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.colour[aria-pressed='true'] {
+  border: 3px solid var(--paper);
+  outline: 3px solid var(--ink);
+}
+
+.colour:focus-visible {
+  outline: 3px solid var(--focus);
+}
+
+.cover-preview {
+  position: sticky;
+  top: var(--space-4);
+  align-self: start;
+  margin: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-big);
+  background: var(--grey);
+}
+
+.cover-preview figcaption {
+  margin-bottom: 14px;
+  font-weight: 600;
+}
+
+/* A sheet of A4 on its side. Its letters grow with it. */
+.cover {
+  container-type: inline-size;
+  aspect-ratio: 842 / 595;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 1px 8px rgb(0 0 0 / 20%);
+}
+
+.cover > * {
+  margin: 0 4.3cqw;
+  font-size: 1.8cqw;
+  line-height: 1.35;
+}
+
+.cover-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 4cqw;
+  height: 17cqw;
+  padding-top: 4cqw;
+}
+
+.cover-company {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 45cqw;
+  text-align: right;
+}
+
+.cover-company strong {
+  font-size: 2.85cqw;
+}
+
+.cover-company span,
+.cover-company strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.cover-company span {
+  color: var(--ink-soft);
+  font-size: 1.5cqw;
+}
+
+.cover-company img {
+  max-width: 30.8cqw;
+  max-height: 9.5cqw;
+}
+
+.cover > .cover-title {
+  width: 57cqw;
+  margin: 1cqw 0 2cqw;
+  padding: 1.2cqw 4.3cqw;
+  font-size: 3.9cqw;
+  font-weight: 700;
+}
+
+.cover-body {
+  display: flex;
+  gap: 4cqw;
+  align-items: flex-end;
+}
+
+.cover-body dl {
+  flex: 1;
+  margin: 0;
+}
+
+.cover-body dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.cover-body dt {
+  color: var(--ink-soft);
+}
+
+.cover-body dd {
+  margin: 0;
+  font-size: 2cqw;
+  font-weight: 700;
+}
+
+.cover-body svg {
+  width: 58cqw;
+  border: 0.4cqw solid;
+  border-radius: 1.7cqw;
+}
+
+.cover > .cover-address {
+  margin-top: 1cqw;
+  padding-left: 33.4cqw;
+  font-weight: 700;
+}
+
+/* --- report tab and values from the site --- */
+
+.in-report {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.in-report legend {
+  padding: 0 0 8px;
+  font-weight: 600;
+}
+
+.in-report label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.in-report input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--ink);
+}
+
+.numbers button.link {
+  display: block;
+  font-size: 14px;
+}
+
+.checks th + th,
+.checks td {
+  padding-left: 8px;
+  white-space: nowrap;
+}
+
+.checks,
+.checks thead th {
+  font-size: 14px;
+}
+
+.checks small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.checks .badge {
+  padding: 3px 6px;
+  font-size: 13px;
+}
+
+.advice.yellow {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--yellow);
+}
+
+.with-unit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px;
+  gap: 12px;
+  align-items: start;
+}
+
+/* A narrow panel: the text first, then its buttons. */
+.panel .versions li:has(.buttons) {
+  flex-direction: column;
+  gap: 8px;
+}

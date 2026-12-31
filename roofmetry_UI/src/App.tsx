@@ -3,6 +3,7 @@ import { RolesOnly, SignedInOnly, SignInPage, SignUpPage } from './auth/AuthPage
 import { AuthProvider, useAuth } from './auth/AuthProvider.tsx'
 import { ForgotPasswordPage, InvitePage, NewPasswordPage } from './auth/LinkPages.tsx'
 import { AccountPage } from './pages/AccountPage.tsx'
+import { BrandingPage } from './pages/BrandingPage.tsx'
 import { ChoosePagePage } from './pages/ChoosePagePage.tsx'
 import { NewProjectPage } from './pages/NewProjectPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
@@ -39,6 +40,7 @@ export function App() {
             <Route path="account" element={<AccountPage />} />
             <Route element={<RolesOnly roles={MANAGERS} />}>
               <Route path="team" element={<TeamPage />} />
+              <Route path="branding" element={<BrandingPage />} />
             </Route>
             <Route element={<RolesOnly roles={TEAM} />}>
               <Route path="projects" element={<ProjectsPage />} />

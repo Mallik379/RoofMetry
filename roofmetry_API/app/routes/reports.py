@@ -18,7 +18,16 @@ from app.errors import ApiError
 from app.exports import Exported, as_csv, as_dxf, as_geojson, as_json
 from app.grid import grid_for
 from app.making_reports import add_report, save_report
-from app.models import BuildingGroup, Location, Measurement, Project, Report
+from app.models import (
+    BuildingGroup,
+    CheckedValue,
+    Location,
+    Measurement,
+    Project,
+    Report,
+    Takeoff,
+)
+from app.product_takeoffs import newest_roof
 from app.projects import get_project
 from app.storage import LocalStorage
 from app.takeoffs import PRODUCTS
@@ -33,6 +42,8 @@ class ReportRequest(BaseModel):
     product: Literal["roof", "gutter", "fascia", "siding", "commercial"] = "roof"
     # Who it is for: name, phone, email. Left out keeps what was given before.
     customer: str | None = Field(default=None, max_length=200)
+    # The waste to highlight. Left out: the one the roof was confirmed with.
+    waste_pct: float | None = Field(default=None, ge=0, le=100, allow_inf_nan=False)
 
 
 class ReportOut(BaseModel):
@@ -42,14 +53,61 @@ class ReportOut(BaseModel):
     measurement_version: int
     size_bytes: int
     created_at: datetime
+    # Why there is this version: the first one, another confirmed roof, values from the site
+    # since the version before, or only made again.
+    reason: Literal["first", "roof", "site", "again"]
 
 
 class ReportList(BaseModel):
     customer: str
     reports: list[ReportOut]
+    # What a report can be made of now: the roof, and the products calculated from it.
+    products: list[str]
+    # A value from the site is newer than the newest roof report.
+    new_site_values: bool
 
 
-def _out(report: Report, measurement_version: int) -> ReportOut:
+Made = tuple[Report, int]  # with the version of the roof it shows
+
+
+def _with_reasons(made: list[Made], checked: list[datetime]) -> list[ReportOut]:
+    """In the order given: newest first."""
+    out = []
+    for i, (report, roof) in enumerate(made):
+        before = next((m for m in made[i + 1 :] if m[0].product == report.product), None)
+        if before is None:
+            reason = "first"
+        elif before[1] != roof:
+            reason = "roof"
+        elif any(before[0].created_at < when <= report.created_at for when in checked):
+            reason = "site"
+        else:
+            reason = "again"
+        out.append(_out(report, roof, reason))
+    return out
+
+
+def _made(db: Db, project_id: uuid.UUID) -> list[Made]:
+    rows = db.execute(
+        select(Report, Measurement.version)
+        .join(Measurement, Measurement.id == Report.measurement_id)
+        .where(Report.project_id == project_id)
+        .order_by(Report.created_at.desc(), Report.version.desc())
+    ).all()
+    return [(report, version) for report, version in rows]
+
+
+def _checked(db: Db, project_id: uuid.UUID) -> list[datetime]:
+    return list(
+        db.execute(
+            select(CheckedValue.created_at)
+            .join(Measurement, Measurement.id == CheckedValue.measurement_id)
+            .where(Measurement.project_id == project_id)
+        ).scalars()
+    )
+
+
+def _out(report: Report, measurement_version: int, reason: str) -> ReportOut:
     return ReportOut(
         id=report.id,
         product=report.product,
@@ -57,6 +115,7 @@ def _out(report: Report, measurement_version: int) -> ReportOut:
         measurement_version=measurement_version,
         size_bytes=report.size_bytes,
         created_at=report.created_at,
+        reason=reason,
     )
 
 
@@ -73,7 +132,7 @@ def make_report(
     project = get_project(db, company_id, project_id, for_update=True)
     if body.customer is not None:
         project.customer_name = body.customer.strip()
-    report, measured = add_report(db, storage, project, body.product)
+    report, _ = add_report(db, storage, project, body.product, body.waste_pct)
     log_action(
         db,
         user,
@@ -84,19 +143,24 @@ def make_report(
         version=report.version,
     )
     save_report(db, storage, report)
-    return _out(report, measured.version)
+    listed = _with_reasons(_made(db, project.id), _checked(db, project.id))
+    return next(r for r in listed if r.id == report.id)
 
 
 @router.get("/projects/{project_id}/reports", summary="Reports of a project, newest first")
 def list_reports(project_id: uuid.UUID, db: Db, company_id: CompanyId) -> ReportList:
     project = get_project(db, company_id, project_id)
-    rows = db.execute(
-        select(Report, Measurement.version)
-        .join(Measurement, Measurement.id == Report.measurement_id)
-        .where(Report.project_id == project.id)
-        .order_by(Report.created_at.desc(), Report.version.desc())
-    ).all()
-    return ReportList(customer=project.customer_name, reports=[_out(r, v) for r, v in rows])
+    made, checked = _made(db, project.id), _checked(db, project.id)
+    roof = newest_roof(db, project.id)
+    question = select(Takeoff.product).where(Takeoff.measurement_id == roof.id) if roof else None
+    ready = set(db.execute(question).scalars()) if roof else set()
+    newest = next((r for r, _ in made if r.product == "roof"), None)
+    return ReportList(
+        customer=project.customer_name,
+        reports=_with_reasons(made, checked),
+        products=["roof", *(p for p in PRODUCTS if p in ready)] if roof else [],
+        new_site_values=newest is not None and any(w > newest.created_at for w in checked),
+    )
 
 
 @router.get("/reports/{report_id}/download", summary="The PDF file")

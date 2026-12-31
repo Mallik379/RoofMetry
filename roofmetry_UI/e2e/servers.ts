@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { createServer as createNetServer } from 'node:net'
 import path from 'node:path'
 import { preview } from 'vite'
+import { passOn } from '../proxy.ts'
 
 const root = path.resolve(import.meta.dirname, '..')
 const python = path.resolve(
@@ -63,7 +64,7 @@ export async function startUi(apiPort: number): Promise<Running> {
       port,
       strictPort: true,
       host: '127.0.0.1',
-      proxy: { '/api': { target: `http://127.0.0.1:${apiPort}` } },
+      proxy: { '/api': passOn(`http://127.0.0.1:${apiPort}`) },
     },
   })
   return { url: `http://127.0.0.1:${port}`, stop: () => server.close() }

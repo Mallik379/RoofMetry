@@ -685,22 +685,23 @@
 - **Different from the picture:** no list of devices, because the server does not keep or list them (sign out everywhere works); no "Your name" when joining.
 - Done when: browser tests for signing in with a code, with a recovery code and after a password reset - yes.
 
-### UI-16 and UI-17: only the parts that have a backend
-- Report: a preview of the PDF, which version of the roof each report is from, and a link to what is still missing before confirming. After a correction it says the last report is out of date and offers a new one (that was there already).
-- Side photos: drop a photo on its side, and the day it was taken.
-- **Not finished.** UI-16 needs API-17 (logo, colour, contact line, material settings) and the rest of API-18 (choice of products, CSV, JSON, GeoJSON, DXF, the reason of a version). UI-17 needs "values checked on site" from API-19, so its "Done when" (feet and inches) is open.
+### UI-16: Branding and report
+- **Branding** (`/branding`, owners and managers): name, contact line, logo, colour and material settings, with the cover of the next report beside them. It follows while typing. The preview copies the layout of `cover` in `app/reports/roof.py` with a made-up roof; change both together. The logo is saved at once, the rest with Save.
+- A colour too light for white text gives a warning. The PDF already uses black letters on very light colours, and the page says so.
+- **Report** is its own tab after Results: which products, the waste to highlight, who it is for, side photos, preview, all versions with date and reason, and CSV, JSON, GeoJSON (projects from an address) and DXF. Before the roof is confirmed it lists what is missing, with links.
+- New in the backend: `waste_pct` in `POST .../reports` (only for that PDF; the measurement stays), and in the list `reason` for each version, `products` that can be printed now, and `new_site_values`.
+- Each product is a PDF of its own. The checkboxes of the picture for single pages (3D views, materials, older photo) are not there: the PDF always has every page it has facts for. Products beside the roof appear once they are calculated (UI-18).
+- **Open:** the list of materials beside the report as in the picture (it is in the PDF), "Share with customer" (UI-24), and the company's logo in the left menu.
+- Done when: after a correction the tab says that the last report is out of date, and offers a new one - yes. It also does so after new values from the site.
+
+### UI-17: Side photos and values checked on site
+- Side photos are in the Report tab: drop, preview and the day it was taken.
+- In Results, a confirmed roof has "Checked on site" at the area and at each kind of edge; single borders, pitches and sections are in the list of the form. Lengths in feet and inches or metres, areas in sq ft, squares or square metres. A note of at least 5 letters is needed, because the backend asks for it.
+- Both numbers and their difference stand side by side. A border more than 2% away shows "Your site value is 1 ft 2 in longer. Correct this border?", with a button that zooms to it. The drawing is not changed.
+- Done when: feet and inches such as 32' 6" can be entered, and a wrong entry explains the expected form - yes.
 
 ### UI-18 to UI-30: not started
-- Their routes do not exist: UI-18 needs API-20 to 22, UI-19 API-23, UI-20 API-24, UI-21 API-25, UI-22 and 23 API-26 and 27, UI-24 API-28, UI-25 API-29 and 30, UI-26 API-31 to 33, UI-27 API-34, UI-28 API-35, UI-29 API-36, UI-30 API-37.
-
-### API-18 (third part): names of the sample, all letters, a look at every page
-
-- The drawing pages carry the names of the owner's sample: 3D DIAGRAM, LENGTHS DIAGRAM, PITCHES DIAGRAM, AREA DIAGRAM, DRONE IMAGES. The owner's list named LENGTHS DIAGRAM twice; the sample has PITCHES DIAGRAM there, so that is what we build.
-- DRONE IMAGES shows the side photos a person uploaded. Without photos the page is left out.
-- Every PDF (roof, products, buildings, receipts) now uses Liberation Sans (SIL Open Font License, `app/font_files`), as wide as the old letters. Polish, Czech, Turkish, Greek and Cyrillic names stay as they are. Signs outside the font, such as Chinese or Hindi, still become "?".
-- Numbers stand in the middle of long sections, and a cover with ten or more pages in its contents keeps its space.
-- Looked at: a simple made-up roof, a complicated made-up roof (two buildings, estimated borders, older photo, four side photos) and the confirmed real project. **Still open: the owner's own look, page by page.**
-- Seen on the real project: its confirmed borders do not lie well on the roof in the photo. That is the drawing, not the report.
+- Their routes exist now (API-20 to API-37).
 
 ## Open
 

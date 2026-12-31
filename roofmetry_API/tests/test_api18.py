@@ -230,7 +230,12 @@ def test_no_report_without_a_confirmed_roof(ann):
     root = f"/api/projects/{drawn_project(ann)}"
     refused = ann.post(f"{root}/reports", json={})
     assert (refused.status_code, refused.json()["code"]) == (409, "not_confirmed")
-    assert ann.get(f"{root}/reports").json() == {"customer": "", "reports": []}
+    assert ann.get(f"{root}/reports").json() == {
+        "customer": "",
+        "reports": [],
+        "products": [],
+        "new_site_values": False,
+    }
 
 
 def test_versions_download_and_a_changed_roof(ann, app):
@@ -443,3 +448,30 @@ def test_export_only_what_is_confirmed(ann):
     refused = ann.get(f"{root}/export/geojson")
     assert (refused.status_code, refused.json()["code"]) == (409, "no_place")
     assert ann.get(f"{root}/export/exe").status_code == 422
+
+
+def test_each_version_says_why_it_was_made_and_highlights_its_waste(ann):
+    root = f"/api/projects/{drawn_project(ann)}"
+    ann.post(f"{root}/confirm", json={"revision": 1})
+    made = [ann.post(f"{root}/reports", json={"waste_pct": 13}).json()]
+    made.append(ann.post(f"{root}/reports", json={}).json())
+    check = {"key": "edge:c1|c2", "value": 11, "unit": "m", "note": "Tape, twice"}
+    assert ann.get(f"{root}/reports").json()["new_site_values"] is False
+    assert ann.post(f"{root}/checked-values", json=check).status_code == 201
+    assert ann.get(f"{root}/reports").json()["new_site_values"] is True
+    made.append(ann.post(f"{root}/reports", json={}).json())
+    ann.put(f"{root}/outline", json={"revision": 1, "outline": seen(pitch12=8)})
+    ann.post(f"{root}/confirm", json={"revision": 2})
+    assert ann.put(f"{root}/takeoffs/gutter", json={}).status_code == 200
+    made.append(ann.post(f"{root}/reports", json={}).json())
+    made.append(ann.post(f"{root}/reports", json={"product": "gutter"}).json())
+    assert [m["reason"] for m in made] == ["first", "again", "site", "roof", "first"]
+    listed = ann.get(f"{root}/reports").json()
+    assert listed["reports"] == made[::-1] and listed["new_site_values"] is False
+    assert listed["products"] == ["roof", "gutter"]
+
+    first = pages(ann.get(f"/api/reports/{made[0]['id']}/download").content)
+    second = pages(ann.get(f"/api/reports/{made[1]['id']}/download").content)
+    assert any("13%" in p for p in first) and not any("13%" in p for p in second)
+    for wrong in (-1, 101):
+        assert ann.post(f"{root}/reports", json={"waste_pct": wrong}).status_code == 422

@@ -13,6 +13,7 @@ import { edgesOf } from './outline.ts'
 import { PhotoQuality } from './PhotoQuality.tsx'
 import { PhotoStep } from './PhotoStep.tsx'
 import { PitchStep } from './PitchStep.tsx'
+import { ReportStep } from './ReportStep.tsx'
 import { ResultsStep } from './ResultsStep.tsx'
 import { SaveLine } from './SaveLine.tsx'
 import { ScaleStep } from './ScaleStep.tsx'
@@ -27,10 +28,12 @@ const STEPS: { id: StepId; Panel: () => React.ReactNode }[] = [
   { id: 'pitch', Panel: PitchStep },
   { id: 'check', Panel: CheckStep },
   { id: 'results', Panel: ResultsStep },
+  { id: 'report', Panel: ReportStep },
 ]
 
 function isDone(step: StepId, { outline, result, status, save }: StoreState, hasPhoto: boolean): boolean {
   if (step === 'photo') return hasPhoto
+  if (step === 'report') return false // there can always be another one
   if (step === 'results') return status === 'confirmed' && save === 'saved'
   if (step === 'scale') return outline.references.length >= 2
   const drawn = outline.sections.length > 0
@@ -62,7 +65,9 @@ export function Editor({ project: loaded }: { project: ProjectDetail }) {
   const [magnify, setMagnify] = useState<Point | null>(null)
   const [tool, setTool] = useState<Tool | null>(null)
   const [query, setQuery] = useSearchParams()
-  const [first] = useState<StepId>(listed.find((s) => !isDone(s.id, state, hasPhoto))?.id ?? STEPS.at(-1)!.id)
+  const [first] = useState<StepId>(
+    listed.find((s) => s.id !== 'report' && !isDone(s.id, state, hasPhoto))?.id ?? 'results',
+  )
   const wanted = query.get('step')
   const allowed = STEPS.filter((s) => (hasPhoto ? onMap || s.id !== 'photo' : s.id === 'photo'))
   const step = allowed.find((s) => s.id === wanted) ?? allowed.find((s) => s.id === first) ?? allowed[0]!

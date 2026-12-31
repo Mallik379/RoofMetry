@@ -186,6 +186,12 @@ export class EditorStore {
     this.saveIn(wait)
   }
 
+  /** A value from the site changes the warnings, not the drawing. When the drawing was changed
+   * in the meantime, the answer to its own save has the newer result. */
+  showResult(result: Result): void {
+    if (this.current.save === 'saved' && !this.unsaved) this.set({ result })
+  }
+
   /** Shows a version from the server. Steps before it cannot be undone. */
   replace(version: Version): void {
     clearTimeout(this.timer)

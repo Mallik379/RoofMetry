@@ -1,18 +1,17 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { confirmMeasurement, listMeasurements } from '../api/measurements.ts'
 import { asApiError, useLoad } from '../api/useLoad.ts'
 import { Icon } from '../components/Icon.tsx'
 import { formatChange } from '../dates.ts'
 import { formatArea, formatSquares } from '../units.ts'
-import { STEP_NAMES, useEditor, useTool } from './context.ts'
-import { placeOfIssue, readWaste, stepOf, textOf, whyMissing } from './issues.ts'
+import { useEditor, useTool } from './context.ts'
+import { IssueList } from './IssueList.tsx'
+import { readWaste, whyMissing } from './issues.ts'
 import { BigArea, EstimatedNote, LengthsTable } from './Numbers.tsx'
-import { Reports } from './Reports.tsx'
-import { edgesOf } from './outline.ts'
-import { Arrow, SectionLetter, SectionShape, TypedEdges } from './RoofLines.tsx'
+import { SiteChecks } from './SiteChecks.tsx'
 import type { Issue } from './types.ts'
+import { WholeRoof } from './WholeRoof.tsx'
 
 function Missing({ why }: { why: string }) {
   return (
@@ -53,16 +52,15 @@ function WasteInput({ value, onChange }: { value: number; onChange: (pct: number
 }
 
 export function ResultsStep() {
-  const { project, store, state, viewer, layer, goTo } = useEditor()
+  const { project, store, state, goTo } = useEditor()
   const { outline, result, save } = state
   const units = project.display_units
   const navigate = useNavigate()
   const history = useLoad(useCallback((s: AbortSignal) => listMeasurements(project.id, s), [project.id]))
-  const [chosen, setChosen] = useState<Issue | null>(null)
+  const [chosen, setChosen] = useState<{ edge: string | null; section: string | null }>({ edge: null, section: null })
+  const [adding, setAdding] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const leftToDo = useRef<HTMLHeadingElement>(null)
-  const edges = useMemo(() => edgesOf(outline), [outline])
   useTool({ cursor: 'default' })
 
   const current = save === 'saved'
@@ -71,15 +69,11 @@ export function ResultsStep() {
   const totals = result?.totals
   const issues = result?.issues ?? []
   const blockers = issues.filter((i) => i.level === 'blocker')
-  const warnings = issues.filter((i) => i.level === 'warning')
+  const warnings = issues.filter((i) => i.level === 'warning' && !(i.code === 'site_check_differs' && latest))
+  const look = (i: Issue) => setChosen({ edge: i.edge_key, section: i.section_id })
+  const check = confirmed ? setAdding : undefined
   const whyArea = whyMissing(totals?.area_m2, true, outline, result)
   const whyPlan = whyMissing(totals?.plan_area_m2, false, outline, result)
-
-  function look(issue: Issue) {
-    setChosen(issue)
-    const place = placeOfIssue(issue, outline)
-    if (place.length > 0) viewer.show(place)
-  }
 
   async function confirm() {
     setBusy(true)
@@ -106,50 +100,9 @@ export function ResultsStep() {
     void navigate(`/projects/${project.id}/print`)
   }
 
-  const list = (items: Issue[]) => (
-    <ul className="issues">
-      {items.map((issue, i) => {
-        const step = stepOf(issue)
-        const place = placeOfIssue(issue, outline).length > 0
-        const text = textOf(issue, outline, result)
-        return (
-          <li key={`${issue.code} ${issue.section_id} ${issue.edge_key} ${i}`} className={issue.level}>
-            {place ? (
-              <button type="button" title="Show it on the image" onClick={() => look(issue)}>
-                {text}
-              </button>
-            ) : (
-              <span>{text}</span>
-            )}
-            {step && (
-              <button type="button" className="go" onClick={() => goTo(step)}>
-                Go to {STEP_NAMES[step]}
-              </button>
-            )}
-          </li>
-        )
-      })}
-    </ul>
-  )
-
   return (
     <>
-      {layer &&
-        createPortal(
-          <>
-            {outline.sections.map((s) => (
-              <SectionShape key={s.id} viewer={viewer} outline={outline} section={s} selected={chosen?.section_id === s.id} />
-            ))}
-            <TypedEdges viewer={viewer} outline={outline} edges={edges} result={result} units={units} chosen={chosen?.edge_key} />
-            {outline.sections.map((s) => (
-              <g key={s.id}>
-                <Arrow viewer={viewer} outline={outline} section={s} />
-                <SectionLetter viewer={viewer} outline={outline} section={s} />
-              </g>
-            ))}
-          </>,
-          layer,
-        )}
+      <WholeRoof edge={chosen.edge} section={chosen.section} />
       {confirmed && latest && (
         <div className="advice good" role="status">
           <Icon name="check" size={20} />
@@ -171,6 +124,16 @@ export function ResultsStep() {
         )}
         <h2 className="small">Roof area</h2>
         {whyArea ? <p className="stacked"><Missing why={whyArea} /></p> : <BigArea m2={totals!.area_m2!} units={units} />}
+        {check && (
+          <button
+            type="button"
+            className="link"
+            aria-label="Checked on site: roof area"
+            onClick={() => check('total_area')}
+          >
+            Checked on site
+          </button>
+        )}
         {!current && <p className="soft">Calculating…</p>}
         <dl className="figures">
           <div>
@@ -195,23 +158,21 @@ export function ResultsStep() {
       />
       {blockers.length > 0 && (
         <section>
-          <h3 ref={leftToDo} tabIndex={-1}>
-            Left to do
-          </h3>
-          {list(blockers)}
+          <h3>Left to do</h3>
+          <IssueList issues={blockers} onLook={look} />
         </section>
       )}
       {warnings.length > 0 && (
         <section>
           <h3>Please check</h3>
-          {list(warnings)}
+          <IssueList issues={warnings} onLook={look} />
         </section>
       )}
       {result && result.edges.length > 0 && (
         <section>
           <h3>Edge lengths</h3>
           {Object.values(totals!.lengths).some((t) => t.count > 0) ? (
-            <LengthsTable result={result} units={units} />
+            <LengthsTable result={result} units={units} onCheck={check && ((type) => check(`total:${type}`))} />
           ) : (
             <p className="stacked">
               <Missing why="Edges get their type once pitch and direction are set." />
@@ -264,13 +225,17 @@ export function ResultsStep() {
             : 'You can confirm once everything under “Left to do” is settled.'}
         </p>
       )}
-      <Reports
-        projectId={project.id}
-        latest={latest?.version ?? null}
-        confirmed={confirmed}
-        open={blockers.length}
-        onShowOpen={() => leftToDo.current?.focus()}
-      />
+      {latest && (
+        <SiteChecks
+          confirmed={confirmed}
+          adding={adding}
+          onAdd={setAdding}
+          onLook={(edge) => setChosen({ edge, section: null })}
+        />
+      )}
+      <button type="button" className="button plain wide" onClick={() => goTo('report')}>
+        Go to the report
+      </button>
       {history.error && (
         <p className="advice" role="alert">
           The history could not be loaded.{' '}
