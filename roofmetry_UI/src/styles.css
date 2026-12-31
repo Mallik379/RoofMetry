@@ -3865,3 +3865,63 @@ button.link {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* --- second look --- */
+
+.second-look {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.doubts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doubts li {
+  padding: 14px 16px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+}
+
+.doubts h4,
+.doubts p {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.doubt-number {
+  display: inline-block;
+  min-width: 26px;
+  border-radius: 13px;
+  background: var(--yellow);
+  line-height: 26px;
+  text-align: center;
+}
+
+.doubt circle {
+  fill: var(--yellow);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.doubt text {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.line.suggested {
+  pointer-events: none;
+}
+
+.line.suggested .line-top {
+  stroke: var(--ink);
+  stroke-dasharray: 7 6;
+}

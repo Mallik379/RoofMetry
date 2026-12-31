@@ -56,6 +56,10 @@ const KINDS: Record<string, { name: string; words: (e: Activity) => string }> = 
   company_closing: { name: 'Closing the company', words: () => 'closed the company' },
   company_kept: { name: 'Keeping the company', words: () => 'kept the company' },
   request_erased: { name: 'Requests erased', words: () => 'erased a request' },
+  second_look_asked: {
+    name: 'Second looks',
+    words: (e) => `asked ${String(e.detail.service)} for a second look at ${e.target}`,
+  },
   report_made: {
     name: 'Reports made',
     words: (e) => `made report ${String(e.detail.version)} of ${e.target}`,

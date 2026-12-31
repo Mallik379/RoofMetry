@@ -793,7 +793,14 @@
 - Done when: each dangerous button names what will be lost before it does anything - yes, for all three (a keeping time, one project, the company). The tests also check that nothing is sent to the server before the password is given.
 - **Differs from the mockup:** it promises an email 14 days before old projects are erased. The server sends no such email, so the page says that none comes. Tell me if you want it; that is a change in API-36.
 
-### UI-30: not started
+### UI-30: Second look by AI
+- A part of the step "Check edges", only when the server has an AI service (`AI_SERVICE` and `AI_API_KEY`) and the roof is on a photo, not on a plan. Code in `src/editor/SecondLook.tsx` and `suggestions.ts`.
+- Before the first use it says that the photo goes to an outside service, and which one. Each person is asked once in each browser, and again when the service changes.
+- Doubtful borders get a number on the photo and a card with the reason, "Show suggestion", "Use it" and "Keep mine". "Use it" is one step for undo; after undo the doubt is open again.
+- Done when: no corner moves without a click on "Use it" - yes: after asking, showing, hiding, keeping and loading again, nothing was saved and all corners are where they were. "Use it" moves only the two corners of that border.
+- **Open:** tried with a stand-in for the AI only. How good the suggestions of a real service are is not measured.
+
+### UI-31: not started
 - Their routes exist now (API-23 to API-37).
 
 ## Open

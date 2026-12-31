@@ -7,6 +7,7 @@ import { findHiddenCorner, openEdges, placeHiddenCorner, WHY } from './hidden.ts
 import { Handle, Label } from './marks.tsx'
 import { edgesOf, type Edge } from './outline.ts'
 import { resultOf, SectionLetter, SectionShape, TypedEdges } from './RoofLines.tsx'
+import { SecondLook } from './SecondLook.tsx'
 import { nameOfEdge, nearestEdge, setReview } from './slopes.ts'
 import type { Review } from './types.ts'
 import { useCornerDrag } from './useCornerDrag.ts'
@@ -304,6 +305,7 @@ export function CheckStep() {
           </button>
         </div>
       )}
+      {isPhoto && <SecondLook edges={edges} nameOf={nameOf} />}
       <section>
         <h3>Need help placing a corner?</h3>
         <p>Pick two edges you can see. The corner goes where their lines would meet.</p>

@@ -73,6 +73,7 @@ def serve(port: int, folder: Path) -> None:
     web.routes(app)
     paying(app)
     checking(app, folder)
+    second_looks(app)
     # With a limit, because on Windows the end of a browser connection is sometimes not
     # noticed, and the server would wait for it for ever.
     config = uvicorn.Config(
@@ -248,6 +249,45 @@ def checking(app, folder: Path) -> None:
     def keep_data() -> int:
         """Makes exports and erases what has to go."""
         return sum(iter(DataKeeper(sessions, storage).work_one, False))
+
+
+def second_looks(app) -> None:
+    """Only for tests: an AI service that says what the test wants. No photo leaves this
+    computer. Without a call it stays switched off."""
+    from tests.test_api37 import StandIn
+
+    class Doubting(StandIn):
+        def look(self, question):
+            if self.doubts == "nonsense":
+                self.says = "The borders look fine to me!"
+                return super().look(question)
+            own = {b.number: b for b in question.borders}
+            self.says = {
+                "borders": [
+                    {
+                        "number": d["number"],
+                        "reason": d["reason"],
+                        "line": d["up"] and self.higher(own[d["number"]], d["up"]),
+                    }
+                    for d in self.doubts
+                ]
+            }
+            return super().look(question)
+
+        @staticmethod
+        def higher(b, up: float) -> dict[str, float]:
+            return {"ax": b.ax, "ay": b.ay - up, "bx": b.bx, "by": b.by - up}
+
+    service = Doubting()
+
+    @app.put("/test/ai")
+    def says(body: dict) -> None:
+        service.doubts = body["doubts"]
+        app.state.ai_service = service
+
+    @app.get("/test/ai")
+    def asked() -> int:
+        return len(service.asked)
 
 
 def second_servers(app) -> None:

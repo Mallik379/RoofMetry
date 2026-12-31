@@ -10,23 +10,29 @@ export async function operator(...words: string[]) {
   return answer.text()
 }
 
-/** Its own server with billing on, because that is one setting for everybody on it. Until
- * the returned function is called, this worker's tests use it. */
-export async function billingOn() {
+/** Its own server, for settings that count for everybody on it. Until the returned function
+ * is called, this worker's tests use it. */
+export async function ownServer(env: Record<string, string>) {
   const usual = { UI_URL: process.env.UI_URL, API_URL: process.env.API_URL }
   const port = await freePort()
-  const backend = await startBackend(port, { BILLING_ENABLED: 'true', SELLER: 'Roof Software Ltd | 1 Main St' })
+  const backend = await startBackend(port, env)
   const ui = await startUi(port)
   Object.assign(process.env, { UI_URL: ui.url, API_URL: backend.url })
-  await operator('price', 'roof', '1')
-  await operator('price', 'commercial', '3')
-  await operator('price', 'drawing', '2')
-  await operator('pack', 'small', '--credits', '10', '--currency', 'USD', '--amount', '4900', '--active', 'yes')
   return async () => {
     Object.assign(process.env, usual)
     await ui.stop()
     await backend.stop()
   }
+}
+
+/** Its own server with billing on, and credits for sale. */
+export async function billingOn() {
+  const usual = await ownServer({ BILLING_ENABLED: 'true', SELLER: 'Roof Software Ltd | 1 Main St' })
+  await operator('price', 'roof', '1')
+  await operator('price', 'commercial', '3')
+  await operator('price', 'drawing', '2')
+  await operator('pack', 'small', '--credits', '10', '--currency', 'USD', '--amount', '4900', '--active', 'yes')
+  return usual
 }
 
 export async function companyOf(request: APIRequestContext) {
