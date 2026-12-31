@@ -71,6 +71,7 @@ def serve(port: int, folder: Path) -> None:
         getattr(app.state.guard, limit).limit = 100_000
     second_servers(app)
     web.routes(app)
+    paying(app)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
 
     def until_input_closes() -> None:
@@ -139,6 +140,42 @@ def people(app) -> None:
             ).scalar_one()
             member.role = role
             db.commit()
+
+
+def paying(app) -> None:
+    """Only for tests: a payment provider that answers like the real one. Nobody is asked
+    on the internet, and no money moves."""
+    from fastapi import HTTPException
+    from fastapi.testclient import TestClient
+    from sqlalchemy import func, select
+
+    from app.models import Membership, PaymentAccount, User
+    from tests.test_api33 import ConnectStripe
+
+    stripe = ConnectStripe()
+    app.state.payment_providers = {"stripe": stripe.provider}
+    client = TestClient(app)
+
+    @app.put("/test/payment-account/{owner}")
+    def connected(owner: str) -> None:
+        """The company of this owner takes payments."""
+        with app.state.session_factory() as db:
+            company_id = db.execute(
+                select(Membership.company_id)
+                .join(User, User.id == Membership.user_id)
+                .where(func.lower(User.email) == owner.lower())
+            ).scalar_one()
+            ref = f"acct_{company_id.hex}"
+            db.add(PaymentAccount(company_id=company_id, provider="stripe", account_ref=ref))
+            db.commit()
+
+    @app.post("/test/pay/{ref}")
+    def pay(ref: str) -> None:
+        """The person has paid on the page of the provider, which now tells us."""
+        account = stripe.sessions[ref]["account"]
+        answer = stripe.arrives(client, ref, account) if account else stripe.paid(client, ref)
+        if answer.status_code != 200:
+            raise HTTPException(500, answer.text)
 
 
 def second_servers(app) -> None:

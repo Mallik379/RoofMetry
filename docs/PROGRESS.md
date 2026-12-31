@@ -748,7 +748,16 @@
 - Done when: an unverified website says exactly which step is missing - yes: no file, a wrong line, no answer.
 - **Open:** a real website with HTTPS, and the plugin on a real WordPress (as in API-26).
 
-### UI-23 to UI-30: not started
+### UI-23: Pages for visitors
+- The request form stays the plain page from the backend (`roofmetry_API/app/form/`), the same for the hosted page and websites. New in it: the focus stays where it was after a mistake, a screen reader hears what is going on, every place and building can be chosen without a mouse, and a place without an outline can be marked with the arrow keys.
+- Mistake found and corrected: an address with two matches showed "[object HTMLButtonElement]" and nobody could go on.
+- `/o/:token` is the follow page: steps, photo with the building, pay, download, and a link to open an account. `/pay#…` is the page of a payment link. Code in `src/visitors/`. After coming back from the payment page both wait for the confirmation (`usePaying.ts`); UI-26 uses the same.
+- Added to API-25: `outline`, `photo` and the times of the steps in `/api/public/follow`, and `POST /api/public/follow/photo`.
+- The browser tests have a stand-in for the payment provider. `@axe-core/playwright` checks names, roles and contrast.
+- Done when: works at 320 px, with the keyboard, and with a screen reader - tested at 320 px with the keyboard only, and every step passes the automatic check for screen readers.
+- **Open:** nobody has listened to it with a real screen reader yet.
+
+### UI-24 to UI-30: not started
 - Their routes exist now (API-23 to API-37).
 
 ## Open

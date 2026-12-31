@@ -5,11 +5,14 @@ import hashlib
 import hmac
 import uuid
 
+from shapely.geometry import Polygon
 from sqlalchemy import ColumnElement, Text, func, literal_column, select
 from sqlalchemy.orm import Session
 
 from app import letters
+from app.address import quick_grid
 from app.errors import ApiError
+from app.grid import building_rings
 from app.models import (
     Company,
     CustomerPrice,
@@ -62,6 +65,15 @@ def with_state(*columns):
         .join(Company, Company.id == CustomerRequest.company_id)
         .outerjoin(Project, Project.id == CustomerRequest.project_id)
     )
+
+
+def outline_of(row: CustomerRequest) -> list[dict[str, float]]:
+    """The building the customer pointed at, in pixels of the quick photo of the place."""
+    if row.lon is None or row.lat is None:
+        return []
+    rings = building_rings(row.building, quick_grid(row.lon, row.lat))
+    largest = max(rings, key=lambda ring: Polygon(ring).area, default=[])
+    return [{"x": round(float(x), 1), "y": round(float(y), 1)} for x, y in largest]
 
 
 # --- the private link ---------------------------------------------------------------------

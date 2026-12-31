@@ -3,15 +3,7 @@ import { checkSite, type Site } from '../api/websites.ts'
 import { asApiError } from '../api/useLoad.ts'
 import { CopyButton } from '../components/CopyButton.tsx'
 import { FormError } from '../components/Field.tsx'
-
-function save(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([`${text}\n`], { type: 'text/plain' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
+import { saveBlob } from '../download.ts'
 
 /** What is still missing for one website, and what to do about it. */
 export function SiteSteps({ site, onChanged }: { site: Site; onChanged: (site: Site) => void }) {
@@ -40,7 +32,7 @@ export function SiteSteps({ site, onChanged }: { site: Site; onChanged: (site: S
         <li>
           Download the file <code>{file}</code>. It holds one line that only you can get here.{' '}
           <span className="buttons">
-            <button type="button" className="button plain" onClick={() => save(file, site.proof.content)}>Download the file</button>
+            <button type="button" className="button plain" onClick={() => saveBlob(new Blob([`${site.proof.content}\n`], { type: 'text/plain' }), file)}>Download the file</button>
             <CopyButton text={site.proof.content}>Copy the line</CopyButton>
           </span>
         </li>

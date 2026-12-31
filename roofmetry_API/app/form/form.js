@@ -2,6 +2,7 @@
 const root = `/api/public/${encodeURIComponent(document.body.dataset.key)}`
 const top_ = document.getElementById('top')
 const main = document.getElementById('main')
+const say = (words) => { document.getElementById('say').textContent = words }  // for screen readers
 const STEPS = ['Address or drawing', 'Your building', 'Your details']
 const now = { step: 0, address: '', places: [], place: null, near: null, picked: null, corners: null,
   spot: null, editing: false, file: null, wanted: new Set(), details: {}, error: '', busy: false }
@@ -16,7 +17,7 @@ function h(tag, attrs = {}, ...inside) {
     else if (['checked', 'disabled', 'required', 'value'].includes(k)) node[k] = v
     else if (v !== null && v !== undefined && v !== false) node.setAttribute(k, v)
   }
-  node.append(...inside.flat().filter((x) => x !== null && x !== undefined && x !== false))
+  node.append(...inside.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false))
   return node
 }
 
@@ -32,17 +33,20 @@ async function ask(url, options) {
   return body
 }
 
-async function during(work) {
+async function during(work, words) {
   if (now.busy) return
+  const step = now.step
   Object.assign(now, { busy: true, error: '' })
   draw(false)
+  say(words)
   try {
     await work()
   } catch (problem) {
     now.error = problem.message
   }
   now.busy = false
-  draw(true)
+  say('')
+  draw(now.step !== step)
 }
 
 const go = (step) => { now.step = step; now.error = ''; draw(true) }
@@ -68,6 +72,9 @@ function whereStep() {
     during(async () => {
       now.places = (await ask(`${root}/address/search?${new URLSearchParams({ q: now.address })}`)).matches
       if (now.places.length === 1) await open(now.places[0])
+    }, 'Searching…').then(() => {
+      const choice = document.getElementById('which')
+      if (choice && !now.error) choice.focus()
     })
   }
   return h('div', { class: 'side alone' },
@@ -76,10 +83,10 @@ function whereStep() {
       h('label', { for: 'address' }, 'Address'),
       h('input', { id: 'address', value: now.address, required: true, maxlength: 100, autocomplete: 'street-address',
         placeholder: '12 Sample St, Lexington, KY', oninput: (e) => { now.address = e.target.value } }),
-      h('button', { class: 'main', disabled: now.busy }, now.busy ? 'Searching…' : 'Find my building')),
+      h('button', { class: 'main', id: 'find', 'aria-disabled': now.busy }, now.busy ? 'Searching…' : 'Find my building')),
     now.places.length > 1 && [
-      h('h3', {}, 'Which one is it?'),
-      now.places.map((p) => h('button', { type: 'button', onclick: () => during(() => open(p)) }, p.label))],
+      h('h3', { id: 'which', tabindex: -1 }, `${now.places.length} places found. Which one is it?`),
+      now.places.map((p, i) => h('button', { type: 'button', id: `place-${i}`, onclick: () => during(() => open(p), 'Looking for the building…') }, p.label))],
     info.drawing && [
       h('h3', {}, 'Or send a drawing or a photo'),
       h('label', { for: 'file' }, 'PDF, DXF or picture, up to 10 MB'),
@@ -119,6 +126,8 @@ function closeUp(corners) {
 }
 const points = (corners) => corners.map((c) => `${c.x},${c.y}`).join(' ')
 
+const ARROWS = { ArrowLeft: [-4, 0], ArrowRight: [4, 0], ArrowUp: [0, -4], ArrowDown: [0, 4] }
+
 function photo() {
   const side = 1200
   const view = now.editing ? now.view : { x: 0, y: 0, size: side }
@@ -141,10 +150,22 @@ function photo() {
       const pick = () => { Object.assign(now, { picked: b.id, corners: null, spot: null }); draw(false) }
       const shown = now.picked === b.id && now.corners ? now.corners : b.corners
       svg.append(h('polygon', { points: points(shown), class: now.picked === b.id ? 'picked' : '', tabindex: 0,
-        role: 'button', 'aria-pressed': now.picked === b.id, 'aria-label': `Building ${i + 1}`, id: `b-${i}`, onclick: pick,
+        role: 'button', 'aria-pressed': now.picked === b.id, 'aria-label': `Building ${i + 1}${b.contains_point ? ', at the address' : ''}`, id: `b-${i}`, onclick: pick,
         onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick() } } }))
     })
-    if (now.spot) svg.append(h('circle', { cx: now.spot.x, cy: now.spot.y, r: 16 }))
+    if (now.spot) {
+      const spot = h('circle', { cx: now.spot.x, cy: now.spot.y, r: 16, id: 'spot', tabindex: 0, role: 'button',
+        'aria-label': 'The place you marked. Move it with the arrow keys' })
+      spot.addEventListener('keydown', (e) => {
+        const step = ARROWS[e.key]
+        if (!step) return
+        e.preventDefault()
+        const keep = (v) => Math.min(side, Math.max(0, v))
+        now.spot = { x: keep(now.spot.x + 3 * step[0]), y: keep(now.spot.y + 3 * step[1]) }
+        spot.setAttribute('cx', now.spot.x); spot.setAttribute('cy', now.spot.y)
+      })
+      svg.append(spot)
+    }
     return svg
   }
   const shape = h('polygon', { class: 'picked', points: points(now.corners) })
@@ -169,9 +190,14 @@ function photo() {
     dot.addEventListener('pointermove', (e) => { if (dot.hasPointerCapture(e.pointerId)) move(at(e)) })
     dot.addEventListener('pointerup', () => draw(false))
     dot.addEventListener('keydown', (e) => {
-      const step = { ArrowLeft: [-4, 0], ArrowRight: [4, 0], ArrowUp: [0, -4], ArrowDown: [0, 4] }[e.key]
+      const step = ARROWS[e.key]
       if (step) { e.preventDefault(); move({ x: corner.x + step[0], y: corner.y + step[1] }) }
-      if (e.key === 'Delete' && now.corners.length > 3) { now.corners.splice(i, 1); draw(false) }
+      if (e.key === 'Delete' && now.corners.length > 3) {
+        now.corners.splice(i, 1)
+        draw(false)
+        say(`Corner removed. ${now.corners.length} corners are left.`)
+        document.getElementById(`c-${Math.min(i, now.corners.length - 1)}`).focus()
+      }
     })
     svg.append(dot)
   })
@@ -183,6 +209,7 @@ function buildingStep() {
     h('input', { type: 'checkbox', id: `p-${o.product}`, checked: now.wanted.has(o.product), onchange: (e) => {
       if (e.target.checked) now.wanted.add(o.product); else now.wanted.delete(o.product)
       draw(false)
+      say(total() ? `Total ${money(total())}` : '')
     } }),
     h('span', {}, o.words), priceOf(o) ? money(priceOf(o)) : null))
   const sum = total()
@@ -198,6 +225,12 @@ function buildingStep() {
     : [title(now.picked ? 'Is this your building?' : 'Tap your building'), problem(),
       h('p', {}, `${now.place.label}. ${now.picked ? 'Tap another building if this is the wrong one.' : ''}`),
       now.editing && h('p', { class: 'small' }, 'Drag the yellow corners. Tap a white point to add a corner.'),
+      // Without a mouse, a place that has no outline is marked from here.
+      !now.picked && !now.spot && now.near.photo && h('button', { type: 'button', id: 'mark', onclick: () => {
+        now.spot = { x: 600, y: 600 }
+        draw(false)
+        document.getElementById('spot').focus()
+      } }, 'Mark the middle of the photo'),
       now.picked && h('button', { type: 'button', id: 'edit', onclick: () => {
         now.editing = !now.editing
         if (now.editing && !now.corners) now.corners = cornersOf(now.picked)
@@ -232,7 +265,7 @@ function detailsStep() {
       h('input', { id: 'fax', tabindex: -1, autocomplete: 'off', oninput: (e) => { now.details.fax = e.target.value } })),
     h('label', { class: 'tick' }, h('input', { type: 'checkbox', id: 'consent', required: true }),
       h('span', {}, `${info.company} may use these details to answer my request.`)),
-    h('button', { class: 'main', disabled: now.busy }, now.busy ? 'Sending…' : 'Send the request'),
+    h('button', { class: 'main', id: 'send', 'aria-disabled': now.busy }, now.busy ? 'Sending…' : 'Send the request'),
     h('button', { type: 'button', onclick: () => go(1) }, 'Back'))
 }
 
@@ -250,7 +283,7 @@ function send(event) {
     if (now.file) form.append('file', now.file)
     now.link = (await ask(`${root}/requests`, { method: 'POST', body: form })).follow_url
     now.step = 3
-  })
+  }, 'Sending…')
 }
 
 const thanks = () => h('div', { class: 'side alone' }, title('Thank you'),
@@ -265,8 +298,9 @@ const problem = () => now.error && h('p', { class: 'error', role: 'alert' }, now
 
 function draw(newStep) {
   const focused = document.activeElement && document.activeElement.id
-  const steps = h('ol', { class: 'steps' }, STEPS.map((words, i) =>
-    h('li', { class: i <= now.step ? 'on' : '', 'aria-current': i === now.step ? 'step' : null }, h('i', {}, `${i + 1}`), words)))
+  const steps = h('ol', { class: 'steps', 'aria-label': 'Steps' }, STEPS.map((words, i) =>
+    h('li', { class: i <= now.step ? 'on' : '', 'aria-current': i === now.step ? 'step' : null }, h('i', { 'aria-hidden': 'true' }, `${i + 1}`), words,
+      i < now.step && h('span', { class: 'hidden' }, ', done'))))
   const card = h('div', { class: 'card' }, [whereStep, buildingStep, detailsStep, thanks][now.step]())
   main.replaceChildren(h('h1', {}, 'Get your roof measured'), steps, card)
   const back = document.getElementById(newStep ? 'title' : focused)

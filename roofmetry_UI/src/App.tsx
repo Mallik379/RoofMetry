@@ -19,6 +19,8 @@ import { RequestsPage } from './pages/RequestsPage.tsx'
 import { StatusPage } from './pages/StatusPage.tsx'
 import { TeamPage } from './pages/TeamPage.tsx'
 import { homeOf, MANAGERS, TEAM } from './roles.ts'
+import { FollowPage } from './visitors/FollowPage.tsx'
+import { PayPage } from './visitors/PayPage.tsx'
 import { AppShell } from './shell/AppShell.tsx'
 
 function Home() {
@@ -36,6 +38,8 @@ export function App() {
         <Route path="forgot-password" element={<ForgotPasswordPage />} />
         <Route path="new-password" element={<NewPasswordPage />} />
         <Route path="invite" element={<InvitePage />} />
+        <Route path="o/:token" element={<FollowPage />} />
+        <Route path="pay" element={<PayPage />} />
         <Route element={<SignedInOnly />}>
           <Route element={<RolesOnly roles={TEAM} />}>
             <Route path="projects/:id/print" element={<PrintPage />} />

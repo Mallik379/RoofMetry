@@ -290,6 +290,23 @@ def test_start_with_an_address_fills_everything_in(team, visitor, db):
     assert again.json()["project_id"] == project["id"]
 
 
+def test_the_follow_page_shows_the_place(team, visitor):
+    token = token_of(send(visitor))
+    got = follow(visitor, token).json()
+    assert got["photo"] and len(got["outline"]) >= 4
+    assert got["steps"][0]["at"] and got["steps"][-1]["at"] is None
+    photo = visitor.post("/api/public/follow/photo", json={"token": token})
+    assert photo.status_code == 200 and photo.content[:2] == b"\xff\xd8"
+    assert photo.headers["photo-by"]
+    wrong = visitor.post("/api/public/follow/photo", json={"token": token[:-4] + "AAAA"})
+    assert code(wrong) == (404, "request_not_found")
+    token = token_of(send(visitor, picture()))
+    got = follow(visitor, token).json()
+    assert not got["photo"] and got["outline"] == []
+    photo = visitor.post("/api/public/follow/photo", json={"token": token})
+    assert code(photo) == (404, "no_photo_here")
+
+
 def test_two_people_starting_at_once_get_one_project(team, visitor):
     send(visitor, picture())
     url = f"/api/requests/{only(team)['id']}/start"

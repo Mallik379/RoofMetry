@@ -6,7 +6,9 @@ of the company, or a name from its team."""
 import json
 import uuid
 from collections.abc import Callable
+from datetime import datetime
 from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Depends, File, Form, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -20,6 +22,7 @@ from app.address import PHOTO_M, PHOTO_PX, quick_grid
 from app.audit import log_automatic
 from app.customer_requests import (
     follow_url,
+    outline_of,
     price_of,
     request_of,
     tell_received,
@@ -33,11 +36,20 @@ from app.models import Company, CustomerRequest, PaymentAccount, Project, Report
 from app.product_takeoffs import newest_roof
 from app.reports.roof import AUTOMATIC
 from app.request_projects import prepare_by_itself
-from app.routes.address import Finder, Picked, Place, find_spots, readable
+from app.routes.address import (
+    Finder,
+    Picked,
+    Place,
+    find_spots,
+    no_photo_here,
+    readable,
+    source_down,
+)
 from app.routes.auth import place_in, too_many
 from app.routes.projects import Storage, clean_file_name
 from app.routes.reports import report_file
 from app.scanner import Scan, read_upload
+from app.sources import SourceDown
 from app.uploads import UploadRefused, make_working_image
 from app.webhooks import tell_request
 
@@ -253,6 +265,7 @@ class Step(BaseModel):
     name: Literal["received", "paid", "being_measured", "ready"]
     words: str
     done: bool
+    at: datetime | None = None
 
 
 class Followed(BaseModel):
@@ -263,6 +276,9 @@ class Followed(BaseModel):
     products: list[str]
     address: str
     file_name: str | None
+    # The building they chose, in pixels of `/follow/photo`. Empty without one.
+    outline: list[dict[str, float]]
+    photo: bool  # is there a place to show a photo of?
     asked_on: str
     state: Literal["new", "waiting_for_payment", "in_work", "done"]
     words: str
@@ -330,14 +346,17 @@ def takes_payments(db: Session, company_id: uuid.UUID) -> bool:
 def followed(db: Session, row: CustomerRequest, company: Company, state: str) -> Followed:
     """All that a customer may know about their request."""
     first = row.amount_minor is not None and company.customer_payment
-    steps = [Step(name="received", words="Received", done=True)]
+    steps = [Step(name="received", words="Received", done=True, at=row.created_at)]
     if first:
-        steps.append(Step(name="paid", words="Paid", done=row.paid_at is not None))
+        paid = row.paid_at is not None
+        steps.append(Step(name="paid", words="Paid", done=paid, at=row.paid_at))
     started = state in ("in_work", "done")
     roof = newest_roof(db, row.project_id) if state == "done" else None
     automatic = roof is not None and roof.automatic
     steps.append(Step(name="being_measured", words="Being measured", done=started))
-    steps.append(Step(name="ready", words="Ready", done=state == "done"))
+    ready = state == "done"
+    told = row.done_told_at if ready else None
+    steps.append(Step(name="ready", words="Ready", done=ready, at=told))
     return Followed(
         company=company.name,
         contact=company.contact,
@@ -346,6 +365,8 @@ def followed(db: Session, row: CustomerRequest, company: Company, state: str) ->
         products=row.products,
         address=row.address,
         file_name=row.upload_name,
+        outline=outline_of(row),
+        photo=row.lon is not None and row.lat is not None,
         asked_on=row.created_at.date().isoformat(),
         state=state,
         words=WORDS[state] + (f" {AUTOMATIC}" if automatic else ""),
@@ -357,6 +378,24 @@ def followed(db: Session, row: CustomerRequest, company: Company, state: str) ->
         can_pay=first and row.paid_at is None and takes_payments(db, company.id),
         reports=row.products if state == "done" and company.customer_reports else [],
     )
+
+
+@router.post("/follow/photo", summary="The photo of the place", response_class=Response)
+def follow_photo(token: Token, request: Request, db: Db, finder: Finder) -> Response:
+    row, _, _ = _follow(db, token)
+    lon, lat = row.lon, row.lat
+    db.rollback()  # the map services can take seconds: keep no connection meanwhile
+    wait = request.app.state.guard.photos.take(place_in(request))
+    if wait:
+        raise too_many(wait)
+    try:
+        found = finder.photo(lon, lat) if lon is not None and lat is not None else None
+    except SourceDown as error:
+        raise source_down(error) from None
+    if found is None:
+        raise no_photo_here()
+    headers = {"Cache-Control": "private, no-store", "Photo-By": quote(found.attribution)}
+    return Response(found.jpeg, media_type="image/jpeg", headers=headers)
 
 
 @router.post("/follow/logo", summary="The logo of the company", response_class=Response)
