@@ -84,6 +84,10 @@ class BuildingState(BaseModel):
     state: Literal["preparing", "failed", "open", "changed", "confirmed"]
     note: str | None
     area_m2: float | None  # of the confirmed roof
+    draft_area_m2: float | None = None  # of a drawing that is not confirmed
+    left_to_do: int = 0  # what must be settled before it can be confirmed
+    # The sections as polygons in pixels, for a small picture. Empty before it is drawn.
+    shape: list[list[tuple[float, float]]] = []
 
 
 class GroupReport(BaseModel):
@@ -105,6 +109,9 @@ class GroupSummary(BaseModel):
 
 class GroupOut(GroupSummary):
     area_m2: float  # of all confirmed buildings
+    area_with_waste_m2: float
+    waste_pct: float | None  # None when the confirmed buildings differ
+    display_units: str
     items: list[BuildingState]
     reports: list[GroupReport]
 
@@ -190,15 +197,46 @@ def _summary(group: BuildingGroup, items: list[BuildingState]) -> dict:
 
 def _detail(db: Db, group: BuildingGroup) -> GroupOut:
     items = _states(db, [group.id])[group.id]
+    drawn = {
+        row.id: row
+        for row in db.execute(
+            select(Project.id, Project.display_units, Outline.data, Outline.result)
+            .join(Outline, Outline.project_id == Project.id)
+            .where(Project.group_id == group.id)
+        )
+    }
+    with_waste, wastes = 0.0, set()
+    for item in items:
+        row = drawn[item.project_id]
+        totals = row.result.get("totals") or {}
+        item.shape = _shape(row.data)
+        if item.state == "confirmed":  # then the working result is the confirmed one
+            with_waste += totals.get("area_with_waste_m2") or 0
+            wastes.add(totals.get("waste_pct"))
+        else:
+            item.draft_area_m2 = totals.get("area_m2")
+            issues = row.result.get("issues") or []
+            item.left_to_do = sum(i.get("level") == "blocker" for i in issues)
     reports = db.execute(
         select(Report).where(Report.group_id == group.id).order_by(Report.version.desc())
     ).scalars()
     return GroupOut(
         **_summary(group, items),
         area_m2=round(sum(b.area_m2 or 0 for b in items), 2),
+        area_with_waste_m2=round(with_waste, 2),
+        waste_pct=wastes.pop() if len(wastes) == 1 else None,
+        display_units=drawn[items[0].project_id].display_units if items else "ft",
         items=items,
         reports=[GroupReport.model_validate(r, from_attributes=True) for r in reports],
     )
+
+
+def _shape(outline: dict) -> list[list[tuple[float, float]]]:
+    corners = outline.get("corners") or {}
+    return [
+        [(round(corners[c]["x"], 1), round(corners[c]["y"], 1)) for c in s["corners"]]
+        for s in outline.get("sections") or []
+    ]
 
 
 def _add(

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { listJobs } from '../api/jobs.ts'
 import { listProjects, type ProjectSummary } from '../api/projects.ts'
 import { useLoad } from '../api/useLoad.ts'
 import { Icon } from '../components/Icon.tsx'
@@ -96,6 +97,7 @@ export function ProjectsPage() {
     const timer = setTimeout(reload, PREPARING_EVERY_MS)
     return () => clearTimeout(timer)
   }, [waiting, loading, reload])
+  const jobs = useLoad(listJobs)
   const [search, setSearch] = useState('')
   const [show, setShow] = useState<Show>('all')
   const [deleting, setDeleting] = useState<ProjectSummary | null>(null)
@@ -108,6 +110,9 @@ export function ProjectsPage() {
       (show === 'all' || p.status === show) &&
       words.every((word) => `${p.name} ${p.address}`.toLowerCase().includes(word)),
   )
+
+  const shownJobs = (jobs.data ?? []).filter((j) =>
+    words.every((word) => `${j.name} ${j.address}`.toLowerCase().includes(word)))
 
   return (
     <div className="page">
@@ -138,6 +143,26 @@ export function ProjectsPage() {
               </select>
             </label>
           </div>
+          {jobs.error && (
+            <p className="advice" role="alert">
+              The jobs with several buildings could not be loaded.{' '}
+              <button type="button" className="button plain" onClick={jobs.reload}>Try again</button>
+            </p>
+          )}
+          {shownJobs.length > 0 && (
+            <section className="jobs" aria-label="Jobs with several buildings">
+              <h2>Jobs with several buildings</h2>
+              <ul>
+                {shownJobs.map((j) => (
+                  <li key={j.id}>
+                    <Link to={`/projects/jobs/${j.id}`}>{j.name}</Link>
+                    <span className="soft">{j.address}</span>
+                    <span>{j.confirmed} of {j.buildings} confirmed</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {found.length === 0 ? (
             <p role="status">No project matches. Try another word, or show all projects.</p>
           ) : (

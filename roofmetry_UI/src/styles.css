@@ -2999,3 +2999,166 @@ button.link {
     border-right: 0;
   }
 }
+
+/* --- several buildings in one job --- */
+
+.building.on {
+  stroke: var(--focus);
+  stroke-width: 6;
+}
+
+.pick-list,
+.file-list,
+.jobs ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pick-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #d5d6d1;
+  border-radius: var(--radius);
+}
+
+.pick-list li.on {
+  border-color: var(--focus);
+}
+
+.pick-list label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.pick-list input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--ink);
+}
+
+.pick-list input[type='text'] {
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid #8a8d86;
+  border-radius: var(--radius);
+}
+
+.file-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+}
+
+/* Beside the name, not beside its label. */
+.file-list li > .icon-button,
+.file-list .sent {
+  margin-top: 32px;
+}
+
+.file-list .sent {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
+
+.file-list label {
+  overflow-wrap: anywhere;
+}
+
+.drop-files {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 24px;
+  border: 2px dashed var(--line);
+  border-radius: var(--radius-big);
+  background: var(--grey);
+}
+
+.job-files {
+  width: min(620px, 100%);
+}
+
+.job-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.job {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 40px;
+  align-items: start;
+  width: 100%;
+}
+
+.job-totals {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.job-totals h2 {
+  font-size: 18px;
+}
+
+.job-totals .link {
+  align-self: flex-start;
+}
+
+.of-job {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #d5d6d1;
+}
+
+.jobs {
+  width: 100%;
+}
+
+.jobs h2 {
+  margin-bottom: 10px;
+  font-size: 18px;
+}
+
+.jobs li {
+  display: grid;
+  grid-template-columns: 2fr 2fr 1fr;
+  gap: 16px;
+  padding: 12px 16px;
+  border-top: 1px solid #d5d6d1;
+}
+
+.jobs li a {
+  font-weight: 600;
+}
+
+.jobs li > :last-child {
+  text-align: right;
+}
+
+@media (max-width: 1100px) {
+  .job {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

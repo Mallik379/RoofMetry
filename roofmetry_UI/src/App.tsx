@@ -5,9 +5,11 @@ import { ForgotPasswordPage, InvitePage, NewPasswordPage } from './auth/LinkPage
 import { AccountPage } from './pages/AccountPage.tsx'
 import { BrandingPage } from './pages/BrandingPage.tsx'
 import { ChoosePagePage } from './pages/ChoosePagePage.tsx'
+import { JobPage } from './pages/JobPage.tsx'
 import { NewProjectPage } from './pages/NewProjectPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
 import { PickBuildingPage } from './pages/PickBuildingPage.tsx'
+import { PickBuildingsPage } from './pages/PickBuildingsPage.tsx'
 import { PrintPage } from './pages/PrintPage.tsx'
 import { ProjectPage } from './pages/ProjectPage.tsx'
 import { ProjectsPage } from './pages/ProjectsPage.tsx'
@@ -46,6 +48,8 @@ export function App() {
               <Route path="projects" element={<ProjectsPage />} />
               <Route path="projects/new" element={<NewProjectPage />} />
               <Route path="projects/new/building" element={<PickBuildingPage />} />
+              <Route path="projects/new/buildings" element={<PickBuildingsPage />} />
+              <Route path="projects/jobs/:id" element={<JobPage />} />
               <Route path="projects/:id" element={<ProjectPage />} />
               <Route path="projects/:id/page" element={<ChoosePagePage />} />
             </Route>

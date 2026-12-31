@@ -4,6 +4,7 @@ import { imageUrl, prepareAgain, type ProjectDetail } from '../api/projects.ts'
 import { asApiError } from '../api/useLoad.ts'
 import { FormError } from '../components/Field.tsx'
 import { Icon } from '../components/Icon.tsx'
+import { NextBuilding } from '../jobs/NextBuilding.tsx'
 import { uploadFor } from './start.ts'
 
 function photosFound({ images }: ProjectDetail): string {
@@ -59,6 +60,7 @@ export function Preparing({ project, trouble, onChanged, onGoOn }: {
         <h1>{project.name}</h1>
       </header>
       <div>
+        {project.group && <NextBuilding project={project.id} job={project.group} />}
         <h2>
           {failed ? 'Preparing' : 'Measuring'} {label.split(',')[0]} {failed && 'did not work'}
         </h2>

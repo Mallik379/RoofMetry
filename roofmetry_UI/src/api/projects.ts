@@ -61,11 +61,20 @@ export interface ProjectSummary {
   prep_status: PrepStatus | null
 }
 
+/** The job with several buildings that a project is part of. */
+export interface JobOf {
+  id: string
+  name: string
+  /** Of this building. */
+  label: string
+}
+
 export interface ProjectDetail extends Omit<ProjectSummary, 'area_m2' | 'prep_status'> {
   outline: Partial<Outline>
   result: Partial<Result>
   location: ProjectLocation | null
   images: ImageChoice[]
+  group: JobOf | null
 }
 
 export const listProjects = (signal?: AbortSignal) =>

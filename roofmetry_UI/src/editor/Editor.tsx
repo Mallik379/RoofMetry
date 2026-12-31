@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { NextBuilding } from '../jobs/NextBuilding.tsx'
 import { imageUrl, type ProjectDetail, type ProjectImage } from '../api/projects.ts'
 import { Icon } from '../components/Icon.tsx'
 import { ImageViewer } from '../viewer/ImageViewer.tsx'
@@ -155,6 +156,16 @@ export function Editor({ project: loaded }: { project: ProjectDetail }) {
           <g ref={setLayer} />
         </ImageViewer>
         <aside className="panel" aria-label={STEP_NAMES[step.id]} key={step.id}>
+          {project.group && (
+            <NextBuilding
+              project={project.id}
+              job={project.group}
+              leave={async () => {
+                await store.saveNow()
+                return !store.unsaved
+              }}
+            />
+          )}
           {image.page_count > 1 && state.revision === 0 && state.save === 'saved' && (
             <p className="soft">
               Page {image.page} of {image.page_count}.{' '}

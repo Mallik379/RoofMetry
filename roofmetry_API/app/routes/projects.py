@@ -30,7 +30,7 @@ from app.measuring import (
     selected_image,
     working_key,
 )
-from app.models import Image, Location, Measurement, Outline, Project
+from app.models import BuildingGroup, Image, Location, Measurement, Outline, Project
 from app.photos import NO_BETTER, ROUGH
 from app.projects import create_project, get_project, save_outline
 from app.scanner import Scan, read_upload
@@ -105,6 +105,14 @@ class ImageChoice(BaseModel):
     rating: dict[str, Any]
 
 
+class JobOut(BaseModel):
+    """The job with several buildings that a project is part of."""
+
+    id: uuid.UUID
+    name: str
+    label: str  # of this building
+
+
 class ProjectDetail(BaseModel):
     id: uuid.UUID
     name: str
@@ -119,6 +127,7 @@ class ProjectDetail(BaseModel):
     result: dict[str, Any]
     location: LocationOut | None
     images: list[ImageChoice]
+    group: JobOut | None = None
     # Why no automatic result was given: {code, message}. Empty when none was asked for.
     waits_for_a_person: list[dict[str, str]] = []
 
@@ -233,6 +242,7 @@ def _drawn_by_a_person(outline: Outline | None, location: Location) -> bool:
 
 def project_detail(db: Session, project: Project) -> ProjectDetail:
     outline = db.get(Outline, project.id)
+    group = db.get(BuildingGroup, project.group_id) if project.group_id else None
     location, images = db.get(Location, project.id), _images(db, project.id)
     can_look_again = (
         location is not None
@@ -254,6 +264,7 @@ def project_detail(db: Session, project: Project) -> ProjectDetail:
         result=outline.result if outline else {},
         location=_location_out(location, can_look_again),
         images=images,
+        group=group and JobOut(id=group.id, name=group.name, label=project.group_label),
         waits_for_a_person=[
             {"code": r.code, "message": r.message}
             for r in why_waiting(db, project, location, outline)

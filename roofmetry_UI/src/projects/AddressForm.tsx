@@ -9,16 +9,20 @@ import type { Units } from '../units.ts'
 import type { Picking } from '../pages/PickBuildingPage.tsx'
 import type { Start } from './start.ts'
 
-function NoPhoto({ down, onUpload }: { down: string | null; onUpload: () => void }) {
+function NoPhoto({ down, onUpload }: { down: string | null; onUpload?: () => void }) {
   if (down) {
     return (
       <div className="advice warning stack" role="alert">
         <h2>No photo can be shown right now</h2>
         <p>{down}</p>
-        <button type="button" className="button dark" onClick={onUpload}>
-          <Icon name="upload" />
-          Upload a photo or drawing
-        </button>
+        {onUpload ? (
+          <button type="button" className="button dark" onClick={onUpload}>
+            <Icon name="upload" />
+            Upload a photo or drawing
+          </button>
+        ) : (
+          <p>You can also add a file for each building: choose that above.</p>
+        )}
       </div>
     )
   }
@@ -30,16 +34,22 @@ function NoPhoto({ down, onUpload }: { down: string | null; onUpload: () => void
         measure this roof with your own photo or drawing.
       </p>
       <p>The name and address are kept.</p>
-      <button type="button" className="button dark" onClick={onUpload}>
-        <Icon name="upload" />
-        Upload a photo or drawing
-      </button>
+      {onUpload ? (
+        <button type="button" className="button dark" onClick={onUpload}>
+          <Icon name="upload" />
+          Upload a photo or drawing
+        </button>
+      ) : (
+        <p>Choose “Add a file for each building” above.</p>
+      )}
     </div>
   )
 }
 
 export function AddressForm({ start, onStart }: { start: Start; onStart: (part: Partial<Start>) => void }) {
   const navigate = useNavigate()
+  const { job } = start
+  const several = start.how === 'several'
   const [found, setFound] = useState<{ matches: Place[]; note: string | null } | null>(null)
   const [place, setPlace] = useState<Place | null>(null)
   const [busy, setBusy] = useState<'search' | 'buildings' | null>(null)
@@ -79,11 +89,11 @@ export function AddressForm({ start, onStart }: { start: Start; onStart: (part: 
     try {
       const nearby = await findBuildings(place)
       if (!nearby.photo) return setNoPhoto(true)
-      const name = start.name.trim() || place.label.split(',')[0]!
+      const name = job?.name ?? (start.name.trim() || place.label.split(',')[0]!)
       const picking: Picking = { place, nearby, name, units: start.units }
       // Going back finds the form as it was left.
       void navigate('.', { replace: true, state: { start } })
-      void navigate('/projects/new/building', { state: { picking, start } })
+      void navigate(several ? '/projects/new/buildings' : '/projects/new/building', { state: { picking, start } })
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === 'source_down') setDown(caught.message)
       else setError(asApiError(caught).message)
@@ -143,19 +153,21 @@ export function AddressForm({ start, onStart }: { start: Start; onStart: (part: 
             {(noPhoto || down) && (
               <NoPhoto
                 down={down}
-                onUpload={() => onStart({ how: 'upload', address: place?.label ?? start.address })}
+                onUpload={several ? undefined : () => onStart({ how: 'upload', address: place?.label ?? start.address })}
               />
             )}
             {!noPhoto && (
               <>
-                <Field
-                  label="Project name"
-                  hint="Left empty, the project is named after the address."
-                  maxLength={200}
-                  value={start.name}
-                  onChange={(e) => onStart({ name: e.target.value })}
-                />
-                <div className="field narrow">
+                {!job && (
+                  <Field
+                    label={several ? 'Name of the job' : 'Project name'}
+                    hint={`Left empty, the ${several ? 'job' : 'project'} is named after the address.`}
+                    maxLength={200}
+                    value={start.name}
+                    onChange={(e) => onStart({ name: e.target.value })}
+                  />
+                )}
+                {!job && <div className="field narrow">
                   <label htmlFor="address-units">Units</label>
                   <select
                     id="address-units"
@@ -165,12 +177,12 @@ export function AddressForm({ start, onStart }: { start: Start; onStart: (part: 
                     <option value="ft">Feet and square feet</option>
                     <option value="m">Metres and square metres</option>
                   </select>
-                </div>
+                </div>}
                 <div className="buttons">
                   <button type="submit" className="button dark" disabled={busy !== null || !place}>
-                    {busy === 'buildings' ? 'Looking for buildings…' : down ? 'Try again' : 'Next, pick the building'}
+                    {busy === 'buildings' ? 'Looking for buildings…' : down ? 'Try again' : several ? 'Next, pick the buildings' : 'Next, pick the building'}
                   </button>
-                  <Link to="/projects" className="button plain">
+                  <Link to={job ? `/projects/jobs/${job.id}` : '/projects'} className="button plain">
                     Cancel
                   </Link>
                 </div>
@@ -183,8 +195,8 @@ export function AddressForm({ start, onStart }: { start: Start; onStart: (part: 
       <section className="next-steps">
         <h2>What happens next</h2>
         <ol>
-          <li>You click the building on an aerial photo.</li>
-          <li>The app collects the free photos of that roof and picks the clearest one.</li>
+          <li>{several ? 'You click the buildings on an aerial photo and name them.' : 'You click the building on an aerial photo.'}</li>
+          <li>The app collects the free photos of {several ? 'each' : 'that'} roof and picks the clearest one.</li>
           <li>It draws the borders and calculates a first estimate.</li>
           <li>You check the borders, correct them and confirm.</li>
         </ol>

@@ -2,6 +2,7 @@
 
 What a search finds depends on the house number that is typed:
   12   the house and its neighbour, both known exactly
+  20   a court with 20 buildings
   99   only a rough place along the street
   5    a place that no photo source covers
   6    a place that only has the rough national photo
@@ -44,6 +45,12 @@ HOUSES = {
     "home": shapely.Polygon(building(10, 8)),
     "next-door": rectangle(28, 4, 14, 10),
     "shed": rectangle(-22, -18, 6, 5),
+    # Four rows of five, a kilometre to the east.
+    **{
+        f"court-{5 * row + i + 1}": rectangle(1000 + 18 * (i - 2), 18 * (1.5 - row), 10, 8)
+        for row in range(4)
+        for i in range(5)
+    },
 }
 TODAY = date(2026, 6, 30)
 
@@ -55,6 +62,7 @@ def census(source, url, params, timeout):
     found = {
         "12": [census_match(), census_match(number="14")],
         "99": [census_match(number="99", lon=moved(20, -12)[0], lat=moved(20, -12)[1])],
+        "20": [census_match(number="20", lon=moved(1000, 0)[0], lat=moved(1000, 0)[1])],
         "5": [census_match(number="5", city="LAKEVIEW", lon=-100.0, lat=45.0)],
         "6": [census_match(number="6", city="PLAINVILLE", lon=-105.0, lat=43.0)],
         "7": [census_match(number="7", city="STORMVILLE", lon=-110.0, lat=45.0)],

@@ -237,3 +237,44 @@ def test_many_buildings_need_a_second_overview(ann):
     got = pages(ann.get(f"/api/reports/{report.json()['id']}/download").content)
     assert len(got) == 1 + 2 + 20 and "Total" in got[2]
     assert took < 40, f"{took:.1f} s for 20 buildings"
+
+
+# --- for the page of a job (UI-19) -----------------------------------------------------------
+
+
+def test_the_job_has_a_picture_the_work_left_and_the_totals_with_waste(ann):
+    a, b, c = (drawn_project(ann) for _ in range(3))
+    assert confirm(ann, a).status_code == 201
+    open_roof = seen(HIP)
+    open_roof["sections"][0]["pitch12"] = None
+    ann.put(f"/api/projects/{b}/outline", json={"revision": 1, "outline": open_roof})
+    ann.put(f"/api/projects/{c}/outline", json={"revision": 1, "outline": {}})
+    group = job(ann, a, b, c).json()
+    done, half, empty = group["items"]
+    assert (done["left_to_do"], done["draft_area_m2"]) == (0, None)
+    assert len(done["shape"]) == 2 and all(len(points) == 4 for points in done["shape"])
+    assert half["state"] == "open" and half["left_to_do"] > 0 and half["area_m2"] is None
+    assert empty["shape"] == [] and empty["draft_area_m2"] is None
+    assert group["display_units"] == ann.get(f"/api/projects/{a}").json()["display_units"]
+    assert group["waste_pct"] == 10
+    assert group["area_with_waste_m2"] == pytest.approx(group["area_m2"] * 1.1, abs=0.02)
+
+
+def test_different_waste_has_no_single_percentage(ann):
+    a, b = drawn_project(ann), drawn_project(ann)
+    other = ann.get(f"/api/projects/{b}").json()["outline"] | {"waste_pct": 20}
+    ann.put(f"/api/projects/{b}/outline", json={"revision": 1, "outline": other})
+    assert confirm(ann, a).status_code == confirm(ann, b, 2).status_code == 201
+    group = job(ann, a, b).json()
+    assert group["waste_pct"] is None
+    assert group["area_with_waste_m2"] == pytest.approx(89.44 * (1.1 + 1.2), abs=0.05)
+
+
+def test_a_project_names_its_job(ann):
+    a, b = drawn_project(ann), drawn_project(ann)
+    assert ann.get(f"/api/projects/{a}").json()["group"] is None
+    group = job(ann, a, b).json()
+    named = ann.get(f"/api/projects/{b}").json()["group"]
+    assert named == {"id": group["id"], "name": "Oak Court", "label": "Building 2"}
+    ann.delete(f"/api/groups/{group['id']}/buildings/{b}")
+    assert ann.get(f"/api/projects/{b}").json()["group"] is None

@@ -716,7 +716,17 @@
 ### The proxy of `npm run dev` and the browser tests
 - On Node 24, Vite's proxy sometimes never ended an answer of about 64 KB or more, so a photo or PDF kept loading. `roofmetry_UI/proxy.ts` keeps the connections to the backend open, which ends this.
 
-### UI-19 to UI-30: not started
+### UI-19: Several buildings
+- New project has a third way, "Several buildings": click them on one photo in order and name them (also a building without an outline), or add a file for each. Code in `src/jobs/`, `PickBuildingsPage.tsx` and `JobPage.tsx`.
+- With the keyboard: Space picks a building, its name can be typed at once, Enter goes to the next one, and after the last to the start button.
+- The job page (`/projects/jobs/:id`) has a small drawing, state and area of each building, the totals, "Make combined report" with all earlier reports, "Add a building", taking one out (its project stays) and deleting the job. The jobs stand above the projects in the list.
+- "Next building" is in the editor and on the pages for preparing. It saves first, passes over what is confirmed or still being prepared, and ends at the job page when nothing is left.
+- Added to API-23 for this: `shape`, `left_to_do` and `draft_area_m2` of each building, `area_with_waste_m2`, `waste_pct` and `display_units` of the job, and `group` in the answer of a project.
+- The state says "2 things to settle", not "1 edge to decide" as in the picture, because pitches and the scale count too.
+- Done when: 20 buildings can be picked and named with the keyboard alone - yes, tested in the browser without a mouse.
+- **Open:** one photo shows the buildings within 60 m of the address. A larger site needs "Add a building" with another address.
+
+### UI-20 to UI-30: not started
 - Their routes exist now (API-23 to API-37).
 
 ## Open

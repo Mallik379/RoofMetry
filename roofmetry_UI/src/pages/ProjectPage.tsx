@@ -4,6 +4,7 @@ import { getProject, type ProjectDetail } from '../api/projects.ts'
 import { useLoad } from '../api/useLoad.ts'
 import { ProblemPage } from '../components/ProblemPage.tsx'
 import { Editor } from '../editor/Editor.tsx'
+import { NextBuilding } from '../jobs/NextBuilding.tsx'
 import { Preparing } from '../projects/Preparing.tsx'
 import { uploadFor } from '../projects/start.ts'
 
@@ -13,6 +14,7 @@ function WithoutPhoto({ project }: { project: ProjectDetail }) {
   return (
     <div className="page">
       <h1>{project.name}</h1>
+      {project.group && <NextBuilding project={project.id} job={project.group} />}
       <div className="advice warning stack">
         <h2>There is no free photo of this roof</h2>
         <p>{project.location?.prep.error ?? 'None of the free photo collections shows it.'}</p>
