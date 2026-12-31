@@ -1,40 +1,20 @@
+import { billingOn, companyOf, operator } from './billing.ts'
 import { png } from './files.ts'
 import { confirmRoof, pathOf, paymentPage } from './requests.ts'
-import { freePort, startBackend, startUi, type Running } from './servers.ts'
 import { expect, makeProject, test } from './test.ts'
 
 test.describe('while billing is on', () => {
-  // Its own server: billing is one setting for everybody on it.
   test.describe.configure({ mode: 'serial' })
-  const usual = { UI_URL: process.env.UI_URL, API_URL: process.env.API_URL }
-  const running: Running[] = []
-  const operator = async (...words: string[]) => {
-    const answer = await fetch(`${process.env.API_URL}/test/operator`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(words),
-    })
-    if (!answer.ok) throw new Error(await answer.text())
-    return answer.text()
-  }
-
+  let usual = async () => {}
   test.beforeAll(async () => {
     test.setTimeout(120_000)
-    const port = await freePort()
-    const backend = await startBackend(port, { BILLING_ENABLED: 'true', SELLER: 'Roof Software Ltd | 1 Main St' })
-    const ui = await startUi(port)
-    running.push(ui, backend)
-    process.env.UI_URL = ui.url
-    process.env.API_URL = backend.url
-    for (const [product, credits] of [['roof', '1'], ['commercial', '3'], ['drawing', '2']]) await operator('price', product!, credits!)
-    await operator('pack', 'small', '--credits', '10', '--currency', 'USD', '--amount', '4900', '--active', 'yes')
+    usual = await billingOn()
     await operator(
       'plan', 'pro', '--title', 'Pro', '--period', 'month', '--credits', '50', '--currency', 'USD',
       '--amount', '19900', '--stripe-price', 'price_1', '--active', 'yes',
     )
   })
-  test.afterAll(async () => {
-    Object.assign(process.env, usual)
-    for (const server of running) await server.stop()
-  })
+  test.afterAll(() => usual())
 
   test('after paying, the page waits for the confirmation and claims nothing before', async ({ page, account: _ }) => {
     await page.goto('/projects')
@@ -103,11 +83,6 @@ test.describe('while billing is on', () => {
     await expect(page.getByRole('button', { name: 'Cancel at the end of the period' })).toHaveCount(0)
   })
 })
-
-async function companyOf(request: { get: (url: string) => Promise<{ json: () => Promise<unknown> }> }) {
-  const me = (await (await request.get(`${process.env.UI_URL}/api/auth/me`)).json()) as { company: { id: string } }
-  return me.company.id
-}
 
 test('while billing is off, no screen speaks of credits; customers can still pay the company', async ({ page, account: _, browser }) => {
   const id = await makeProject(page.request, png(900, 700, () => [150, 140, 130]))

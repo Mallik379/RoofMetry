@@ -6,6 +6,7 @@ export const TEAM: readonly Role[] = ['owner', 'manager', 'staff']
 export const MANAGERS: readonly Role[] = ['owner', 'manager']
 export const OWNERS: readonly Role[] = ['owner']
 export const CUSTOMERS: readonly Role[] = ['customer']
+export const PARTNERS: readonly Role[] = ['partner']
 export const EVERYONE: readonly Role[] = [...TEAM, 'customer', 'partner']
 
 export const ROLE_NAMES: Record<Role, string> = {
@@ -17,5 +18,5 @@ export const ROLE_NAMES: Record<Role, string> = {
 }
 
 /** The first page after signing in. */
-export const homeOf = (role: Role) => 
-  TEAM.includes(role) ? '/projects' : role === 'customer' ? '/my-requests' : '/account'
+export const homeOf = (role: Role) =>
+  TEAM.includes(role) ? '/projects' : role === 'customer' ? '/my-requests' : '/partner'

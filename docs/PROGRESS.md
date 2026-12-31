@@ -776,7 +776,12 @@
 - Done when: after coming back from the payment page the screen waits for the confirmation, and does not claim success before it - yes: only a new purchase in the list of movements ends the waiting.
 - **Open:** tried with a stand-in for Stripe only (as in API-32 and API-33). Nothing is shown for Razorpay accounts besides their name, because the operator connects them.
 
-### UI-27 to UI-30: not started
+### UI-27: Partner page
+- `/partner` is the first page of a partner: companies with their number of measurements (30 days and in all), "Add a company" with an invite for its owner, commission by state with a total per currency, and each commission. An ended partnership says so.
+- Done when: nothing on the page names an address or a customer - yes: the test measures a house in the brought company and then searches the page and every answer of the server for its name, address, id and the owner's email.
+- The mockup shows the share per company. The server gives it per payment, so the page lists each commission instead.
+
+### UI-28 to UI-30: not started
 - Their routes exist now (API-23 to API-37).
 
 ## Open

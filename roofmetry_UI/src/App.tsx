@@ -11,6 +11,7 @@ import { MyRequestsPage } from './pages/MyRequestsPage.tsx'
 import { NewRequestPage } from './pages/NewRequestPage.tsx'
 import { NewProjectPage } from './pages/NewProjectPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
+import { PartnerPage } from './pages/PartnerPage.tsx'
 import { PickBuildingPage } from './pages/PickBuildingPage.tsx'
 import { PickBuildingsPage } from './pages/PickBuildingsPage.tsx'
 import { PricesPage } from './pages/PricesPage.tsx'
@@ -22,7 +23,7 @@ import { RequestsPage } from './pages/RequestsPage.tsx'
 import { SoftwarePage } from './pages/SoftwarePage.tsx'
 import { StatusPage } from './pages/StatusPage.tsx'
 import { TeamPage } from './pages/TeamPage.tsx'
-import { CUSTOMERS, homeOf, MANAGERS, OWNERS, TEAM } from './roles.ts'
+import { CUSTOMERS, homeOf, MANAGERS, OWNERS, PARTNERS, TEAM } from './roles.ts'
 import { FollowPage } from './visitors/FollowPage.tsx'
 import { PayPage } from './visitors/PayPage.tsx'
 import { AppShell } from './shell/AppShell.tsx'
@@ -61,6 +62,9 @@ export function App() {
               <Route path="software" element={<SoftwarePage />} />
               <Route path="settings/billing" element={<BillingPage />} />
               <Route path="settings/billing/connected" element={<ConnectedPage />} />
+            </Route>
+            <Route element={<RolesOnly roles={PARTNERS} />}>
+              <Route path="partner" element={<PartnerPage />} />
             </Route>
             <Route element={<RolesOnly roles={CUSTOMERS} />}>
               <Route path="my-requests" element={<MyRequestsPage />} />

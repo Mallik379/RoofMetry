@@ -1,3 +1,4 @@
+import { companyOf, operator } from './billing.ts'
 import { GABLE, saveOutline } from './editor.ts'
 import { png } from './files.ts'
 import { join, setRole } from './people.ts'
@@ -10,8 +11,10 @@ const TABLE = {
   manager: ['New project', 'Projects', 'Requests', 'Request page', 'Prices', 'Team', 'Branding', 'Your account'],
   staff: ['New project', 'Projects', 'Requests', 'Your account'],
   customer: ['My requests', 'New request', 'Your account'],
-  partner: ['Your account'],
+  partner: ['Companies', 'Your account'],
 }
+/** Where the heading says more than the menu. */
+const HEADINGS: Record<string, string> = { Companies: 'Companies you brought' }
 
 for (const [role, items] of Object.entries(TABLE)) {
   test(`${role}: the menu shows what the table says, and every item leads somewhere`, async ({
@@ -23,6 +26,7 @@ for (const [role, items] of Object.entries(TABLE)) {
       const owner = await browser.newContext()
       await signUp(owner.request, baseURL!)
       await requestPage(owner.request)
+      if (role === 'partner') await operator('partner', await companyOf(owner.request), '--share', '10')
       await join(owner.request, page.request, role === 'manager' ? 'manager' : 'staff', account)
       await owner.close()
       if (role === 'customer' || role === 'partner') await setRole(account.email, role)
@@ -38,14 +42,14 @@ for (const [role, items] of Object.entries(TABLE)) {
     await expect(menu.getByRole('button', { name: 'Sign out' })).toBeVisible()
     for (const item of items) {
       await menu.getByRole('link', { name: item }).click()
-      await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(item)
+      await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(HEADINGS[item] ?? item)
       await expect(page.getByRole('alert')).toHaveCount(0)
     }
     // A page that is not theirs leads to their own first page, not to a refusal.
     if (!items.includes('Team')) {
       for (const theirs of ['/team', '/branding', '/request-page', '/prices', '/software', '/settings/billing']) {
         await page.goto(theirs)
-        await expect(page).toHaveURL(items.includes('Projects') ? /\/projects$/ : role === 'customer' ? /\/my-requests$/ : /\/account$/)
+        await expect(page).toHaveURL(items.includes('Projects') ? /\/projects$/ : role === 'customer' ? /\/my-requests$/ : /\/partner$/)
       }
     }
   })

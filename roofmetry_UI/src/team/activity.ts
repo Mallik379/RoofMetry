@@ -44,6 +44,7 @@ const KINDS: Record<string, { name: string; words: (e: Activity) => string }> = 
     name: 'Projects shared',
     words: (e) => (e.detail.to === 'nobody' ? `stopped sharing ${e.target}` : `shared ${e.target} with ${String(e.detail.to)}`),
   },
+  company_brought: { name: 'Companies brought', words: (e) => `added the company ${e.target}` },
   request_started: { name: 'Requests started', words: () => 'started a request' },
   request_erased: { name: 'Requests erased', words: () => 'erased a request' },
   report_made: {
