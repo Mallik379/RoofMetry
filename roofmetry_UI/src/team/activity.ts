@@ -26,6 +26,14 @@ const KINDS: Record<string, { name: string; words: (e: Activity) => string }> = 
   website_removed: { name: 'Websites removed', words: (e) => `removed the website ${e.target}` },
   website_changed: { name: 'Request page changes', words: () => 'changed the request page' },
   ordering_changed: { name: 'Price changes', words: () => 'changed prices or ordering' },
+  key_made: { name: 'API keys made', words: (e) => `made the API key ${e.target}` },
+  key_stopped: { name: 'API keys stopped', words: (e) => `stopped the API key ${e.target}` },
+  webhook_added: { name: 'Webhooks added', words: (e) => `added a webhook to ${e.target}` },
+  webhook_removed: { name: 'Webhooks removed', words: (e) => `removed a webhook to ${e.target}` },
+  webhook_changed: {
+    name: 'Webhooks switched',
+    words: (e) => `switched the webhook to ${e.target} ${e.detail.disabled ? 'off' : 'on'}`,
+  },
   customer_invited: { name: 'Customers invited', words: (e) => `sent ${e.target} a link to open an account` },
   customer_removed: { name: 'Customers removed', words: (e) => `closed the access of ${e.target}` },
   project_shared: {

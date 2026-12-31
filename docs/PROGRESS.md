@@ -765,7 +765,12 @@
 - Done when: a customer never sees a menu item or button that answers "not allowed" - yes: a test opens every page a customer can reach, presses every button, and the server refuses nothing.
 - **Open:** there is no page yet to close a customer's access (`DELETE /api/customers/{id}` is there).
 
-### UI-25 to UI-30: not started
+### UI-25: API keys and webhooks
+- `/software` ("API" in the menu, for owners): keys with rights and last use, webhooks with their last messages, "Send test" and "Send again", calls per day as a chart and a table, an example and the documentation. The address does not begin with `/api`, because that belongs to the backend.
+- `src/components/ShownOnce.tsx` shows a secret once. The app now uses the data router of React Router (`main.tsx`), because only that one can hold back the back button.
+- Done when: leaving the page after creating a key asks whether it was copied - yes: by the menu, the back button, "Done" and closing the tab.
+
+### UI-26 to UI-30: not started
 - Their routes exist now (API-23 to API-37).
 
 ## Open

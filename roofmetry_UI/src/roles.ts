@@ -4,6 +4,7 @@ export type Role = 'owner' | 'manager' | 'staff' | 'customer' | 'partner'
 
 export const TEAM: readonly Role[] = ['owner', 'manager', 'staff']
 export const MANAGERS: readonly Role[] = ['owner', 'manager']
+export const OWNERS: readonly Role[] = ['owner']
 export const CUSTOMERS: readonly Role[] = ['customer']
 export const EVERYONE: readonly Role[] = [...TEAM, 'customer', 'partner']
 

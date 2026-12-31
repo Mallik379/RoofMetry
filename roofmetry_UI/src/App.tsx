@@ -18,9 +18,10 @@ import { ProjectPage } from './pages/ProjectPage.tsx'
 import { ProjectsPage } from './pages/ProjectsPage.tsx'
 import { RequestPagePage } from './pages/RequestPagePage.tsx'
 import { RequestsPage } from './pages/RequestsPage.tsx'
+import { SoftwarePage } from './pages/SoftwarePage.tsx'
 import { StatusPage } from './pages/StatusPage.tsx'
 import { TeamPage } from './pages/TeamPage.tsx'
-import { CUSTOMERS, homeOf, MANAGERS, TEAM } from './roles.ts'
+import { CUSTOMERS, homeOf, MANAGERS, OWNERS, TEAM } from './roles.ts'
 import { FollowPage } from './visitors/FollowPage.tsx'
 import { PayPage } from './visitors/PayPage.tsx'
 import { AppShell } from './shell/AppShell.tsx'
@@ -54,6 +55,9 @@ export function App() {
               <Route path="branding" element={<BrandingPage />} />
               <Route path="request-page" element={<RequestPagePage />} />
               <Route path="prices" element={<PricesPage />} />
+            </Route>
+            <Route element={<RolesOnly roles={OWNERS} />}>
+              <Route path="software" element={<SoftwarePage />} />
             </Route>
             <Route element={<RolesOnly roles={CUSTOMERS} />}>
               <Route path="my-requests" element={<MyRequestsPage />} />

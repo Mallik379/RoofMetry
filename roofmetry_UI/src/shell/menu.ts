@@ -1,5 +1,5 @@
 import type { IconName } from '../components/Icon.tsx'
-import { CUSTOMERS, MANAGERS, TEAM, type Role } from '../roles.ts'
+import { CUSTOMERS, MANAGERS, OWNERS, TEAM, type Role } from '../roles.ts'
 
 export interface MenuItem {
   to: string
@@ -39,6 +39,7 @@ const GROUPS: { name: string; items: MenuItem[] }[] = [
     items: [
       { to: '/team', label: 'Team', icon: 'team', roles: MANAGERS },
       { to: '/branding', label: 'Branding', icon: 'branding', roles: MANAGERS },
+      { to: '/software', label: 'API', icon: 'code', roles: OWNERS },
     ],
   },
 ]

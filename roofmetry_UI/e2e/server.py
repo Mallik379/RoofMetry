@@ -108,6 +108,25 @@ class Web:
             if proof.get("line"):
                 self.site.proves(domain, proof["line"])
 
+        self.takes = {}  # what the software of a customer answers, by its host
+
+        def do_post(handler) -> None:
+            handler.rfile.read(int(handler.headers["Content-Length"]))
+            handler.send_response(self.takes.get(handler.headers["Host"], 200))
+            handler.send_header("Content-Length", "0")
+            handler.end_headers()
+
+        self.site.server.RequestHandlerClass.do_POST = do_post
+
+        @app.post("/test/webhooks/{host}/{status}")
+        def deliver(host: str, status: int) -> int:
+            """The worker sends what is waiting; this software answers with `status`."""
+            from app.webhooks import WebhookSender
+
+            self.takes[host] = status
+            sender = WebhookSender(app.state.session_factory, self.site.outside())
+            return sum(iter(sender.work_one, False))
+
 
 def people(app) -> None:
     """Only for tests: what a person would read in their mailbox, and roles that no page

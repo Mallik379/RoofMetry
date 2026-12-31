@@ -3668,3 +3668,61 @@ button.link {
   max-width: 1000px;
   border: 0;
 }
+
+/* --- keys and webhooks --- */
+
+.badge.red {
+  background: #fbdcdc;
+  color: #8f1016;
+}
+
+.webhook {
+  padding: 14px 0;
+  border-top: 1px solid #d5d6d1;
+}
+
+.webhook-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+}
+
+.webhook-head .strong {
+  flex: 1;
+  min-width: 200px;
+  overflow-wrap: anywhere;
+}
+
+.usage {
+  margin: 0;
+}
+
+.usage svg {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.usage .bar {
+  fill: var(--ink);
+}
+
+.usage .bar.pale {
+  fill: #a9aba5;
+}
+
+.usage line {
+  stroke: #a9aba5;
+}
+
+.usage .ends {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 0 10px;
+  font-size: 14px;
+}
+
+.usage summary {
+  cursor: pointer;
+}

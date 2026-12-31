@@ -10,6 +10,7 @@ const PATHS = {
     </>
   ),
   mail: <path d="M3 6h18v12H3zM3 7l9 7 9-7" />,
+  code: <path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" />,
   globe: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" />,
   price: <path d="M4 4h8l8 8-8 8-8-8zM8.500 8.500h.01" />,
   signOut: <path d="M10 4H5v16h5M10 12h10m-4-4 4 4-4 4" />,
