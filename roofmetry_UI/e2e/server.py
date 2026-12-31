@@ -58,7 +58,8 @@ def serve(port: int, folder: Path) -> None:
     import saved_maps
     from app.main import create_app
 
-    app = create_app(address_finder=saved_maps.finder(folder))
+    web = Web()
+    app = create_app(address_finder=saved_maps.finder(folder), outside=web.outside())
 
     @app.post("/test/prepare/{project_id}")
     def prepare(project_id: uuid.UUID, plan: dict) -> None:
@@ -69,6 +70,7 @@ def serve(port: int, folder: Path) -> None:
     for limit in ("sign_ups", "place", "resets_here", "requests_here", "looks", "photos"):
         getattr(app.state.guard, limit).limit = 100_000
     second_servers(app)
+    web.routes(app)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
 
     def until_input_closes() -> None:
@@ -84,6 +86,26 @@ def serve(port: int, folder: Path) -> None:
     threading.Thread(target=say_ready, daemon=True).start()
     server.run()
     app.state.engine.dispose()
+
+
+class Web:
+    """Only for tests: websites of customers, all on this computer."""
+
+    def __init__(self) -> None:
+        from tests.test_api26 import Site
+
+        self.site = Site()
+
+    def outside(self):
+        return self.site.outside()
+
+    def routes(self, app) -> None:
+        @app.put("/test/website/{domain}")
+        def website(domain: str, proof: dict) -> None:
+            """The website answers; with a line it also shows the proof file."""
+            self.site.names[domain] = ["93.184.215.14"]
+            if proof.get("line"):
+                self.site.proves(domain, proof["line"])
 
 
 def people(app) -> None:

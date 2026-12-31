@@ -10,6 +10,8 @@ const PATHS = {
     </>
   ),
   mail: <path d="M3 6h18v12H3zM3 7l9 7 9-7" />,
+  globe: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" />,
+  price: <path d="M4 4h8l8 8-8 8-8-8zM8.500 8.500h.01" />,
   signOut: <path d="M10 4H5v16h5M10 12h10m-4-4 4 4-4 4" />,
   search: <path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13Zm5-1.500 4.500 4.500" />,
   trash: <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />,

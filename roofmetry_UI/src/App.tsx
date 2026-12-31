@@ -10,9 +10,11 @@ import { NewProjectPage } from './pages/NewProjectPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
 import { PickBuildingPage } from './pages/PickBuildingPage.tsx'
 import { PickBuildingsPage } from './pages/PickBuildingsPage.tsx'
+import { PricesPage } from './pages/PricesPage.tsx'
 import { PrintPage } from './pages/PrintPage.tsx'
 import { ProjectPage } from './pages/ProjectPage.tsx'
 import { ProjectsPage } from './pages/ProjectsPage.tsx'
+import { RequestPagePage } from './pages/RequestPagePage.tsx'
 import { RequestsPage } from './pages/RequestsPage.tsx'
 import { StatusPage } from './pages/StatusPage.tsx'
 import { TeamPage } from './pages/TeamPage.tsx'
@@ -44,6 +46,8 @@ export function App() {
             <Route element={<RolesOnly roles={MANAGERS} />}>
               <Route path="team" element={<TeamPage />} />
               <Route path="branding" element={<BrandingPage />} />
+              <Route path="request-page" element={<RequestPagePage />} />
+              <Route path="prices" element={<PricesPage />} />
             </Route>
             <Route element={<RolesOnly roles={TEAM} />}>
               <Route path="requests" element={<RequestsPage />} />

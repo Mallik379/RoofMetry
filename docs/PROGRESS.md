@@ -741,7 +741,14 @@
 - `src/money.ts`, `src/components/Ask.tsx` and `CopyButton.tsx` are there for the next modules too.
 - Done when: starting a request opens the editor with nothing to type again - yes, tested for an address, a drawing and a photo.
 
-### UI-22 to UI-30: not started
+### UI-22: Request page, website and prices
+- `/request-page`: the page of the company (copy, preview, change the address, close and open), the websites with their state, the steps to prove one, the line for a page and the WordPress plugin made for that website. `/prices`: products, prices, currency, how ordering works, and the email for new requests. Both for owners and managers.
+- "Send results without a check" cannot be switched on yet and says why (API-27). "Customers pay first" is refused until an account for payments is connected; that comes with UI-26.
+- The browser tests ask a stand-in for the website on this computer, never the internet.
+- Done when: an unverified website says exactly which step is missing - yes: no file, a wrong line, no answer.
+- **Open:** a real website with HTTPS, and the plugin on a real WordPress (as in API-26).
+
+### UI-23 to UI-30: not started
 - Their routes exist now (API-23 to API-37).
 
 ## Open

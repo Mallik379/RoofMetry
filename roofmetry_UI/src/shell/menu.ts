@@ -19,6 +19,13 @@ const GROUPS: { name: string; items: MenuItem[] }[] = [
     ],
   },
   {
+    name: 'Customers',
+    items: [
+      { to: '/request-page', label: 'Request page', icon: 'globe', roles: MANAGERS },
+      { to: '/prices', label: 'Prices', icon: 'price', roles: MANAGERS },
+    ],
+  },
+  {
     name: 'Company',
     items: [
       { to: '/team', label: 'Team', icon: 'team', roles: MANAGERS },
