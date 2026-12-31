@@ -232,7 +232,7 @@ test('the most sections a drawing can have, on 40,000 m², can still be edited',
   test.setTimeout(120_000)
   // 4 pixels per metre, 267 × 150 m in all.
   const across = 20
-  const down = Number(process.env.SECTIONS ?? 200) / across
+  const down = Number(process.env.SECTIONS ?? 300) / across
   const [w, h] = [53.333, 600 / down]
   const id = await makeProject(page.request, png(1200, 700, () => [150, 150, 150]))
   const corners: Record<string, { x: number; y: number }> = {}

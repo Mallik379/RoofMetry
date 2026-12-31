@@ -280,22 +280,22 @@ def test_reference_positions_must_be_numbers_too(client, project_id):
     refused(save(client, project_id, data), 422, "invalid_request")
 
 
-def test_more_than_200_sections_is_refused(client, project_id):
+def test_more_than_300_sections_is_refused(client, project_id):
     corners = {"a": {"x": 0, "y": 0}, "b": {"x": 10, "y": 0}, "c": {"x": 0, "y": 10}}
     data = {
         "corners": corners,
-        "sections": [{"id": f"s{i}", "corners": ["a", "b", "c"]} for i in range(201)],
+        "sections": [{"id": f"s{i}", "corners": ["a", "b", "c"]} for i in range(301)],
     }
-    assert "at most 200 sections" in refused(save(client, project_id, data), 422, "invalid_outline")
+    assert "at most 300 sections" in refused(save(client, project_id, data), 422, "invalid_outline")
 
 
-def test_200_sections_are_allowed(client, project_id):
-    corners = {f"c{i}": {"x": i * 10, "y": (i % 2) * 10} for i in range(202)}
+def test_300_sections_are_allowed(client, project_id):
+    corners = {f"c{i}": {"x": i * 10, "y": (i % 2) * 10} for i in range(302)}
     data = {
         "corners": corners,
         "sections": [
             {"id": f"s{i}", "corners": [f"c{i}", f"c{i + 1}", f"c{i + 2}"], "pitch12": 0}
-            for i in range(200)
+            for i in range(300)
         ],
     }
     assert save(client, project_id, data).status_code == 200

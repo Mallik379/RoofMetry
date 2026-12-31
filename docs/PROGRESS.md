@@ -111,7 +111,7 @@
 ### API-6: Saving the outline
 - `PUT /api/projects/{id}/outline` with `{"revision", "outline"}` returns `{"revision", "result", "status"}`. The server measures and stores outline and result together; an old revision answers `409 revision_conflict` (one-statement check from DB-3).
 - Saving a confirmed project sets it back to `draft`; its measurements stay. The project's `updated_at` moves.
-- Refused with `422 invalid_outline` (`app/engine/validate.py`): unknown corner ids, repeated section ids, a `low_edge` that is not a side of its section, more than 200 sections or 1,000 corners. Positions must be numbers: text, true/false, null, NaN and infinity answer `422 invalid_request`.
+- Refused with `422 invalid_outline` (`app/engine/validate.py`): unknown corner ids, repeated section ids, a `low_edge` that is not a side of its section, more than 300 sections (first 200) or 1,000 corners. Positions must be numbers: text, true/false, null, NaN and infinity answer `422 invalid_request`.
 - Notes on edges that no longer exist are dropped (`edge_keys` in `edges.py`); notes of a section whose shape is being fixed are kept.
 - Corners are stored exactly as sent: whole numbers stay whole, decimals keep every digit.
 - Done when: the saved corners equal the sent corners - yes (tested with whole numbers and awkward decimals, value and type); saving a 50-section roof takes under 300 ms - yes (about 80 ms, slowest seen 212 ms, measured on the whole request).
@@ -710,7 +710,8 @@
 - While the roof is changed but not confirmed, the tabs show the old numbers and say so; the options are back after confirming. Undo is off in these tabs, because it would change the roof.
 - Done when: changing the border and confirming updates every tab with the options kept - yes, tested in the browser for all four.
 - Large roofs: a step of dragging a corner took 0.95 s with 200 sections; now about 0.12 s (`edgesOf` is worked out once per drawing).
-- **Open:** API-6 refuses more than 200 sections, API-22 asks to try the editor with 300. The limit is still 200. Tried once with 300: 0.15 s per step. The proposals for parapets and objects from real roof heights were not tried in the browser.
+- A drawing can now have 300 sections. The plan said 200 in API-6 and 300 in API-22; the owner chose 300 on 2026-12-31. A step of a drag then takes about 0.15 s.
+- **Open:** the proposals for parapets and objects from real roof heights were not tried in the browser.
 
 ### The proxy of `npm run dev` and the browser tests
 - On Node 24, Vite's proxy sometimes never ended an answer of about 64 KB or more, so a photo or PDF kept loading. `roofmetry_UI/proxy.ts` keeps the connections to the backend open, which ends this.

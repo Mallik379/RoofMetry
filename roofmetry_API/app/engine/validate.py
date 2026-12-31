@@ -4,7 +4,7 @@ from itertools import pairwise
 
 from app.engine.contract import Outline
 
-MAX_SECTIONS = 200
+MAX_SECTIONS = 300
 MAX_CORNERS = 1000
 
 
