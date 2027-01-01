@@ -829,6 +829,12 @@
 - **Limits:** the 7% was set on these eight photos. A move of more than 3 m is never found. The score of a photo is still worked out at the first place, not the second.
 - Tests: `tests/test_line_up.py`. Five of them fail without the new rule. Whole backend suite: 2,000 pass; `test_api26::test_huge_and_slow_answers` (a time limit) failed under load and passes when its file runs alone.
 
+### UI-7: all open edges as estimated at once
+
+- On a dark photo nearly every edge needs a decision: 82 of 92 on 6804 NW 81st Blvd, Gainesville. With two or more open edges, "Check edges" now has the button "Mark all ... open edges as estimated".
+- It changes only edges without a decision. Those decided by hand stay, and one undo brings all back. The edges keep "est." in the results and the report, and the rule of the server is the same as before: every unclear edge needs a decision.
+- Tests: one unit test, and one browser test that decides one edge, marks the rest, undoes, redoes and confirms. All 152 unit and 122 browser tests pass. On 6804 NW 81st Blvd with its real data, the server accepts the confirmation once the 82 edges are marked.
+
 ### UI-31: not started
 - Their routes exist now (API-23 to API-37).
 

@@ -16,6 +16,11 @@ export function openEdges(outline: Outline, result: Result | null): EdgeResult[]
     .sort((a, b) => distance(b.a, b.b) - distance(a.a, a.b))
 }
 
+/** Marks every edge that still needs a decision as estimated. Decisions made before stay. */
+export function estimateOpen(outline: Outline, result: Result | null): Outline {
+  return openEdges(outline, result).reduce((o, e) => setReview(o, e.key, 'estimated'), outline)
+}
+
 export const WHY: Record<'shadow' | 'no_clear_line', string> = {
   shadow: 'This edge is in deep shadow.',
   no_clear_line: 'No clear line is visible here. A tree may be covering it.',

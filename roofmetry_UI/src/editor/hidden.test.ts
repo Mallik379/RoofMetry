@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { findHiddenCorner, openEdges, placeHiddenCorner } from './hidden.ts'
+import { estimateOpen, findHiddenCorner, openEdges, placeHiddenCorner } from './hidden.ts'
 import { edgesOf, moveCorner } from './outline.ts'
 import { setReview } from './slopes.ts'
 import { EMPTY_OUTLINE, type Outline, type Result } from './types.ts'
@@ -48,6 +48,30 @@ test('nearly parallel lines, a crossing outside, and edges that meet already are
   const steeper = moveCorner(cut, 'c4', { x: 300, y: 260 }) // 11.3°, meets far away
   expect(message(steeper, 'c1|c2', 'c4|c5')).toContain('outside the image')
   expect(message(cut, 'c1|c5', 'c1|c2')).toContain('meet at a corner already')
+})
+
+test('the rest is marked as estimated, and nothing that was decided or is clear', () => {
+  const flagged = (key: string, unclear: 'shadow' | 'no_clear_line' | null) => {
+    const { a, b } = edge(cut, key)
+    return { key, a, b, unclear }
+  }
+  const result = {
+    edges: [
+      flagged('c2|c3', 'shadow'), flagged('c1|c5', 'no_clear_line'), flagged('c3|c4', 'shadow'),
+      flagged('c1|c2', null),
+    ],
+  } as unknown as Result
+  const decided = { ...setReview(cut, 'c3|c4', 'confirmed') }
+  const typed: Outline = { ...decided, edge_notes: { ...decided.edge_notes, 'c1|c5': { type: 'rake', review: null } } }
+  const after = estimateOpen(typed, result)
+  expect(after.edge_notes).toEqual({
+    'c2|c3': { type: null, review: 'estimated' },
+    'c1|c5': { type: 'rake', review: 'estimated' },
+    'c3|c4': { type: null, review: 'confirmed' },
+  })
+  expect(openEdges(after, result)).toEqual([])
+  expect(estimateOpen(after, result)).toBe(after)
+  expect(estimateOpen(cut, null)).toBe(cut)
 })
 
 test('open edges: flagged and without a decision, also before the server answers', () => {

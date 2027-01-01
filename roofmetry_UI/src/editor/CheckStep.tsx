@@ -1,9 +1,9 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../components/Icon.tsx'
 import { formatLength } from '../units.ts'
 import { useEditor, useKeys, useTool } from './context.ts'
-import { findHiddenCorner, openEdges, placeHiddenCorner, WHY } from './hidden.ts'
+import { estimateOpen, findHiddenCorner, openEdges, placeHiddenCorner, WHY } from './hidden.ts'
 import { Handle, Label } from './marks.tsx'
 import { edgesOf, type Edge } from './outline.ts'
 import { resultOf, SectionLetter, SectionShape, TypedEdges } from './RoofLines.tsx'
@@ -39,6 +39,7 @@ export function CheckStep() {
   const [finding, setFinding] = useState<Finding | null>(null)
   const corners = useCornerDrag()
   const listId = useId()
+  const heading = useRef<HTMLHeadingElement>(null)
 
   const current = edges.find((e) => e.key === key) ?? null
   const found = current && resultOf(current, result)
@@ -71,6 +72,12 @@ export function CheckStep() {
     const others = open.filter((e) => e.key !== current.key)
     // Go on with the following one; stay when this was the last.
     if (at >= 0 && others.length > 0) look(others[Math.min(at, others.length - 1)])
+  }
+
+  function estimateRest() {
+    store.change((o) => estimateOpen(o, result))
+    setKey(null)
+    heading.current?.focus() // the button is gone now
   }
 
   const picked = (finding?.picked ?? []).flatMap((k) => edges.find((e) => e.key === k) ?? [])
@@ -240,7 +247,7 @@ export function CheckStep() {
     <>
       {lines}
       <div>
-        <h2>
+        <h2 ref={heading} tabIndex={-1}>
           {count > 0
             ? `${count} ${count === 1 ? 'edge needs' : 'edges need'} a decision`
             : isPhoto ? 'No edge needs a decision' : 'Check the edges'}
@@ -304,6 +311,18 @@ export function CheckStep() {
             {at >= 0 ? 'Next edge' : 'Go to the open edges'}
           </button>
         </div>
+      )}
+      {count > 1 && (
+        <section>
+          <h3>Too many to look at?</h3>
+          <p>
+            Look at the long edges first. The others can be marked as your best estimate in one go.
+            They get “est.” in the results and the report. Undo brings them back.
+          </p>
+          <button type="button" className="button plain" onClick={estimateRest}>
+            Mark all {count} open edges as estimated
+          </button>
+        </section>
       )}
       {isPhoto && <SecondLook edges={edges} nameOf={nameOf} />}
       <section>

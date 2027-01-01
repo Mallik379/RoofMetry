@@ -49,6 +49,43 @@ test('a photo with a blacked-out corner: flagged, decided, and estimated in the 
   await expect(page.getByText('Estimated so far: 10.00 m')).toBeVisible()
 })
 
+test('all open edges are marked as estimated at once, and the roof can be confirmed', async ({ page, account: _ }) => {
+  const dark = png(900, 700, (x, y) => (x > 330 ? [6, 6, 6] : roof(x, y)))
+  const id = await makeProject(page.request, dark, { display_units: 'm' })
+  await saveOutline(page, id, pitched)
+  await page.goto(`/projects/${id}?step=check`)
+  const heading = page.getByRole('heading', { name: /edges need a decision/ })
+  await expect(heading).toBeVisible()
+  const before = Number.parseInt(await heading.innerText())
+  expect(before).toBeGreaterThan(3)
+  // One is decided by hand: that decision stays.
+  await page.getByRole('button', { name: /I can see it, the line is right/ }).click()
+  const all = page.getByRole('button', { name: `Mark all ${before - 1} open edges as estimated` })
+  await all.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'test-results/ui7-all.png' })
+  await all.focus()
+  await page.keyboard.press('Enter')
+  const done = page.getByRole('heading', { name: 'No edge needs a decision' })
+  await expect(done).toBeFocused()
+  await expect(all).toHaveCount(0)
+
+  // One step for undo.
+  await page.keyboard.press('Control+z')
+  await expect(all).toBeVisible()
+  await page.keyboard.press('Control+Shift+z')
+  await expect(done).toBeVisible()
+  await expect(page.locator('.save-line')).toHaveText('Saved')
+  const { outline, result } = await getProject(page, id)
+  const reviews = Object.values(outline.edge_notes as Record<string, { review: string }>).map((n) => n.review)
+  expect(reviews.filter((r) => r === 'estimated')).toHaveLength(before - 1)
+  expect(reviews.filter((r) => r === 'confirmed')).toHaveLength(1)
+  expect(result.can_confirm).toBe(true)
+  const answer = await page.request.post(`${process.env.UI_URL}/api/projects/${id}/confirm`, {
+    data: { revision: (await getProject(page, id)).revision },
+  })
+  expect(answer.status()).toBe(201)
+})
+
 test('the hidden corner goes where two visible edges would meet', async ({ page, account: _ }) => {
   const id = await makeProject(page.request, png(900, 700, roof), { display_units: 'm' })
   // Drawn only as far as the roof is visible: the corner at 600 / 520 is cut off.
