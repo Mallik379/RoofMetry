@@ -284,14 +284,18 @@ class Worker:
         with self.sessions() as s:
             location = self._mine(s, project_id, attempt)
             location.heights = found.as_json()
-            if found.roof and found.roof.outline is not None:
-                self._realign(s, project_id, location.heights["faces"], grid)
+            if found.roof and location.heights["faces"]:
+                right = found.roof.outline is None
+                self._realign(s, project_id, location.heights["faces"], grid, right)
             location.prep_step, location.prep_error = next_step, note
             s.commit()
         return note
 
-    def _realign(self, s: Session, project_id: uuid.UUID, faces: list[dict], grid: Grid) -> None:
-        """The map outline was wrong, so the photos were laid on it wrongly too."""
+    def _realign(
+        self, s: Session, project_id: uuid.UUID, faces: list[dict], grid: Grid, right: bool
+    ) -> None:
+        """Lay the photos on the roof faces: they have more lines than the map outline, which
+        may also have been wrong (`right` is False then)."""
         rings = [
             np.column_stack(grid.metres_to_pixel(*np.array(face["corners"], dtype=float).T))
             for face in simplify(faces)
@@ -300,7 +304,7 @@ class Worker:
             data = np.frombuffer(self.storage.get(working_key(image)), np.uint8)
             gray = cv2.imdecode(data, cv2.IMREAD_GRAYSCALE)
             source = image.source_m_per_px or image.m_per_px
-            image.rating = realign(image.rating or {}, gray, rings, image.m_per_px, source)
+            image.rating = realign(image.rating or {}, gray, rings, image.m_per_px, source, right)
 
     def _drawing(self, project_id: uuid.UUID, attempt: int) -> None:
         """Store the automatic drawing, unless a person was faster.

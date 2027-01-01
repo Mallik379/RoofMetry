@@ -35,6 +35,11 @@ CLOSE_SCORE = 3  # scores this close count as equal: the newer photo wins
 
 MAX_SHIFT_M = 3.0  # how far the roof may be from its map position
 MIN_MATCH = 1.3  # below this there is no clear fit, and no shift is used
+# The best place must fit this much better than any place further away than RIVAL_M: shadows
+# and trees often offer several. Seen on three real roofs in eight photos: right ones 1.09 to
+# 1.56, wrong ones up to 1.06.
+CLEAR_FIT = 1.07
+RIVAL_M = 0.8
 PIECE_M = 3.0  # shadow along the border is read in pieces of about this length
 # Map outlines are rough, so a border may be this far beside it. Keep it small: with 0.5 m
 # there are so many places to look that leaves pass as a clear border by chance.
@@ -78,7 +83,8 @@ def find_shift(
     gray: np.ndarray, rings: list[np.ndarray], m_per_px: float, source_m_per_px: float
 ) -> tuple[tuple[int, int], float]:
     """The shift (right, down) in pixels that best puts the outline on lines in the photo,
-    and how much better it fits there than on average (1.0: no better)."""
+    and how much better it fits there than on average. 1.0: no better, or another place fits
+    nearly as well, so nobody can tell which is right."""
     points, normals = _along(rings, step=max(1.0, 0.1 / m_per_px))
     reach = max(1, round(MAX_SHIFT_M / m_per_px))
     x0, y0 = np.floor(points.min(axis=0)).astype(int) - reach - 2
@@ -119,11 +125,15 @@ def find_shift(
     near = best + np.stack(np.meshgrid(around, around), axis=-1).reshape(-1, 2)
     near = near[np.abs(near).max(axis=1) <= reach]
     near_fits = fit(near)
+    top = shifts[np.argmax(fits)]
+    rivals = fits[np.hypot(*(shifts - top).T) * m_per_px > RIVAL_M]
     # Several neighbours often fit equally well; the middle of them is the best guess.
     equal = near[near_fits >= near_fits.max() * 0.99]
     found = np.round(equal.mean(axis=0)).astype(int)
     usual = float(fits.mean())
     match = float(near_fits.max()) / usual if usual > 0 else 1.0
+    if len(rivals) and fits.max() < CLEAR_FIT * rivals.max():
+        match = min(match, 1.0)
     return (int(found[0]), int(found[1])), match
 
 
@@ -143,12 +153,20 @@ def _along(rings: list[np.ndarray], step: float) -> tuple[np.ndarray, np.ndarray
 
 
 def realign(
-    rating: dict, gray: np.ndarray, rings: list[np.ndarray], m_per_px: float, source_m_per_px: float
+    rating: dict,
+    gray: np.ndarray,
+    rings: list[np.ndarray],
+    m_per_px: float,
+    source_m_per_px: float,
+    outline_was_right: bool = False,
 ) -> dict:
     """The rating of a photo with its shift found again, on the borders of the roof faces (in
-    pixels). Ridges and hips are often clear where trees hide the outer border."""
+    pixels). Ridges and hips are often clear where trees hide the outer border. Without a clear
+    fit, the one found with the map outline stays, if that outline was right."""
     shift, match = find_shift(gray, rings, m_per_px, source_m_per_px)
     fits = match >= MIN_MATCH
+    if not fits and outline_was_right:
+        return rating
     reasons = [r for r in rating.get("reasons", []) if r != "not_aligned"]
     return rating | {
         "shift_px": list(shift) if fits else [0, 0],

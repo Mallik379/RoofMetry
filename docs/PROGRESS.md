@@ -818,8 +818,16 @@
 - **Off** unless `ALACHUA_PHOTOS=true` stands in `.env`. It is on only on this computer.
 - **Open: permission.** The county does not say whether its photo may be used in reports that are sold, and has switched off the download of whole areas. Ask the Property Appraiser before it is switched on for customers.
 - The day of the photo is not published: it is stored as October 2019 to 12 August 2020.
-- 6804 NW 81st Blvd, Gainesville: loads in 1 second, 66 points, usable. A tree and its shadow cover part of the front.
+- 6804 NW 81st Blvd, Gainesville: loads in 1 second, usable, but a poor photo of this roof: many borders lie in shadow or under trees. A tree and its shadow cover part of the front.
 - Tests: `tests/test_alachua.py` (8). The whole backend suite passes (1,991). Google photos stay forbidden (Shared contract).
+
+### API-12 and API-13: the drawing is moved on a photo only when the right place is clear
+
+- Shadows and trees often offer several places where the roof fits almost equally well. Then the old code took one by chance, up to 3 m away. Now a place counts only when it fits at least 7% better than any place more than 0.8 m away (`CLEAR_FIT`, `RIVAL_M` in `app/rating.py`). Otherwise the drawing stays at its map position, with the warning that exists already (`building_not_aligned`).
+- After the heights are read, every photo is lined up again with the roof faces, which have more lines than the outer border. Before, this happened only when the map outline had been replaced. Without a clear place there, the one found with a right map outline stays.
+- Checked by eye on three real roofs, eight photos. 6804 and 6731 NW 81st Blvd, Gainesville: right on all four photos (before, 6731 was lined up only with the map outline, and was wrong on the national photo). 201 N Mill St, Lexington: near, but not exact, because the building is tall and leans in the photos; the national photo says "not clear".
+- **Limits:** the 7% was set on these eight photos. A move of more than 3 m is never found. The score of a photo is still worked out at the first place, not the second.
+- Tests: `tests/test_line_up.py`. Five of them fail without the new rule. Whole backend suite: 2,000 pass; `test_api26::test_huge_and_slow_answers` (a time limit) failed under load and passes when its file runs alone.
 
 ### UI-31: not started
 - Their routes exist now (API-23 to API-37).
