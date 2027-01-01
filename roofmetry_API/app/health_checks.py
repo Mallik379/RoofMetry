@@ -52,6 +52,7 @@ PLACES = {
     "vermont-vcgi-ortho": (-73.2121, 44.4759),
     "palm-beach-county-ortho": (-80.0534, 26.7153),
     "florida-fdot-ortho": (-81.3792, 28.5384),
+    "alachua-county-ortho": (-82.3247, 29.6516),
     "usgs-naip-plus": LEXINGTON,
 }
 PUBLIC_ADDRESS = "1600 Pennsylvania Ave NW, Washington, DC 20500"

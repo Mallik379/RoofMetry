@@ -812,6 +812,15 @@
 - **Limits:** side walls shorter than about 1 m may be drawn as part of the valley. 201 N Mill St (2.6 points per m2) still takes the old way. The limits were set on two houses and made-up roofs.
 - Projects made before keep their drawing: make the project again to get the new one.
 
+### API-11: the 2020 photo of Alachua County, Florida (only for tests)
+
+- New reader for photos that are offered as ready-made tiles (`app/sources/tiles.py`) and the source `alachua-county-ortho` (Alachua County Property Appraiser, 13 cm per pixel). It asks only for the tiles around one building. A missing tile (404) means "no photo here"; any other failure means "source down", so a photo never has a false hole.
+- **Off** unless `ALACHUA_PHOTOS=true` stands in `.env`. It is on only on this computer.
+- **Open: permission.** The county does not say whether its photo may be used in reports that are sold, and has switched off the download of whole areas. Ask the Property Appraiser before it is switched on for customers.
+- The day of the photo is not published: it is stored as October 2019 to 12 August 2020.
+- 6804 NW 81st Blvd, Gainesville: loads in 1 second, 66 points, usable. A tree and its shadow cover part of the front.
+- Tests: `tests/test_alachua.py` (8). The whole backend suite passes (1,991). Google photos stay forbidden (Shared contract).
+
 ### UI-31: not started
 - Their routes exist now (API-23 to API-37).
 

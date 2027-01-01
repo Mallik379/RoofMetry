@@ -6,9 +6,11 @@ ArcGIS ImageServer: one entry here, one line in PHOTO_SOURCES and one test.
 
 from datetime import date
 
+from app.settings import get_settings
 from app.sources.arcgis import ImageServerSource, Layer, whole_years
 from app.sources.base import PhotoSource
 from app.sources.newjersey import NewJersey
+from app.sources.tiles import TileSource
 
 FEET_6IN = 0.1524
 FEET_3IN = 0.0762
@@ -123,6 +125,21 @@ FLORIDA = ImageServerSource(
     ),
 )
 
+# Off unless ALACHUA_PHOTOS is set: the county does not say whether its photo may be used in
+# reports that are sold, and it has switched off the download of whole areas.
+ALACHUA = TileSource(
+    name="alachua-county-ortho",
+    area="Alachua County, Florida",
+    pixel_m=0.13,
+    licence="Not stated. Only for tests until the county agrees",
+    attribution="Alachua County Property Appraiser",
+    bounds=(-82.68, 29.40, -82.03, 29.95),
+    url="https://tiles.arcgis.com/tiles/cNo3jpluyt69V8Ek/arcgis/rest/services/Aerial_2020/MapServer",
+    label="Alachua County 2020",
+    # The day is not published. The trees are bare, and it was online on 12 August 2020.
+    taken=(date(2019, 10, 1), date(2020, 8, 12)),
+)
+
 # Covers the whole country, but it is coarse and does not say when a photo was taken. So it
 # is not in the list below. It is the last choice, when no source there has a photo or answers:
 # it helps to pick the building, and is good enough for a rough estimate. Any other
@@ -148,3 +165,8 @@ PHOTO_SOURCES: list[PhotoSource] = [
     PALM_BEACH,
     FLORIDA,
 ]
+
+
+def photo_sources() -> list[PhotoSource]:
+    """The sources in use: the list above, and those that are switched on in the settings."""
+    return [*PHOTO_SOURCES, *([ALACHUA] if get_settings().ALACHUA_PHOTOS else [])]

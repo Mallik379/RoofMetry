@@ -20,6 +20,7 @@ const SOURCES: Record<string, string> = {
   'vermont-vcgi-ortho': 'Vermont',
   'palm-beach-county-ortho': 'Palm Beach County',
   'florida-fdot-ortho': 'Florida',
+  'alachua-county-ortho': 'Alachua County',
   'usgs-naip-plus': 'USGS NAIP Plus',
   'usgs-3dep': 'USGS 3DEP',
   'us-census': 'US Census',

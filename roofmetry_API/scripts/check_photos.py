@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.grid import draw_on_grid, grid_for
 from app.health_checks import PLACES
-from app.sources import PHOTO_SOURCES, SourceDown
+from app.sources import SourceDown, photo_sources
 
 
 def check(source, newest: int, save: Path | None) -> tuple[bool, list[str]]:
@@ -68,7 +68,7 @@ def main() -> int:
     args = parser.parse_args()
     if args.save:
         args.save.mkdir(parents=True, exist_ok=True)
-    sources = [s for s in PHOTO_SOURCES if args.only in s.name]
+    sources = [s for s in photo_sources() if args.only in s.name]
     good = True
     with ThreadPoolExecutor(max(1, len(sources))) as pool:
         for ok, lines in pool.map(lambda s: check(s, args.newest, args.save), sources):

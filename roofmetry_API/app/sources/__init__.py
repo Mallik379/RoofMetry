@@ -5,6 +5,13 @@ Adding a state or country means one class or entry, one line in PHOTO_SOURCES
 """
 
 from app.sources.base import PhotoFound, PhotoSource, SourceDown
-from app.sources.states import PHOTO_SOURCES, ROUGH_PHOTOS
+from app.sources.states import PHOTO_SOURCES, ROUGH_PHOTOS, photo_sources
 
-__all__ = ["PHOTO_SOURCES", "ROUGH_PHOTOS", "PhotoFound", "PhotoSource", "SourceDown"]
+__all__ = [
+    "PHOTO_SOURCES",
+    "ROUGH_PHOTOS",
+    "PhotoFound",
+    "PhotoSource",
+    "SourceDown",
+    "photo_sources",
+]

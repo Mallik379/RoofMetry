@@ -27,7 +27,7 @@ from app.overture_index import index_path
 from app.photos import collect
 from app.roof_heights import find_roof
 from app.settings import get_settings
-from app.sources import PHOTO_SOURCES, SourceDown
+from app.sources import SourceDown, photo_sources
 from app.sources.census import CensusGeocoder
 from app.sources.lidar import height_sources
 from app.sources.overture import Overture
@@ -54,7 +54,7 @@ def show(finder: AddressFinder, sources, address: str, number: int, save: Path |
     building = near[0].geometry if near else None
     grid = grid_for(place.lon, place.lat, building)
     today = date.today()
-    photos = collect(place.lon, place.lat, grid, PHOTO_SOURCES, building=building, today=today)
+    photos = collect(place.lon, place.lat, grid, photo_sources(), building=building, today=today)
     best = photos.best()
     if best is None:
         print("   no photo is good enough: a person has to choose one\n", flush=True)
@@ -111,7 +111,7 @@ def main() -> int:
     if args.save:
         args.save.mkdir(parents=True, exist_ok=True)
     storage = get_settings().STORAGE_DIR
-    finder = AddressFinder(CensusGeocoder(), Overture(index_path(storage)), PHOTO_SOURCES)
+    finder = AddressFinder(CensusGeocoder(), Overture(index_path(storage)), photo_sources())
     failed = 0
     for number, address in enumerate(args.addresses, 1):
         try:

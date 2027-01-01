@@ -28,7 +28,7 @@ from app.models import (
     User,
     WebhookDelivery,
 )
-from app.sources import PHOTO_SOURCES, ROUGH_PHOTOS
+from app.sources import ROUGH_PHOTOS, photo_sources
 from app.sources.census import CensusGeocoder
 from app.sources.lidar import KyFromAbove, Usgs3dep
 from app.sources.overture import Overture
@@ -209,7 +209,7 @@ def run_now(check_name: str, db: Db) -> dict[str, bool]:
 @router.get("/sources", summary="The state of each photo, height and address source")
 def sources(db: Db) -> list[SourceOut]:
     last = _last_runs(db)
-    listed = [("photos", "photos", s) for s in (*PHOTO_SOURCES, ROUGH_PHOTOS)]
+    listed = [("photos", "photos", s) for s in (*photo_sources(), ROUGH_PHOTOS)]
     listed += [("heights", "heights", s) for s in (KyFromAbove, Usgs3dep)]
     listed += [("addresses", "address", s) for s in (CensusGeocoder, Overture)]
     answer = []

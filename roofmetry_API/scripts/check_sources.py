@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.address import AddressFinder
 from app.overture_index import index_path, newest_release, public_storage
 from app.settings import get_settings
-from app.sources import PHOTO_SOURCES
+from app.sources import photo_sources
 from app.sources.base import SourceDown
 from app.sources.census import CensusGeocoder
 from app.sources.overture import Overture
@@ -30,7 +30,7 @@ def main() -> int:
     parser.add_argument("--photo", type=Path, help="save the quick photo to this file")
     args = parser.parse_args()
     overture = Overture(index_path(get_settings().STORAGE_DIR))
-    finder = AddressFinder(CensusGeocoder(), overture, PHOTO_SOURCES)
+    finder = AddressFinder(CensusGeocoder(), overture, photo_sources())
     failed = 0
 
     def step(name, ask):

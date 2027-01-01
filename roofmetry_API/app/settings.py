@@ -67,6 +67,10 @@ class Settings(BaseSettings):
     # by hand (API-39) shows that they are good enough. Companies then still choose.
     AUTO_RESULTS_ALLOWED: bool = False
 
+    # The photo of Alachua County, Florida. Only for tests until the county allows its use in
+    # reports that are sold.
+    ALACHUA_PHOTOS: bool = False
+
     # Off: everything is free, and no screen speaks of credits.
     BILLING_ENABLED: bool = False
     # Who writes the receipts: name, address and tax number, separated by |.

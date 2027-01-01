@@ -48,7 +48,7 @@ from app.routes.v1 import make_v1
 from app.scanner import Scan, scanner_from
 from app.second_look import service_from
 from app.settings import get_settings
-from app.sources import PHOTO_SOURCES, ROUGH_PHOTOS
+from app.sources import ROUGH_PHOTOS, photo_sources
 from app.sources.census import CensusGeocoder
 from app.sources.overture import Overture
 from app.storage import LocalStorage
@@ -71,7 +71,7 @@ def create_app(
     app.state.address_finder = address_finder or AddressFinder(
         CensusGeocoder(),
         Overture(index_path(settings.STORAGE_DIR)),
-        PHOTO_SOURCES,
+        photo_sources(),
         rough=ROUGH_PHOTOS,
     )
     app.state.payment_providers = providers_from(settings)

@@ -23,7 +23,7 @@ from app.grid import grid_for
 from app.overture_index import index_path
 from app.roof_heights import find_roof
 from app.settings import get_settings
-from app.sources import PHOTO_SOURCES, SourceDown
+from app.sources import SourceDown, photo_sources
 from app.sources.census import CensusGeocoder
 from app.sources.lidar import height_sources
 from app.sources.overture import Overture
@@ -103,7 +103,7 @@ def main() -> int:
     if args.save:
         args.save.mkdir(parents=True, exist_ok=True)
     storage = get_settings().STORAGE_DIR
-    finder = AddressFinder(CensusGeocoder(), Overture(index_path(storage)), PHOTO_SOURCES)
+    finder = AddressFinder(CensusGeocoder(), Overture(index_path(storage)), photo_sources())
     failed = 0
     for number, address in enumerate(addresses, 1):
         try:

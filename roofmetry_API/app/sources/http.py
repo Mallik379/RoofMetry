@@ -4,13 +4,17 @@ import http.client
 import re
 import ssl
 from functools import lru_cache
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from app.sources.base import SourceDown
 
 MAX_ANSWER_BYTES = 200 * 1024 * 1024
+
+
+class _NotThere(SourceDown):
+    """The server answered that it has no such thing."""
 
 
 @lru_cache
@@ -32,6 +36,8 @@ def _ask(source: str, url: str, headers: dict[str, str], timeout: float):
         with urlopen(request, timeout=timeout, context=secure()) as answer:
             data = answer.read(MAX_ANSWER_BYTES + 1)
             found = answer.headers
+    except HTTPError as error:
+        raise (_NotThere if error.code == 404 else SourceDown)(source) from None
     except (URLError, http.client.HTTPException, OSError):
         raise SourceDown(source) from None
     if len(data) > MAX_ANSWER_BYTES:
@@ -43,6 +49,14 @@ def get(source: str, url: str, params: dict[str, str], timeout: float) -> tuple[
     """The answer and its content type."""
     data, headers = _ask(source, f"{url}?{urlencode(params)}", {}, timeout)
     return data, headers.get_content_type()
+
+
+def get_if_there(source: str, url: str, timeout: float) -> bytes | None:
+    """A file, or None when the server says that there is none (404)."""
+    try:
+        return _ask(source, url, {}, timeout)[0]
+    except _NotThere:
+        return None
 
 
 def get_part(source: str, url: str, start: int, length: int, timeout: float) -> tuple[bytes, int]:

@@ -46,7 +46,7 @@ from app.projects import save_outline
 from app.rating import realign
 from app.roof_heights import find_roof
 from app.settings import get_settings
-from app.sources import PHOTO_SOURCES, ROUGH_PHOTOS, PhotoSource
+from app.sources import ROUGH_PHOTOS, PhotoSource, photo_sources
 from app.sources.census import CensusGeocoder
 from app.sources.lidar import HeightSource, height_sources, official_elevation
 from app.sources.overture import Overture
@@ -412,7 +412,7 @@ def main(argv: list[str] | None = None) -> None:
     worker = Worker(
         sessionmaker(get_engine(), expire_on_commit=False),
         LocalStorage(settings.STORAGE_DIR),
-        load_sources(args.sources) if args.sources else PHOTO_SOURCES,
+        load_sources(args.sources) if args.sources else photo_sources(),
         height_sources=None if args.sources else height_sources(settings.STORAGE_DIR),
         rough=None if args.sources else ROUGH_PHOTOS,
     )

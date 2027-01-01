@@ -31,6 +31,7 @@ os.environ["ENVIRONMENT"] = "development"
 os.environ["SECRET_KEY"] = "tests-only-tests-only-tests-only-tests"
 os.environ["SMTP_HOST"] = ""
 os.environ["CLAMAV_HOST"] = ""
+os.environ["ALACHUA_PHOTOS"] = "false"
 # Tests never pay, whatever stands in `.env`.
 os.environ["AI_SERVICE"] = os.environ["AI_API_KEY"] = ""  # and never ask an AI service
 for _name in ("STRIPE_SECRET_KEY", "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "BILLING_ENABLED"):

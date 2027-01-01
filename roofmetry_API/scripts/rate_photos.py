@@ -25,7 +25,7 @@ from app.grid import building_rings, grid_for
 from app.overture_index import index_path
 from app.photos import collect
 from app.settings import get_settings
-from app.sources import PHOTO_SOURCES, SourceDown
+from app.sources import SourceDown, photo_sources
 from app.sources.census import CensusGeocoder
 from app.sources.overture import Overture
 
@@ -40,7 +40,7 @@ def rate_address(finder: AddressFinder, address: str, number: int, save: Path | 
     building = near[0].geometry if near else None
     grid = grid_for(place.lon, place.lat, building)
     collected = collect(
-        place.lon, place.lat, grid, PHOTO_SOURCES, building=building, today=date.today()
+        place.lon, place.lat, grid, photo_sources(), building=building, today=date.today()
     )
     print(f"{number}. {place.label} ({place.match}{'' if near else ', no building on the map'})")
     print(
@@ -94,7 +94,7 @@ def main() -> int:
     if args.save:
         args.save.mkdir(parents=True, exist_ok=True)
     overture = Overture(index_path(get_settings().STORAGE_DIR))
-    finder = AddressFinder(CensusGeocoder(), overture, PHOTO_SOURCES)
+    finder = AddressFinder(CensusGeocoder(), overture, photo_sources())
     failed = 0
     for number, address in enumerate(addresses, 1):
         try:
